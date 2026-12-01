@@ -232,8 +232,42 @@ class VideoViewModel @Inject constructor(
     /** 是否隐藏加载框 */
     val hideLoading by lazy { videoAttribute.hideLoading }
 
-    /** 循环模式（播完暂停 / 自动连播 / 列表循环 / 单集循环），来自启动快照，播放中不随设置变化 */
-    val videoRepeatMode by lazy { videoAttribute.videoRepeatMode }
+    /**
+     * 播放页内的循环模式覆盖值
+     *
+     * 为 null 表示未在播放页切换过，回落到启动快照 [videoAttribute] 下发的值。
+     *
+     * 刻意用「可空覆盖 + getter 回落」而非「可变字段 + 初值来自 videoAttribute」：
+     * videoAttribute 是 by lazy { launchVideoParams.videoAttribute }，而
+     * launchVideoParams 是 lateinit 且仅在 initParams 内赋值；VM 由 Activity 的
+     * by viewModels() 构造，属性初始化器早于 initParams 执行，
+     * 直接以其为初值会在构造期触发 UninitializedPropertyAccessException。
+     */
+    private var repeatModeOverride: String? = null
+
+    /**
+     * 循环模式（播完暂停 / 自动连播 / 列表循环 / 单集循环）
+     *
+     * 默认来自启动快照（设置页下发）；播放页可通过 [setVideoRepeatMode] 临时覆盖，
+     * 退出播放页即失效（VM 重建后回到设置页的值）。不回写 Setting/DataStore。
+     */
+    val videoRepeatMode: String
+        get() = repeatModeOverride ?: videoAttribute.videoRepeatMode
+
+    /**
+     * 在播放页内临时切换循环模式（不回写设置页 / DataStore / 导出）
+     *
+     * 只改数据，不触发任何播放动作：正在播的不打断，已停末帧的继续停着，
+     * 下次播完由 [onPlaybackCompleted] 按新值决策。与 [lastAutoRepeatAtMs] 闸门无交集。
+     *
+     * @param mode ConfigKeyUtil.REPEAT_MODE_* 之一（抽屉里选中的全称）
+     */
+    fun setVideoRepeatMode(mode: String) {
+        if (mode == videoRepeatMode) return
+        // 日志模板在赋值前求值，此时 getter 仍返回旧值，无需额外局部变量
+        XLog.i("VideoViewModel setVideoRepeatMode: old=$videoRepeatMode, new=$mode")
+        repeatModeOverride = mode
+    }
 
     /**
      * 上一次「自动循环动作」的时间戳（SystemClock.elapsedRealtime，毫秒）

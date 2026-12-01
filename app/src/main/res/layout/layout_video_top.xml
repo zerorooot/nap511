@@ -46,7 +46,7 @@
         app:layout_constraintTop_toTopOf="parent"
         tools:text="视频标题示例" />
 
-    <!-- 顶部右侧整合大胶囊：[移除小胶囊] | [倍速双行] | [比例双行] | [时间 电量] -->
+    <!-- 顶部右侧整合大胶囊：[移除小胶囊] | [倍速双行] | [比例双行] | [循环双行] | [时间 电量] -->
     <LinearLayout
         android:id="@+id/top_right_panel"
         android:layout_width="wrap_content"
@@ -152,7 +152,41 @@
                 android:textSize="9sp" />
         </LinearLayout>
 
-        <!-- 4. 系统状态信息区 (时间在前 + 电量在后) -->
+        <!-- 4. 循环模式 (上下双行：当前模式缩写 / 循环)
+             播放页内临时切换循环模式，不回写设置页；运行时由
+             MyGSYVideoPlayer.setRepeatModeText() 覆盖上行文字 -->
+        <LinearLayout
+            android:id="@+id/switchRepeat"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_capsule_item_ripple"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="8dp">
+
+            <TextView
+                android:id="@+id/tv_repeat_val"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:text="暂停" />
+
+            <TextView
+                android:id="@+id/tv_repeat_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="循环"
+                android:textColor="#99FFFFFF"
+                android:textSize="9sp" />
+        </LinearLayout>
+
+        <!-- 5. 系统状态信息区 (时间在前 + 电量在后) -->
         <LinearLayout
             android:id="@+id/layout_status_info"
             android:layout_width="wrap_content"

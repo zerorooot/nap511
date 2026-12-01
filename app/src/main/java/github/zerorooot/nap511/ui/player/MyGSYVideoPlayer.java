@@ -32,11 +32,12 @@ import github.zerorooot.nap511.R;
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean;
 
 public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
-    // 顶部右侧胶囊控制区：倍速与比例控件（支持单行/双行灵活适配）
+    // 顶部右侧胶囊控制区：倍速、比例与循环控件（支持单行/双行灵活适配）
     private View mMoreScale;
     private View switchSpeed;
     private TextView tvScaleVal;
     private TextView tvSpeedVal;
+    private TextView tvRepeatVal;
 
     // 统一的合并抽屉面板组件
     private View layoutDrawer;
@@ -45,10 +46,10 @@ public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
     private OnDrawerOpenListener mOnDrawerOpenListener;
 
     /**
-     * 抽屉类型枚举：选集、倍速、画面比例、字幕
+     * 抽屉类型枚举：选集、倍速、画面比例、字幕、循环模式
      */
     public enum DrawerType {
-        EPISODE, SPEED, SCALE, SUBTITLE
+        EPISODE, SPEED, SCALE, SUBTITLE, REPEAT
     }
 
     /**
@@ -148,6 +149,9 @@ public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
         switchSpeed = findViewById(R.id.switchSpeed);
         tvScaleVal = findViewById(R.id.tv_scale_val);
         tvSpeedVal = findViewById(R.id.tv_speed_val);
+        // 循环模式胶囊：上行显示当前模式的两字缩写（暂停/连播/列表/单集）
+        View switchRepeat = findViewById(R.id.switchRepeat);
+        tvRepeatVal = findViewById(R.id.tv_repeat_val);
         TextView switchEpisode = findViewById(R.id.switchEpisode);
         TextView switchSubtitle = findViewById(R.id.switchSubtitle);
 
@@ -165,6 +169,9 @@ public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
         }
         if (mMoreScale != null) {
             mMoreScale.setOnClickListener(v -> openDrawer(DrawerType.SCALE, "画面比例"));
+        }
+        if (switchRepeat != null) {
+            switchRepeat.setOnClickListener(v -> openDrawer(DrawerType.REPEAT, "循环模式"));
         }
         if (switchSubtitle != null) {
             switchSubtitle.setOnClickListener(v -> openDrawer(DrawerType.SUBTITLE, mTitleTextView.getText() + " " + CommonUtil.stringForTime(getDuration())));
@@ -507,6 +514,20 @@ public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
             }
         } else if (switchSpeed instanceof TextView) {
             ((TextView) switchSpeed).setText(text);
+        }
+    }
+
+    /**
+     * 设置循环模式胶囊的上行缩写文字（如 暂停 / 连播 / 列表 / 单集）
+     *
+     * 胶囊控件归播放器自身所有，因此与 {@link #setSpeedText(String)} 一样
+     * 由播放器提供 setter，外部（VideoDrawerController）只传入已算好的文案。
+     *
+     * @param text 两字缩写；为 null 时忽略
+     */
+    public void setRepeatModeText(String text) {
+        if (tvRepeatVal != null && text != null) {
+            tvRepeatVal.setText(text);
         }
     }
 

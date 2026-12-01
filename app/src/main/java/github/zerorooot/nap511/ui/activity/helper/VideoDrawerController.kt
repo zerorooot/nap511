@@ -12,6 +12,7 @@ import github.zerorooot.nap511.R
 import github.zerorooot.nap511.ui.adapter.VideoOptionAdapter
 import github.zerorooot.nap511.ui.player.MyGSYVideoPlayer
 import github.zerorooot.nap511.ui.viewmodel.VideoViewModel
+import github.zerorooot.nap511.util.ConfigKeyUtil
 
 class VideoDrawerController(
     private val context: Context,
@@ -22,6 +23,8 @@ class VideoDrawerController(
     private val episodeAdapter: VideoOptionAdapter
     private val speedAdapter: VideoOptionAdapter
     private val scaleAdapter: VideoOptionAdapter
+    // 循环模式适配器（播放页内临时切换，不回写设置）
+    private val repeatAdapter: VideoOptionAdapter
 
     init {
         val rvDrawer = videoPlayer.findViewById<RecyclerView>(R.id.rv_drawer)
@@ -95,6 +98,22 @@ class VideoDrawerController(
             videoPlayer.hideAllDrawers()
         }
 
+        // 4. 循环模式适配器（播放页内临时切换，不回写设置）
+        //    条目直接来自 R.array.videoRepeatMode，与设置页文案完全一致
+        val repeatModes = context.resources.getStringArray(R.array.videoRepeatMode).toList()
+        repeatAdapter = VideoOptionAdapter(
+            // 初始高亮按当前模式在数组中的位置；非法值回落 0（播完暂停）
+            options = repeatModes,
+            selectedIndex = repeatModes.indexOf(viewModel.videoRepeatMode).coerceAtLeast(0)
+        ) { _, title ->
+            // 缩写只算一次：既用于胶囊文案，也用于日志
+            val abbrev = repeatAbbrev(title)
+            viewModel.setVideoRepeatMode(title)
+            videoPlayer.setRepeatModeText(abbrev)
+            XLog.d("VideoDrawerController: 切换循环模式: $title -> $abbrev")
+            videoPlayer.hideAllDrawers()
+        }
+
         // 监听抽屉打开事件
         if (rvDrawer != null) {
             val layoutSubtitlePanel = videoPlayer.findViewById<View>(R.id.layout_subtitle_panel)
@@ -129,6 +148,12 @@ class VideoDrawerController(
                         rvDrawer.adapter = scaleAdapter
                     }
 
+                    // 循环模式抽屉：必须显式写，否则会静默落进下列 else，
+                    // 导致抽屉里挂着上一次的 adapter
+                    MyGSYVideoPlayer.DrawerType.REPEAT -> {
+                        rvDrawer.adapter = repeatAdapter
+                    }
+
                     MyGSYVideoPlayer.DrawerType.SUBTITLE -> {
                         layoutSubtitlePanel?.visibility = View.VISIBLE
                         rvDrawer.adapter = subtitlePanelController.subtitleAdapter
@@ -145,6 +170,10 @@ class VideoDrawerController(
                 }
             }
         }
+
+        // 打开播放器时按当前模式填入胶囊缩写（XML 里的静态「暂停」仅为兜底）
+        // 此处位于 init 内、控制器构造时执行，晚于 viewModel.initParams，读取安全
+        videoPlayer.setRepeatModeText(repeatAbbrev(viewModel.videoRepeatMode))
     }
 
     // 更新选中的视频集数时
@@ -175,5 +204,21 @@ class VideoDrawerController(
                 "${starPrefix}第 $displayIndex 集"
             }
         }
+    }
+
+    /**
+     * 循环模式全称 → 胶囊上行两字缩写
+     *
+     * 按 ConfigKeyUtil 常量值匹配（不依赖数组顺序，调整 strings.xml 顺序不会错位）；
+     * 未知值/空串回落「暂停」，与 decideRepeatAction 的 else -> NONE 保持一致。
+     *
+     * 说明：缩写无法从全称机械推导（「播完暂停」取 3-4 字、「列表循环」取 1-2 字，
+     * 取字规则不一致，任何 substring 都错），故保留独立映射。
+     */
+    private fun repeatAbbrev(mode: String): String = when (mode) {
+        ConfigKeyUtil.REPEAT_MODE_AUTO_NEXT -> "连播"
+        ConfigKeyUtil.REPEAT_MODE_LIST -> "列表"
+        ConfigKeyUtil.REPEAT_MODE_SINGLE -> "单集"
+        else -> "暂停"
     }
 }
