@@ -166,6 +166,9 @@ class DataStoreSettingsRepository @Inject constructor(
                     ?: default.hideBatteryBanner,
                 automaticSubtitle = pref[booleanPreferencesKey(ConfigKeyUtil.AUTOMATIC_SUBTITLE)]
                     ?: default.automaticSubtitle,
+                // 循环模式同为 String 存储，沿用 themeMode 的映射写法；缺 key 时回落「不循环」
+                videoRepeatMode = pref[stringPreferencesKey(ConfigKeyUtil.VIDEO_REPEAT_MODE)]
+                    ?: default.videoRepeatMode,
                 // 新开关随 DataStore 磁盘流映射，导入/局域网同步/重置均复用既有链路
                 shuffleRandomQueue = pref[booleanPreferencesKey(ConfigKeyUtil.SHUFFLE_RANDOM_QUEUE)]
                     ?: default.shuffleRandomQueue,

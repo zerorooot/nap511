@@ -11,4 +11,11 @@
         <item>亮色模式</item>
         <item>暗色模式</item>
     </array>
+    <!-- 视频循环模式：条目值与 ConfigKeyUtil.REPEAT_MODE_* 常量逐字一致，默认项（播完暂停）置首 -->
+    <array name="videoRepeatMode">
+        <item>播完暂停</item>
+        <item>自动连播</item>
+        <item>列表循环</item>
+        <item>单集循环</item>
+    </array>
 </resources>

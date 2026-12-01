@@ -59,6 +59,7 @@ fun SettingContent(
 
     val fabArray = stringArrayResource(R.array.floatingActionButtonPosition)
     val themeArray = stringArrayResource(R.array.themeMode)
+    val repeatModeArray = stringArrayResource(R.array.videoRepeatMode)
 
     Column {
         TopAppBar(
@@ -109,7 +110,8 @@ fun SettingContent(
                 // --- 3. 播放与媒体 ---
                 mediaPlaybackPreferenceItems(
                     uiState = uiState,
-                    actions = actions
+                    actions = actions,
+                    repeatModeArray = repeatModeArray
                 )
 
                 // --- 4. 大屏与扩展 ---

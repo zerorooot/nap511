@@ -568,6 +568,26 @@ class VideoActivity : AppCompatActivity() {
      * GSYVideoPlayer 播放器全局异常错误监听回调
      */
     private val gSYErrorCallBack = object : GSYSampleCallBack() {
+        /**
+         * 播放完成回调（GSY 在 AUTO_COMPLETE 态回调，仅当前 media listener 会收到）
+         *
+         * 注意：完成态 currentPositionWhenPlaying 恒为 0，不能用于历史上报；
+         * 此时 manager 尚未 release，getDuration() 仍返回真实时长，故取 videoPlayer.duration。
+         */
+        override fun onAutoComplete(url: String?, vararg objects: Any?) {
+            super.onAutoComplete(url, *objects)
+            // 验证码弹窗期间播完不触发循环动作，避免与验证流程互相干扰
+            if (captchaDialog?.isShowing == true) {
+                XLog.i("VideoActivity onAutoComplete: 验证码弹窗显示中，忽略循环动作")
+                return
+            }
+            XLog.i(
+                "VideoActivity onAutoComplete: url=$url, duration=${videoPlayer.duration}, " +
+                        "currentPosition=${videoPlayer.currentPositionWhenPlaying}"
+            )
+            viewModel.onPlaybackCompleted(videoPlayer.duration)
+        }
+
         override fun onPrepared(url: String?, vararg objects: Any?) {
             super.onPrepared(url, *objects)
             viewModel.onEpisodeLoaded()

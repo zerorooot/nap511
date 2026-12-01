@@ -106,6 +106,11 @@ data class SettingUiState(
 
     /** 自动加载字幕 Automatic subtitle */
     @SerializedName(ConfigKeyUtil.AUTOMATIC_SUBTITLE) val automaticSubtitle: Boolean = false,
+    /**
+     * 视频循环模式：播完暂停 / 自动连播 / 列表循环 / 单集循环
+     * 随 LaunchVideoParams 快照下发给播放器，下次打开播放器生效；旧配置缺 key 时回落「播完暂停」
+     */
+    @SerializedName(ConfigKeyUtil.VIDEO_REPEAT_MODE) val videoRepeatMode: String = ConfigKeyUtil.REPEAT_MODE_NONE,
     /** 随机播放时是否打乱整个连播队列（默认关闭，关闭时行为与旧版一致） */
     @SerializedName(ConfigKeyUtil.SHUFFLE_RANDOM_QUEUE) val shuffleRandomQueue: Boolean = false,
     /** 是否在多选删除时跳过置顶或星标文件/文件夹 */

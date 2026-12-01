@@ -2,46 +2,44 @@ package github.zerorooot.nap511.ui.viewmodel
 
 import android.app.Activity
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elvishew.xlog.XLog
 import com.google.gson.Gson
 import com.google.gson.JsonObject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.data.model.SubtitleItem
-import github.zerorooot.nap511.ui.model.SubtitleStyleBean
 import github.zerorooot.nap511.data.model.VideoBean
 import github.zerorooot.nap511.data.model.VideoInfoBean
 import github.zerorooot.nap511.data.model.VideoStarAction
-import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.data.model.getVisualDimensions
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
+import github.zerorooot.nap511.data.network.client.parseOssErrorWithDom
 import github.zerorooot.nap511.data.repository.FileRepository
 import github.zerorooot.nap511.data.repository.SubtitleRepository
-import github.zerorooot.nap511.data.local.cache.FileCacheManager
-import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
-import github.zerorooot.nap511.util.keyWord
-import github.zerorooot.nap511.data.network.client.parseOssErrorWithDom
-import github.zerorooot.nap511.util.subtitle.SubtitleDelegate
 import github.zerorooot.nap511.platform.ToastProvider
+import github.zerorooot.nap511.ui.model.SubtitleStyleBean
+import github.zerorooot.nap511.ui.model.VideoUiState
+import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
+import github.zerorooot.nap511.ui.viewmodel.VideoViewModel.Companion.REPLAY_GUARD_MS
+import github.zerorooot.nap511.util.ConfigKeyUtil
+import github.zerorooot.nap511.util.keyWord
+import github.zerorooot.nap511.util.subtitle.SubtitleDelegate
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.MediaType
 import java.io.File
+import javax.inject.Inject
 
 // 单行扩展：平滑适配原有 12 处 _uiEvent.emit(...) 调用，保证兼容性
 private suspend fun SendChannel<VideoUiEvent>.emit(event: VideoUiEvent) = send(event)
@@ -106,6 +104,51 @@ sealed class VideoUiEvent {
     /** 列表中所有视频均已被移除，进入延时退出流程 */
     data class AllVideosDiscarded(val autoExitDelayMs: Long = 5000L) : VideoUiEvent()
 }
+
+/**
+ * 播完之后的动作决策三态
+ * 用 enum 而非 Boolean/Int，避免调用方无法从类型上区分「不动作」与「重播」
+ */
+internal enum class RepeatAction {
+    /** 不动作：停末帧。含「播完暂停」与「自动连播已到末尾」两种情形 */
+    NONE,
+
+    /** 顺序进入下一集；仅在列表还有下一集时产生 */
+    NEXT,
+
+    /** 回绕到列表首集（列表循环末集播完）；列表只有 1 个视频时等价于重播当前集 */
+    WRAP,
+
+    /** 重播当前集（同索引重新解析 URL，画面从头） */
+    REPLAY
+}
+
+/**
+ * 播完动作的纯决策函数（无 Android 依赖，可直接 JVM 单测）
+ *
+ * 四档语义：
+ * - 播完暂停：恒为 [RepeatAction.NONE]，行为与旧版 100% 一致（停末帧）
+ * - 自动连播：有下一集则 [RepeatAction.NEXT]，末集则 [RepeatAction.NONE]（播完即停）
+ * - 列表循环：有下一集则 [RepeatAction.NEXT]，末集则 [RepeatAction.WRAP]（回绕首集，无限循环）
+ * - 单集循环：恒为 [RepeatAction.REPLAY]，与是否末集无关
+ * - 未知值/空串/旧配置缺 key：按「播完暂停」处理，保证异常兜底安全
+ *
+ * @param mode 设置项存储的循环模式字符串（ConfigKeyUtil.REPEAT_MODE_*）
+ * @param hasNext 当前集之后列表中是否还有视频（false 即已处于末集）
+ */
+internal fun decideRepeatAction(mode: String, hasNext: Boolean): RepeatAction =
+    when (mode) {
+        // 自动连播：顺序往下，末尾收手
+        ConfigKeyUtil.REPEAT_MODE_AUTO_NEXT ->
+            if (hasNext) RepeatAction.NEXT else RepeatAction.NONE
+
+        // 列表循环：顺序往下，末尾回绕到首集
+        ConfigKeyUtil.REPEAT_MODE_LIST ->
+            if (hasNext) RepeatAction.NEXT else RepeatAction.WRAP
+
+        ConfigKeyUtil.REPEAT_MODE_SINGLE -> RepeatAction.REPLAY
+        else -> RepeatAction.NONE
+    }
 
 /**
  * 视频播放页面的 ViewModel
@@ -189,6 +232,92 @@ class VideoViewModel @Inject constructor(
     /** 是否隐藏加载框 */
     val hideLoading by lazy { videoAttribute.hideLoading }
 
+    /** 循环模式（播完暂停 / 自动连播 / 列表循环 / 单集循环），来自启动快照，播放中不随设置变化 */
+    val videoRepeatMode by lazy { videoAttribute.videoRepeatMode }
+
+    /**
+     * 上一次「自动循环动作」的时间戳（SystemClock.elapsedRealtime，毫秒）
+     *
+     * 作用：防止极短视频或异常链接导致「播完→切集/重播→秒播完→立刻再来一次」的紧密循环
+     * 打爆 URL 解析 API。
+     *
+     * 闸门统一在 [onPlaybackCompleted] 入口处判定，覆盖全部自动动作
+     * （NEXT / WRAP / REPLAY），只有手动切集（[playVideoAtIndex] 的 autoTriggered=false）
+     * 才清零，保证「用户手动切集后应可立即重播新集」，同时自动链路始终受限。
+     */
+    private var lastAutoRepeatAtMs = 0L
+
+    /**
+     * 播放完成回调（由 Activity 的 GSYSampleCallBack.onAutoComplete 桥接进来）
+     *
+     * 四档分支最终都收敛到既有切集链路（loadVideoAt → PlayNext → videoPlayer.playNext），
+     * 复用历史上报、字幕重置、朝向自适应的全部既有逻辑。
+     *
+     * @param completedDurationMs 本集完成时的总时长（毫秒）
+     *   注意：完成态不能用 currentPositionWhenPlaying（GSY 在 AUTO_COMPLETE 态恒返回 0），
+     *   必须用完成回调时仍可靠的 getDuration()（manager 尚未 release）。
+     */
+    fun onPlaybackCompleted(completedDurationMs: Long) {
+        val action = decideRepeatAction(videoRepeatMode, _uiState.value.hasNext)
+        XLog.i(
+            "VideoViewModel onPlaybackCompleted: mode=$videoRepeatMode, " +
+                    "index=${_uiState.value.fileBeanIndex}, size=${videoList.size}, " +
+                    "hasNext=${_uiState.value.hasNext}, durationMs=$completedDurationMs, action=$action"
+        )
+        // 播完暂停：不做任何动作，直接停末帧，且不消耗闸门
+        if (action == RepeatAction.NONE) return
+
+        // 自动动作统一闸门：间隔不足 REPLAY_GUARD_MS 则丢弃本次动作，视频停在末帧
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = now - lastAutoRepeatAtMs
+        if (elapsed < REPLAY_GUARD_MS) {
+            XLog.w(
+                "VideoViewModel onPlaybackCompleted 被时间闸门拦截: action=$action, elapsed=${elapsed}ms " +
+                        "< ${REPLAY_GUARD_MS}ms，index=${_uiState.value.fileBeanIndex}，视频停在末帧"
+            )
+            return
+        }
+        lastAutoRepeatAtMs = now
+
+        when (action) {
+            // 自动连播 / 列表循环：顺序跨到下一集
+            RepeatAction.NEXT -> playNextVideo(true, completedDurationMs, autoTriggered = true)
+            // 列表循环末集：回绕到首集；单集列表时目标与当前相同，按重播处理
+            RepeatAction.WRAP -> replayOrWrapToFirst(completedDurationMs)
+            // 单集循环：同索引重播当前集
+            RepeatAction.REPLAY -> playVideoAtIndex(
+                _uiState.value.fileBeanIndex,
+                completedDurationMs,
+                allowSameIndex = true,
+                autoTriggered = true
+            )
+        }
+    }
+
+    /**
+     * 列表循环回绕到首集
+     *
+     * 目标索引恒为 0；若列表只有 1 个视频（或当前就在首集），回绕目标与当前相同，
+     * 走同索引重播路径持续循环（用户明确选择：「当作重播当前集」）。
+     *
+     * @param currentPositionMs 本集完成毫秒数，用于写入满进度历史
+     */
+    private fun replayOrWrapToFirst(currentPositionMs: Long) {
+        val targetIndex = 0
+        val isSameIndex = targetIndex == _uiState.value.fileBeanIndex
+        XLog.i(
+            "VideoViewModel replayOrWrapToFirst: 列表循环回绕到首集 target=$targetIndex, " +
+                    "current=${_uiState.value.fileBeanIndex}, size=${videoList.size}, isSameIndex=$isSameIndex"
+        )
+        // 目标等于当前索引时必须放行同索引门禁，否则会被 playVideoAtIndex 直接拦截
+        playVideoAtIndex(
+            targetIndex = targetIndex,
+            currentPositionMs = currentPositionMs,
+            allowSameIndex = isSameIndex,
+            autoTriggered = true
+        )
+    }
+
     /** 记录播放过的视频历史信息（pickCode -> VideoBean） */
     private val videoHistoryMap = mutableMapOf<String, VideoBean>()
 
@@ -253,12 +382,14 @@ class VideoViewModel @Inject constructor(
      *
      * @param isNext true 表示播放下一个视频，false 表示播放上一个视频
      * @param currentPositionMs 当前视频已播放进度（毫秒），用于保存历史记录
+     * @param autoTriggered 是否由「播完自动连播」触发
+     *   默认 false（手动按钮/抽屉选集）；true 时不清零循环闸门，保证自动链路持续受限
      */
-    fun playNextVideo(isNext: Boolean, currentPositionMs: Long) {
+    fun playNextVideo(isNext: Boolean, currentPositionMs: Long, autoTriggered: Boolean = false) {
         if (_uiState.value.isLoadingEpisode) return
         val currentIndex = _uiState.value.fileBeanIndex
         val nextIndex = if (isNext) currentIndex + 1 else currentIndex - 1
-        playVideoAtIndex(nextIndex, currentPositionMs)
+        playVideoAtIndex(nextIndex, currentPositionMs, autoTriggered = autoTriggered)
     }
 
     /**
@@ -266,10 +397,25 @@ class VideoViewModel @Inject constructor(
      *
      * @param targetIndex 目标视频在列表中的索引
      * @param currentPositionMs 当前视频已播放进度（毫秒），用于保存历史记录
+     * @param allowSameIndex 是否允许目标索引等于当前索引
+     *   默认 false（手动切集、自动连播均如此，行为与旧版完全一致）；
+     *   单集循环重播、列表循环回绕到当前集时显式传 true 以放行同索引。
+     * @param autoTriggered 是否由播完后的自动循环动作触发
+     *   默认 false：手动切集时清零循环闸门（用户切集后应可立即再触发循环）；
+     *   true：自动链路不清零，闸门持续生效以防紧密循环。
      */
-    fun playVideoAtIndex(targetIndex: Int, currentPositionMs: Long) {
+    fun playVideoAtIndex(
+        targetIndex: Int,
+        currentPositionMs: Long,
+        allowSameIndex: Boolean = false,
+        autoTriggered: Boolean = false
+    ) {
         // 防抖与重复点击拦截：正在加载中或已处于目标集，直接忽略，避免死锁假死
-        if (_uiState.value.isLoadingEpisode || targetIndex == _uiState.value.fileBeanIndex) return
+        // —— 拆为两条判定：单集循环重播/回绕当前集需要放行「同索引」这一条，加载中则一律拦截
+        if (_uiState.value.isLoadingEpisode) return
+        if (!allowSameIndex && targetIndex == _uiState.value.fileBeanIndex) return
+        // 仅手动切集才清零循环闸门：自动动作自身不清零，否则防紧密循环会自我失效
+        if (!autoTriggered) lastAutoRepeatAtMs = 0L
 
         val currentInfo = _uiState.value.videoInfo ?: VideoInfoBean()
         val pickCode = currentInfo.pickCode
@@ -811,5 +957,17 @@ class VideoViewModel @Inject constructor(
                 }
             }
         )
+    }
+
+    companion object {
+        /**
+         * 播完后自动循环动作的最小间隔（毫秒）
+         *
+         * 防紧密循环：若一次自动动作（自动连播换集 / 列表循环回绕 / 单集循环重播）
+         * 从发起到再次播完不足该阈值，下一次自动动作被丢弃，视频停在末帧。
+         * 闸门统一在 [onPlaybackCompleted] 入口判定，覆盖全部自动动作；
+         * 手动切集不受此限制并会清零计时。不暴露为设置项（固定常量）。
+         */
+        private const val REPLAY_GUARD_MS = 1000L
     }
 }

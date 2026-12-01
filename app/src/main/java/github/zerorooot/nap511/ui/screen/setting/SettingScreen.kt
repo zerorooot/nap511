@@ -467,6 +467,7 @@ private fun CategoryDetailPane(
     val category = SETTING_CATEGORIES.getOrNull(categoryIndex) ?: SETTING_CATEGORIES[0]
     val fabArray = stringArrayResource(R.array.floatingActionButtonPosition)
     val themeArray = stringArrayResource(R.array.themeMode)
+    val repeatModeArray = stringArrayResource(R.array.videoRepeatMode)
 
     Scaffold(
         topBar = {
@@ -511,7 +512,8 @@ private fun CategoryDetailPane(
                     // --- 3. 播放与媒体 ---
                     mediaPlaybackPreferenceItems(
                         uiState = uiState,
-                        actions = actions
+                        actions = actions,
+                        repeatModeArray = repeatModeArray
                     )
                 }
 

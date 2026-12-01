@@ -140,12 +140,26 @@ fun LazyListScope.downloadAria2PreferenceItems(
 
 /**
  * 播放与媒体 设置项分组
+ *
+ * @param repeatModeArray 循环模式候选值（R.array.videoRepeatMode），
+ *   条目文本与存储值逐字一致，与 themeMode 的双数组写法同构
  */
 fun LazyListScope.mediaPlaybackPreferenceItems(
     uiState: SettingUiState,
-    onSaveConfig: (String, Any) -> Unit
+    onSaveConfig: (String, Any) -> Unit,
+    repeatModeArray: Array<String>
 ) {
     item { PreferenceCategoryHeader("视频与音频") }
+    item {
+        // 全局控制「播完之后」的自动动作；手动上/下一集按钮不受此设置影响
+        ListPreferenceItem(
+            title = "视频播放模式",
+            value = uiState.videoRepeatMode,
+            entries = repeatModeArray,
+            entryValues = repeatModeArray,
+            onValueSave = { onSaveConfig(ConfigKeyUtil.VIDEO_REPEAT_MODE, it) }
+        )
+    }
     item {
         SwitchPreferenceItem(
             title = "屏幕自动旋转",
@@ -493,10 +507,12 @@ fun LazyListScope.downloadAria2PreferenceItems(
 
 fun LazyListScope.mediaPlaybackPreferenceItems(
     uiState: SettingUiState,
-    actions: SettingActions
+    actions: SettingActions,
+    repeatModeArray: Array<String>
 ) = mediaPlaybackPreferenceItems(
     uiState = uiState,
-    onSaveConfig = actions.onSaveConfig
+    onSaveConfig = actions.onSaveConfig,
+    repeatModeArray = repeatModeArray
 )
 
 fun LazyListScope.expandedScreenPreferenceItems(

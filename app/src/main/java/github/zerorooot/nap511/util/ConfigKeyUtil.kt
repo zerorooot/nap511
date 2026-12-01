@@ -196,6 +196,25 @@ class ConfigKeyUtil {
         /** 随机播放时是否打乱连播队列 */
         const val SHUFFLE_RANDOM_QUEUE = "shuffleRandomQueue"
 
+        /**
+         * 视频循环模式（四档）：
+         * 播完暂停（默认，播完停末帧）/ 自动连播（顺序播到末尾即停）/
+         * 列表循环（顺序播放，末集播完回绕到首集）/ 单集循环（重播当前集）
+         */
+        const val VIDEO_REPEAT_MODE = "videoRepeatMode"
+
+        /** 循环模式取值：播完暂停（默认，与旧版行为 100% 一致） */
+        const val REPEAT_MODE_NONE = "播完暂停"
+
+        /** 循环模式取值：自动连播（播完进下一集，播到最后一集停止，不首尾回绕） */
+        const val REPEAT_MODE_AUTO_NEXT = "自动连播"
+
+        /** 循环模式取值：列表循环（播完进下一集，末集播完回绕到首集，无限循环） */
+        const val REPEAT_MODE_LIST = "列表循环"
+
+        /** 循环模式取值：单集循环（播完重新解析并重播当前集） */
+        const val REPEAT_MODE_SINGLE = "单集循环"
+
 
         /**
          * 登录

@@ -274,7 +274,9 @@ class FileOpener(
             autoJumpRetry = settings.autoJumpRetry,
             hideLoading = settings.hideLoadingView,
             positionAfterAt = settings.positionAfterAt,
-            automaticSubtitle = settings.automaticSubtitle
+            automaticSubtitle = settings.automaticSubtitle,
+            // 循环模式随快照下发：播放中改设置不影响当前播放，下次打开生效
+            videoRepeatMode = settings.videoRepeatMode
         )
         val launchVideoParams = LaunchVideoParams(
             videoInfo = video,

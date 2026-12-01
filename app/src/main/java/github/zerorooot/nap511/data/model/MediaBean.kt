@@ -2,6 +2,7 @@ package github.zerorooot.nap511.data.model
 
 import androidx.compose.runtime.Immutable
 import com.google.gson.annotations.SerializedName
+import github.zerorooot.nap511.util.ConfigKeyUtil
 
 data class MusicBean(
     val state: Boolean = false,
@@ -49,7 +50,9 @@ data class VideoAttributeBean(
     val autoJumpRetry: Boolean = true,
     val hideLoading: Boolean = false,
     val positionAfterAt: Boolean = false,
-    val automaticSubtitle: Boolean = false
+    val automaticSubtitle: Boolean = false,
+    /** 循环模式（播完暂停 / 自动连播 / 列表循环 / 单集循环），随 Intent 快照下发，播放中改变设置不影响当前播放 */
+    val videoRepeatMode: String = ConfigKeyUtil.REPEAT_MODE_NONE
 )
 
 @Immutable
