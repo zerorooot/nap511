@@ -166,6 +166,9 @@ class DataStoreSettingsRepository @Inject constructor(
                     ?: default.hideBatteryBanner,
                 automaticSubtitle = pref[booleanPreferencesKey(ConfigKeyUtil.AUTOMATIC_SUBTITLE)]
                     ?: default.automaticSubtitle,
+                // 新开关随 DataStore 磁盘流映射，导入/局域网同步/重置均复用既有链路
+                shuffleRandomQueue = pref[booleanPreferencesKey(ConfigKeyUtil.SHUFFLE_RANDOM_QUEUE)]
+                    ?: default.shuffleRandomQueue,
                 keepFoldersOnTop = pref[booleanPreferencesKey(ConfigKeyUtil.KEEP_FOLDERS_ON_TOP)]
                     ?: default.keepFoldersOnTop,
                 skipPinnedOrStarredDelete = pref[booleanPreferencesKey(ConfigKeyUtil.SKIP_PINNED_OR_STARRED_DELETE)]

@@ -106,6 +106,8 @@ data class SettingUiState(
 
     /** 自动加载字幕 Automatic subtitle */
     @SerializedName(ConfigKeyUtil.AUTOMATIC_SUBTITLE) val automaticSubtitle: Boolean = false,
+    /** 随机播放时是否打乱整个连播队列（默认关闭，关闭时行为与旧版一致） */
+    @SerializedName(ConfigKeyUtil.SHUFFLE_RANDOM_QUEUE) val shuffleRandomQueue: Boolean = false,
     /** 是否在多选删除时跳过置顶或星标文件/文件夹 */
     @SerializedName(ConfigKeyUtil.SKIP_PINNED_OR_STARRED_DELETE) val skipPinnedOrStarredDelete: Boolean = false,
 )

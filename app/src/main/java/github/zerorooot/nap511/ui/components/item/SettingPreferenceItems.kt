@@ -155,6 +155,15 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
         )
     }
     item {
+        // 只影响「随机播放」菜单；普通点播/强行打开/终端 open 仍按目录序
+        SwitchPreferenceItem(
+            title = "随机播放顺序",
+            summary = "开启后「随机播放」会打乱整个连播队列，选中视频排第一，下一集按随机顺序播放",
+            checked = uiState.shuffleRandomQueue,
+            onCheckedChange = { onSaveConfig(ConfigKeyUtil.SHUFFLE_RANDOM_QUEUE, it) }
+        )
+    }
+    item {
         SwitchPreferenceItem(
             title = "视频解析模式",
             summary = "开启：通过 API 获取播放链接（稳定但稍慢）；关闭：直接请求视频链接（更快但可能失效）",

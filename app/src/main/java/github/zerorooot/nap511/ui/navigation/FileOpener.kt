@@ -65,6 +65,20 @@ fun extractSubtitles(files: List<FileBean>): List<SubtitleItem> {
 }
 
 /**
+ * 生成随机播放的连播队列：抽中项固定在首位，其余项随机排列。
+ *
+ * 只负责「队列顺序」这一件事：可播过滤、VideoBean 映射、字幕提取仍由 [FileOpener.openVideo]
+ * 统一完成；调用方需保证 [picked] 来自 [pool]（正常链路由 openRandomVideo 的 candidates 保证）。
+ */
+internal fun shuffledPlayQueue(pool: List<FileBean>, picked: FileBean): List<FileBean> {
+    val rest = pool.toMutableList()
+    // 按 equals 只移除首个匹配项：同 pickCode 但其它字段不同的实例必须留在队列里
+    rest.remove(picked)
+    // picked 置顶，其余项由 stdlib 洗牌；长度与 pool 一致，不丢不重
+    return listOf(picked) + rest.shuffled()
+}
+
+/**
  * 根据媒体文件名自动寻找同级目录中匹配的本地字幕/歌词文件
  *
  * 匹配规则（音视频统一）：
@@ -185,10 +199,13 @@ class FileOpener(
     suspend fun openVideo(
         fileBean: FileBean,
         siblingFiles: List<FileBean> = emptyList(),
-        isForceOpen: Boolean = false
+        isForceOpen: Boolean = false,
+        // 队列来源与字幕来源解耦：默认同源，普通点播 / open() / 终端零改动；
+        // 随机播放洗牌时只替换队列，字幕候选仍按 siblingFiles 的目录序提取。
+        queueSource: List<FileBean> = siblingFiles
     ): Boolean {
         audioPlayerController.pauseAudio()
-        val videoList = siblingFiles.filter {
+        val videoList = queueSource.filter {
             // 口径统一：与随机播放池共用 isPlayableVideo（playLong<=0 或 pickCode 为空的项留在队列里只会点到坏视频）
             // 强行打开（isForceOpen）时例外保留被点项本身，保证它在队列中就地保序、下标可定位
             it.isPlayableVideo || (isForceOpen && it.pickCode == fileBean.pickCode)
@@ -278,13 +295,18 @@ class FileOpener(
      * 从已加载的同级列表随机挑一个可播放视频并启动播放器。
      *
      * - 池 = 传入列表（不补拉分页），纯随机不避重复；
-     * - 连播队列保持传入顺序（交给 [openVideo] 的 filter，不洗牌）；
+     * - 连播队列保持传入顺序（交给 [openVideo] 的 filter，shuffle=false 时不洗牌）；
      * - [isLoading] 只作为事实入参：是否加载中由调用方判定（Query 源不置 isLoadingFolder，
      *   故调用方需传 `isLoadingFolder || isRefreshing`），文案所有权留在本类。
+     * - [shuffle] 由 UI 层显式传入设置值；本类不读 settingUiState，避免 remember 缓存旧实例。
      *
      * @return 是否成功启动播放器
      */
-    suspend fun openRandomVideo(pool: List<FileBean>, isLoading: Boolean = false): Boolean {
+    suspend fun openRandomVideo(
+        pool: List<FileBean>,
+        isLoading: Boolean = false,
+        shuffle: Boolean = false
+    ): Boolean {
         val candidates = pool.filter { it.isPlayableVideo }
         XLog.d("FileOpener.openRandomVideo: poolSize=${pool.size}, candidateSize=${candidates.size}, isLoading=$isLoading")
 
@@ -302,10 +324,14 @@ class FileOpener(
         }
 
         XLog.d("FileOpener.openRandomVideo: picked pickCode=${picked.pickCode}, name=${picked.name}")
+        // 洗牌只替换 queueSource；siblingFiles 仍传 pool，保证字幕候选顺序不被打乱
+        val queue = if (shuffle) shuffledPlayQueue(pool, picked) else pool
         // 只有播放器确实启动后才弹成功提示，失败提示由 openVideo 自己负责
-        val launched = openVideo(picked, pool)
+        val launched = openVideo(picked, pool, queueSource = queue)
         if (launched) {
-            toastProvider.showToast("随机播放：${picked.name}")
+            toastProvider.showToast(
+                if (shuffle) "随机播放（队列已打乱）：${picked.name}" else "随机播放：${picked.name}"
+            )
         }
         return launched
     }

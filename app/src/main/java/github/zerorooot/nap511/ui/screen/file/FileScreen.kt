@@ -402,18 +402,23 @@ fun FileScreen(
 
             MenuItemAction.RANDOM_PLAY -> {
                 // 必须实时取值：本 lambda 被下方 remember(gridState, listState, staggeredGrid,
-                // contentState.source.paginationKey) 缓存，捕获组合层的 local val `fileBeanList`
+                // contentState.source.paginationKey, fileOpener, settingUiState) 缓存，捕获组合层的 local val `fileBeanList`
                 // 会拿到「新目录骨架屏那一刻」的空列表快照（paginationKey 变化时重建，
                 // 之后数据到达只改 fileBeanList、不改 key，lambda 永不重建）。
                 val pool = fileViewModel.fileBeanList
                 // 加载态按 source 异构：isLoadingFolder 只在 Folder 乐观进场时置位，
                 // Search / Filter / Star 走的是 isRefreshing，故必须取或
                 val isLoading = contentState.isLoadingFolder || contentState.isRefreshing
-                XLog.d("FileScreen RANDOM_PLAY: source=${contentState.source.paginationKey}, poolSize=${pool.size}, isLoading=$isLoading")
+                XLog.d("FileScreen RANDOM_PLAY: source=${contentState.source.paginationKey}, poolSize=${pool.size}, isLoading=$isLoading, shuffle=${settingUiState.shuffleRandomQueue}")
                 scope.launch {
                     // 不碰 setRefreshingStatus：该字段既驱动下拉转圈，又是 loadMoreFiles 的门禁，
                     // 随机播放没有普通点播那样的成对置位，单方面复位会掐掉用户正在进行的刷新指示器
-                    fileOpener.openRandomVideo(pool, isLoading = isLoading)
+                    // 开关值显式传参：FileOpener 不再读 settingUiState，避免缓存旧实例导致开关失效
+                    fileOpener.openRandomVideo(
+                        pool,
+                        isLoading = isLoading,
+                        shuffle = settingUiState.shuffleRandomQueue
+                    )
                 }
             }
 
@@ -574,19 +579,12 @@ fun FileScreen(
         selectedCount = contentState.selectedCount
     )
 
-    val scaffoldActions = remember(
-        gridState,
-        listState,
-        staggeredGrid,
-        contentState.source.paginationKey
-    ) {
-        FileScaffoldActions(
-            onAppBarClick = { myAppBarOnClick(it) },
-            onMusicDetailNav = { onNav(Route.MusicDetail) },
-            onCancelCut = { fileViewModel.cancelCut() },
-            onCutPaste = { fileViewModel.removeFile() },
-            onAddFolder = { fileViewModel.openCreateFolderDialog() })
-    }
+    val scaffoldActions = FileScaffoldActions(
+        onAppBarClick = { myAppBarOnClick(it) },
+        onMusicDetailNav = { onNav(Route.MusicDetail) },
+        onCancelCut = { fileViewModel.cancelCut() },
+        onCutPaste = { fileViewModel.removeFile() },
+        onAddFolder = { fileViewModel.openCreateFolderDialog() })
 
     val fileItemList = remember(
         contentState.fileBeanList,

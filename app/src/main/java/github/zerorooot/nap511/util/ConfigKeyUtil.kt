@@ -193,6 +193,9 @@ class ConfigKeyUtil {
          */
         const val AUTOMATIC_SUBTITLE = "automaticSubtitle"
 
+        /** 随机播放时是否打乱连播队列 */
+        const val SHUFFLE_RANDOM_QUEUE = "shuffleRandomQueue"
+
 
         /**
          * 登录
