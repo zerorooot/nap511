@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
+import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.util.getCoilCacheUrl
 
@@ -84,8 +85,7 @@ fun BaseCellCard(
 
     val clickModifier = if (onClick != null || onLongClick != null) {
         Modifier.combinedClickable(
-            onClick = onClick ?: {},
-            onLongClick = onLongClick
+            onClick = onClick ?: {}, onLongClick = onLongClick
         )
     } else {
         Modifier
@@ -94,8 +94,7 @@ fun BaseCellCard(
     Card(
         shape = cardShape,
         colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-            contentColor = contentColor
+            containerColor = containerColor, contentColor = contentColor
         ),
         border = border,
         modifier = modifier
@@ -169,8 +168,7 @@ fun BaseVerticalCellCard(
 
     val clickModifier = if (onClick != null || onLongClick != null) {
         Modifier.combinedClickable(
-            onClick = onClick ?: {},
-            onLongClick = onLongClick
+            onClick = onClick ?: {}, onLongClick = onLongClick
         )
     } else {
         Modifier
@@ -179,8 +177,7 @@ fun BaseVerticalCellCard(
     Card(
         shape = cardShape,
         colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-            contentColor = contentColor
+            containerColor = containerColor, contentColor = contentColor
         ),
         border = border,
         modifier = modifier
@@ -222,6 +219,7 @@ fun FileThumbnail(
     contentDescription: String = "Thumbnail",
     onLoadSuccess: (() -> Unit)? = null,
     onLoadError: (() -> Unit)? = null,
+    onLoadErrorWithInfo: ((url: String, showName: String) -> Unit)? = null
 ) {
     Box(
         modifier = modifier
@@ -243,14 +241,10 @@ fun FileThumbnail(
             val imageData = getCoilCacheUrl(imageLoader, cacheKey) ?: thumbUrl
 
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(imageData)
+                model = ImageRequest.Builder(context).data(imageData)
                     .memoryCacheKey(cacheKey.ifEmpty { null })
                     .diskCacheKey(cacheKey.ifEmpty { null })
-                    .placeholder(iconRes)
-                    .error(R.drawable.ic_image_broken)
-                    .crossfade(true)
-                    .build(),
+                    .placeholder(iconRes).error(R.drawable.ic_image_broken).crossfade(true).build(),
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -258,9 +252,11 @@ fun FileThumbnail(
                     onLoadSuccess?.invoke()
                 },
                 onError = {
+                    val showName = if (it.result.throwable is coil.network.HttpException) "图片已过期，请刷新" else "图片加载失败"
+                    onLoadErrorWithInfo?.invoke(imageData, showName)
                     onLoadError?.invoke()
-                }
-            )
+                    XLog.e("showName", it.result.throwable)
+                })
         }
 
         // 置顶与星标左上角并排半透明徽标（彻底解放文字行的水平排版空间）
@@ -274,7 +270,9 @@ fun FileThumbnail(
                 if (isTop) {
                     Box(
                         modifier = Modifier
-                            .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                            .background(
+                                Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp)
+                            )
                             .padding(2.dp)
                     ) {
                         Icon(
@@ -288,7 +286,9 @@ fun FileThumbnail(
                 if (isStar) {
                     Box(
                         modifier = Modifier
-                            .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                            .background(
+                                Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp)
+                            )
                             .padding(2.dp)
                     ) {
                         Icon(

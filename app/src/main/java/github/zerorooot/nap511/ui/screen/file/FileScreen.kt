@@ -364,7 +364,7 @@ fun FileScreen(
                 fileViewModel.starMultiple()
             }
 
-            TopBarAction.STAR_FILE_SCREEN -> {
+            MenuItemAction.STAR_FILE_SCREEN -> {
                 if (!contentState.isQueryState) {
                     fileViewModel.setListLocation(
                         contentState.source.paginationKey,
@@ -392,7 +392,7 @@ fun FileScreen(
                 isImagePreviewMode = !isPreviewActive
             }
 
-            MenuItemAction.FILE_SORT -> {
+            TopBarAction.FILE_SORT -> {
                 if (contentState.source is FileListSource.Search) {
                     toastProvider.showToast("搜索模式暂不支持排序")
                 } else {

@@ -162,8 +162,9 @@ fun ImageCellItem(
                                 }
                             }
                         },
+
                         onError = { errorState ->
-                            name = EXPIRED_IMAGE_TIP
+                            name = "图片加载失败"
                             XLog.e(
                                 "ImageCellItem [图片加载失败] name=${fileBean.name}, isLoaded=$isHdLoaded, url=$targetUrl, error=${errorState.result.throwable.message}"
                             )

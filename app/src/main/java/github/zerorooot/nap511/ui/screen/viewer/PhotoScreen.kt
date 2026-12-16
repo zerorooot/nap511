@@ -1,6 +1,5 @@
 package github.zerorooot.nap511.ui.screen.viewer
 
-import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,7 +35,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +43,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import github.zerorooot.nap511.ui.system.SystemBarsVisibility
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
@@ -53,8 +50,10 @@ import coil.size.Scale
 import com.elvishew.xlog.XLog
 import com.smarttoolfactory.zoom.enhancedZoom
 import com.smarttoolfactory.zoom.rememberEnhancedZoomState
+import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.ImageBean
+import github.zerorooot.nap511.ui.system.SystemBarsVisibility
 import kotlin.math.absoluteValue
 
 @Composable
@@ -259,10 +258,11 @@ private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
                 .data(imageData)
                 .memoryCacheKey(cacheKey)
                 .diskCacheKey(cacheKey)
+                .error(R.drawable.ic_image_broken)
                 .crossfade(true)
                 .scale(Scale.FIT)
                 .build(),
-            contentDescription = null,
+            contentDescription = image.fileName,
             contentScale = ContentScale.Fit,
             onState = { state ->
                 isLoading = state is AsyncImagePainter.State.Loading || imageData == null
@@ -270,6 +270,7 @@ private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
                     is AsyncImagePainter.State.Success -> {
                         XLog.d("MyPhotoScreen [图片加载成功] name=${image.fileName}, imageData=$imageData, source=${state.result.dataSource}")
                     }
+
                     is AsyncImagePainter.State.Error -> {
                         if (imageData != null) {
                             XLog.e(
@@ -278,6 +279,7 @@ private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
                             )
                         }
                     }
+
                     else -> {}
                 }
             },

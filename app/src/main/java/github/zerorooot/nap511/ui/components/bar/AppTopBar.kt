@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteForever
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -62,7 +62,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import github.zerorooot.nap511.ui.components.common.*
+import github.zerorooot.nap511.ui.components.common.AppBarAction
+import github.zerorooot.nap511.ui.components.common.FileAppTopBarDropdownMenu
+import github.zerorooot.nap511.ui.components.common.LogScreenTopBarDropdownMenu
+import github.zerorooot.nap511.ui.components.common.OfflineFileAppTopBarDropdownMenu
+import github.zerorooot.nap511.ui.components.common.RepeatFileTopBarDropdownMenu
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,7 +105,7 @@ enum class TopBarAction(
     SEARCH("搜索", Icons.Rounded.Search),
     TOP("文件置顶", Icons.Outlined.PushPin, shortLabel = "置顶"),
     STAR("文件标星", Icons.Outlined.StarOutline, shortLabel = "标星"),
-    STAR_FILE_SCREEN("星标文件", Icons.Outlined.StarOutline),
+    FILE_SORT("文件排序", Icons.AutoMirrored.Outlined.Sort),
     SELECT_UP("向上全选", Icons.Outlined.ArrowUpward, shortLabel = "上选"),
     SELECT_DOWN("向下全选", Icons.Outlined.ArrowDownward, shortLabel = "下选"),
     SELECT_REVERSE("反向全选", Icons.Outlined.SwapVert, shortLabel = "反选"),
@@ -135,14 +139,14 @@ fun AppTopBarNormal(
         },
         actions = {
             TopAppBarActionButton(
-                imageVector = Icons.Default.StarOutline,
-                description = "Star"
+                imageVector = TopBarAction.FILE_SORT.icon,
+                description = TopBarAction.FILE_SORT.label
             ) {
-                onClick.invoke(TopBarAction.STAR_FILE_SCREEN)
+                onClick.invoke(TopBarAction.FILE_SORT)
             }
             TopAppBarActionButton(
-                imageVector = Icons.Rounded.Search,
-                description = "Search"
+                imageVector = TopBarAction.SEARCH.icon,
+                description = TopBarAction.SEARCH.label
             ) {
                 onClick.invoke(TopBarAction.SEARCH)
             }

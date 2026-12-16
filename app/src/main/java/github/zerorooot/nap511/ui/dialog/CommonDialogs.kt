@@ -95,8 +95,9 @@ fun BaseDialog(
 // 在宽屏下的最大宽度 widthIn(max = 560.dp)
     AlertDialog(
         modifier = Modifier
+            .padding(horizontal = 24.dp)
             .widthIn(max = 560.dp)
-            .width(IntrinsicSize.Max),
+            .width(IntrinsicSize.Min),
         onDismissRequest = {
             enter.invoke(null)
         }, confirmButton = {
@@ -129,6 +130,7 @@ fun BaseDialog(
                 keyboardOptions = keyboardOptions,
                 modifier = Modifier
                     .focusRequester(focusRequester)
+                    .widthIn(min = 240.dp)
                     .fillMaxWidth()
                     .heightIn(1.dp, Dp.Infinity),
                 readOnly = readOnly,

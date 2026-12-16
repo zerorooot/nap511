@@ -3,6 +3,7 @@ package github.zerorooot.nap511.ui.components.item
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,24 +15,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.model.FileBean
-import github.zerorooot.nap511.ui.model.FileItemActions
-import github.zerorooot.nap511.ui.model.FileItemUiModel
+import github.zerorooot.nap511.data.model.uniqueId
 import github.zerorooot.nap511.ui.components.common.FileMoreMenu
 import github.zerorooot.nap511.ui.components.common.FolderMoreMenu
 import github.zerorooot.nap511.ui.components.common.MenuItemAction
-
-internal const val EXPIRED_IMAGE_TIP = "图片已过期，请刷新"
+import github.zerorooot.nap511.ui.model.FileItemActions
+import github.zerorooot.nap511.ui.model.FileItemUiModel
 
 /**
- * 统一管理文件条目展示名称的响应式状态（供 FileCellItem 与 ImageCellItem 复用）：
- * 以 fileBean.name 与 fileBean.photoThumb 作为联合 Key。
- * 当文件重命名或下拉刷新获取到新的缩略图 URL 时，自动重置为最新文件名。
+ * 统一管理文件条目展示名称的响应式状态：
+ * Key 只用稳定的 fileBean.uniqueId。缩略图 URL 每次刷新都会重签名，
+ * 一旦纳入 Key，加载失败写入的提示就会被同一次刷新重建的状态静默覆盖。
+ * 真实文件名变化（重命名/同步）时，由 LaunchedEffect 显式重置。
  */
 @Composable
-internal fun rememberFileDisplayName(fileBean: FileBean): MutableState<String> =
-    remember(fileBean.name, fileBean.photoThumb) {
-        mutableStateOf(fileBean.name)
+internal fun rememberFileDisplayName(fileBean: FileBean): MutableState<String> {
+    val state = remember(fileBean.uniqueId) { mutableStateOf(fileBean.name) }
+    LaunchedEffect(fileBean.name) {
+        state.value = fileBean.name
     }
+    return state
+}
 
 @Composable
 fun FileCellItem(
@@ -83,9 +87,9 @@ fun FileCellItem(
                     }
                     XLog.d("FileCellItem [图片加载成功] name=${fileBean.name}")
                 },
-                onLoadError = {
-                    name = EXPIRED_IMAGE_TIP
-                    XLog.w("FileCellItem [图片加载失败/过期] name=${fileBean.name}")
+                onLoadErrorWithInfo = { url, showName ->
+                    name = showName
+                    XLog.w("FileCellItem [图片加载失败/过期] name=${fileBean.name} url=${url}")
                 }
             )
         },

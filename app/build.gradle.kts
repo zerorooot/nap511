@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
     id("kotlin-parcelize")
-    id("org.jetbrains.kotlin.plugin.serialization")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 fun getGitCommitHash(): String {
@@ -28,15 +28,19 @@ fun getGitCommitHash(): String {
 
 android {
     namespace = "github.zerorooot.nap511"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
 
     defaultConfig {
         applicationId = "github.zerorooot.nap511"
         minSdk = 26
         targetSdk = 37
-        versionCode = 14
-        versionName = "1.8"
+        versionCode = 15
+        versionName = "1.9"
         buildConfigField("String", "GIT_SHA", "\"${getGitCommitHash()}\"")
 
         val targetAbis = (project.findProperty("ABI_FILTERS") as? String)
@@ -213,6 +217,7 @@ dependencies {
     // Hilt 依赖注入与组件生命周期整合
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    ksp(libs.kotlin.metadata.jvm)
 
     // WorkManager Hilt 扩展支持
     implementation(libs.androidx.hilt.work)
@@ -221,6 +226,7 @@ dependencies {
     // Hilt 测试套件支持
     testImplementation(libs.hilt.android.testing)
     kspTest(libs.hilt.compiler)
+    kspTest(libs.kotlin.metadata.jvm)
     testImplementation(libs.robolectric)
 
 }
