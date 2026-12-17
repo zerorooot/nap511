@@ -23,6 +23,7 @@ import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean
 import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
+import github.zerorooot.nap511.ui.navigation.inDirectory
 import github.zerorooot.nap511.ui.viewmodel.VideoViewModel.Companion.REPLAY_GUARD_MS
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.keyWord
@@ -801,7 +802,7 @@ class VideoViewModel @Inject constructor(
                     resultCode = resultCode,
                     videoHistoryJson = videoHistoryMapJson,
                     toast = toast,
-                    cid = launchVideoParams.categoryId,
+                    cid = currentCategoryId().ifBlank { launchVideoParams.categoryId },
                     pickCode = returnPickCode,
                     discardJson = discardJson,
                     starJson = starJson
@@ -903,14 +904,12 @@ class VideoViewModel @Inject constructor(
         searchKeyword: String = ""
     ) {
         val currentInfo = _uiState.value.videoInfo ?: return
-        val localSubtitleItem = launchVideoParams.localSubtitleItem
-        val findMatchingSubtitle =
-            listOfNotNull(findMatchingSubtitle(currentInfo.fileName, localSubtitleItem))
+        val localSubtitleItem = listOfNotNull(matchingSubtitle(currentInfo.fileName))
         subtitleDelegate.loadSubtitles(
             scope = viewModelScope,
             mediaName = currentInfo.fileName,
             searchKeyword = searchKeyword,
-            localSubtitles = findMatchingSubtitle,
+            localSubtitles = localSubtitleItem,
             mediaDurationMs = videoDurationMs,
             searchedSubtitle = searchedSubtitle,
             positionAfterAt = launchVideoParams.videoAttribute.positionAfterAt
@@ -967,6 +966,17 @@ class VideoViewModel @Inject constructor(
         subtitleDelegate.removeSubtitle()
     }
 
+    /** 当前播放集所在目录；空白表示不可定位（fileBeanIndex==-1 停播态亦返回空） */
+    private fun currentCategoryId(): String =
+        videoList.getOrNull(_uiState.value.fileBeanIndex)?.categoryId.orEmpty()
+
+    private fun localSubtitlesInCurrentDirectory(): List<SubtitleItem> =
+        launchVideoParams.localSubtitleItem.inDirectory(currentCategoryId())
+
+    /** 供 VideoActivity 自动挂载复用：当前集目录 + 文件名双重收敛 */
+    fun matchingSubtitle(videoFileName: String): SubtitleItem? =
+        findMatchingSubtitle(videoFileName, localSubtitlesInCurrentDirectory())
+
     /**
      * 保存并上传当前字幕至当前视频所在的 115 目录
      *
@@ -974,7 +984,7 @@ class VideoViewModel @Inject constructor(
      * @param customFileName 可选的自定义文件名（若为空则优先使用当前搜索关键字 defaultSearchKeyword）
      */
     fun saveAndUploadSubtitle(cacheDirFile: File, customFileName: String? = null) {
-        val parentCid = launchVideoParams.categoryId
+        val parentCid = currentCategoryId()
         // 优先级：外部指定名称 -> 搜索关键字 -> 原始视频文件名兜底
         val finalFileName = customFileName?.trim()?.takeIf { it.isNotEmpty() }
             ?: _uiState.value.defaultSearchKeyword.ifBlank {

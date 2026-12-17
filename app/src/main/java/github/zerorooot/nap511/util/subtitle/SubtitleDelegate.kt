@@ -242,7 +242,7 @@ class SubtitleDelegate(
             toastProvider.showToast("当前未加载或选择任何字幕，无法保存")
             return
         }
-        if (targetCid.isBlank() || targetCid == "0") {
+        if (targetCid.isBlank()) {
             toastProvider.showToast("无法获取当前视频所在目录 ID")
             return
         }
@@ -287,7 +287,8 @@ class SubtitleDelegate(
                             simpleName = uploadFileName,
                             sourceType = SubtitleSourceType.ONE_ONE_FIVE,
                             pickCode = result.data.pickCode,
-                            fileId = result.data.fileId
+                            fileId = result.data.fileId,
+                            categoryId = targetCid
                         )
                         updateState { copy(currentLocalSubtitles = currentLocalSubtitles + subtitleItem) }
                     }

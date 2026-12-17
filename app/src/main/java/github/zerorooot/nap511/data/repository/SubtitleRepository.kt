@@ -192,7 +192,7 @@ open class SubtitleRepository @Inject constructor(
         uploadFileName: String,
         targetCid: String
     ): Base115Response<UploadBean> = withContext(Dispatchers.IO) {
-        if (targetCid.isBlank() || targetCid == "0") {
+        if (targetCid.isBlank()) {
             return@withContext Base115Response(
                 state = false,
                 message = "当前视频未获取到有效父目录 CID"

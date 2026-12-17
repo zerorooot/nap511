@@ -54,7 +54,6 @@ import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.dialog.CaptchaVideoContent
 import github.zerorooot.nap511.ui.player.MyGSYVideoPlayer
 import github.zerorooot.nap511.util.ConfigKeyUtil
-import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.data.network.client.VideoErrorMapper
 import github.zerorooot.nap511.data.network.client.isHandledException
@@ -446,10 +445,9 @@ class VideoActivity : AppCompatActivity() {
         // 先无条件关停播放器字幕，避免残留上一集字幕
         videoPlayer.setSubtitleEnabled(false)
 
-        if (launchVideoParams.localSubtitleItem.isEmpty() || !launchVideoParams.videoAttribute.automaticSubtitle) return
+        if (!launchVideoParams.videoAttribute.automaticSubtitle) return
 
-        // 统一复用公共匹配算法（支持同名及语言扩展后缀）
-        val matchedSubtitle = findMatchingSubtitle(videoFileName, launchVideoParams.localSubtitleItem)
+        val matchedSubtitle = viewModel.matchingSubtitle(videoFileName)
         if (matchedSubtitle != null) {
             // 匹配到新集数对应的本地字幕：自动挂载应用
             subtitlePanelController.applySubtitle(matchedSubtitle, showToast = false)

@@ -50,5 +50,6 @@ data class SubtitleItem(
     val fileId: String = "",            // 115 文件 fileId
     val ext: String = "srt",            // 文件后缀格式 (srt, vtt, ass, ssa, sub)
     val durationMs: Long = 0L,          // 字幕时长（毫秒）
-    val languages: List<String> = emptyList() // 语言列表
+    val languages: List<String> = emptyList(), // 语言列表
+    val categoryId: String = ""   // 115 所在目录 cid；迅雷来源为空
 )

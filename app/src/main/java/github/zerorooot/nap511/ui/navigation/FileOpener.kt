@@ -59,10 +59,15 @@ fun extractSubtitles(files: List<FileBean>): List<SubtitleItem> {
             pickCode = fileBean.pickCode,
             fileId = fileBean.fileId,
             ext = ext,
-            durationMs = durationMs
+            durationMs = durationMs,
+            categoryId = fileBean.categoryId
         )
     }
 }
+
+/** 仅保留归属于指定目录的字幕；cid 空白返回空，非空按相等过滤（天然排除空 categoryId 项）。 */
+fun List<SubtitleItem>.inDirectory(cid: String): List<SubtitleItem> =
+    if (cid.isBlank()) emptyList() else filter { it.categoryId == cid }
 
 /**
  * 生成随机播放的连播队列：抽中项固定在首位，其余项随机排列。
@@ -215,7 +220,8 @@ class FileOpener(
                 pickCode = it.pickCode,
                 fileId = it.fileId,
                 time = it.playLongString,
-                isStar = it.isStar
+                isStar = it.isStar,
+                categoryId = it.categoryId
             )
         }.ifEmpty {
             listOf(
@@ -224,7 +230,8 @@ class FileOpener(
                     pickCode = fileBean.pickCode,
                     fileId = fileBean.fileId,
                     time = fileBean.playLongString,
-                    isStar = fileBean.isStar
+                    isStar = fileBean.isStar,
+                    categoryId = fileBean.categoryId
                 )
             )
         }

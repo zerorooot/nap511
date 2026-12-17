@@ -26,6 +26,7 @@ import github.zerorooot.nap511.platform.AudioEvent
 import github.zerorooot.nap511.platform.AudioEventBus
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
+import github.zerorooot.nap511.ui.navigation.inDirectory
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.util.subtitle.SubtitleDelegate
 import github.zerorooot.nap511.util.subtitle.SubtitleEntry
@@ -255,12 +256,13 @@ class AudioViewModel @Inject constructor(
                 currentPositionText = "00:00"
             )
         }
-        // 自动加载字幕候选
+        // 自动加载字幕候选（目录收敛：仅当前歌曲所在目录的字幕参与匹配与编号）
+        val localInDir = localSubtitles.inDirectory(fileBean.categoryId)
         subtitleDelegate.updateLocalSubtitles(
             listOfNotNull(
                 findMatchingSubtitle(
                     fileBean.name,
-                    localSubtitles
+                    localInDir
                 )
             )
         )
@@ -283,9 +285,9 @@ class AudioViewModel @Inject constructor(
                         null            // overrideExtension (传 null 走自动媒体推断，切勿传 fileBean.name)
                     )
 
-                    // 自动匹配并加载同名本地字幕（与视频播放逻辑完全对齐）
-                    if (automaticSubtitle && localSubtitles.isNotEmpty()) {
-                        val matched = findMatchingSubtitle(fileBean.name, localSubtitles)
+                    // 自动匹配并加载同名本地字幕（与视频播放逻辑完全对齐；目录收敛复用 localInDir）
+                    if (automaticSubtitle && localInDir.isNotEmpty()) {
+                        val matched = findMatchingSubtitle(fileBean.name, localInDir)
                         if (matched != null) {
                             val targetFileId = fileBean.fileId
                             XLog.i("AudioViewModel: 自动匹配到同名字幕: ${matched.name}，开始自动下载挂载")
