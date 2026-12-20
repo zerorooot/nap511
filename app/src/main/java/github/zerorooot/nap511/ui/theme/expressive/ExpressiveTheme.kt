@@ -34,7 +34,6 @@ fun ExpressiveTheme(
 
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
-        motionScheme = ExpressiveMotion.scheme,
         content = content,
     )
 }
