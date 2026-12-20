@@ -229,4 +229,8 @@ dependencies {
     kspTest(libs.kotlin.metadata.jvm)
     testImplementation(libs.robolectric)
 
+    // Compose UI 截图测试（阶段3 Expressive 视觉回归验证）
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
 }

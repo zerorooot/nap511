@@ -31,6 +31,7 @@ app/src/test/java/github/zerorooot/nap511/*
 !app/src/test/java/github/zerorooot/nap511/player/
 !app/src/test/java/github/zerorooot/nap511/di/
 !app/src/test/java/github/zerorooot/nap511/repository/
+!app/src/test/java/github/zerorooot/nap511/ui/preview/
 app/src/test/java/github/zerorooot/nap511/viewmodel/
 app/src/test/java/github/zerorooot/nap511/worker/
 app/release/
@@ -51,3 +52,8 @@ keystore.properties*
 app/src/main/java/github/zerorooot/nap511/ui/preview/
 app/src/main/res/drawable-nodpi/
 
+
+# Expressive 改造临时产物（本地用，不提交）
+.gradle-home/
+.tmp-m3src/
+.compile1.log
