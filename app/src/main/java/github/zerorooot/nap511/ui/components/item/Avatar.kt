@@ -9,13 +9,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -55,11 +56,14 @@ fun Avatar(remainingSpaceBean: RemainingSpaceBean, avatarBean: AvatarBean) {
                 contentScale = ContentScale.Crop,
                 contentDescription = "Avatar",
             )
-            // 环形进度条
-            LoadingIndicator(
+            // 环形进度条（空间占用进度，语义为环非加载指示器，保留 CircularProgressIndicator）
+            CircularProgressIndicator(
                 progress = { (remainingSpaceBean.use.size.toDouble() / remainingSpaceBean.total.size.toDouble()).toFloat() },
                 modifier = Modifier.size(108.dp),
-                color = MaterialTheme.colorScheme.primary // 进度条颜色
+                color = MaterialTheme.colorScheme.primary, // 进度条颜色
+                trackColor = MaterialTheme.colorScheme.surfaceVariant, // 进度条底色槽
+                strokeWidth = 3.dp,
+                strokeCap = StrokeCap.Round
             )
         }
         Spacer(Modifier.height(6.dp))
