@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import github.zerorooot.nap511.ui.theme.expressive.ExpressiveSemantic
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -187,7 +187,7 @@ fun ImageCellItem(
                                 modifier = Modifier
                                     .background(
                                         Color.Black.copy(alpha = 0.65f),
-                                        RoundedCornerShape(4.dp)
+                                        MaterialTheme.shapes.extraSmall
                                     )
                                     .padding(2.5.dp)
                             ) {
@@ -204,14 +204,14 @@ fun ImageCellItem(
                                 modifier = Modifier
                                     .background(
                                         Color.Black.copy(alpha = 0.65f),
-                                        RoundedCornerShape(4.dp)
+                                        MaterialTheme.shapes.extraSmall
                                     )
                                     .padding(2.5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Star,
                                     contentDescription = "Starred",
-                                    tint = Color(0xFFFFB300),
+                                    tint = ExpressiveSemantic.starBadgeGold,
                                     modifier = Modifier.size(12.dp)
                                 )
                             }
@@ -226,7 +226,7 @@ fun ImageCellItem(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = 4.dp, bottom = bottomPadding)
-                            .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.68f), MaterialTheme.shapes.extraSmall)
                             .padding(horizontal = 4.dp, vertical = 1.5.dp)
                     ) {
                         Text(

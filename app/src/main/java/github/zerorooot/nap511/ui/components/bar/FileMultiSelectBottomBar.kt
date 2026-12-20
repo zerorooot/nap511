@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -69,7 +68,7 @@ fun FileMultiSelectBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 6.dp,
         shadowElevation = 4.dp
@@ -109,7 +108,7 @@ fun FileMultiSelectBottomBar(
                 DropdownMenu(
                     expanded = overflowMenuExpanded && isEnabled,
                     onDismissRequest = { overflowMenuExpanded = false },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = MaterialTheme.shapes.medium
                 ) {
                     secondaryActions.forEach { action ->
                         val isDelete = action.isDestructive || action == TopBarAction.DELETE
@@ -165,7 +164,7 @@ private fun MultiSelectBottomBarItem(
     Box(
         modifier = modifier
             .padding(vertical = 4.dp, horizontal = 2.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center

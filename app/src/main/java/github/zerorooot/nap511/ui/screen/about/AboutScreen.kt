@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
@@ -165,7 +164,7 @@ fun AboutScreen(
                 contentDescription = "应用图标",
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(MaterialTheme.shapes.medium)
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -189,7 +188,7 @@ fun AboutScreen(
 
             // 版本号与 Git SHA 胶囊标签（支持点击复制）
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.clickable {
                     buildInfo.copy(context)
@@ -330,7 +329,7 @@ private fun AboutGroupCard(
             modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)
         )
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.medium,
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ),

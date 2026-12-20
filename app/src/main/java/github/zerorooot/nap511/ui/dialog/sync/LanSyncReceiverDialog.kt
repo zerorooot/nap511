@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
@@ -312,7 +312,7 @@ fun LanSyncReceiverDialog(
                         IconButton(
                             onClick = onDismissRequest,
                             modifier = Modifier
-                                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(50))
+                                .background(Color.Black.copy(alpha = 0.5f), CircleShape)
                         ) {
                             Icon(
                                 Icons.Default.Close,
@@ -328,7 +328,7 @@ fun LanSyncReceiverDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f))
                             .padding(12.dp)
                     ) {
@@ -364,7 +364,7 @@ fun LanSyncReceiverDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = Color.Black.copy(alpha = 0.6f),
                             contentColor = Color.White
@@ -389,7 +389,7 @@ fun LanSyncReceiverDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = Color.Black.copy(alpha = 0.6f),
                             contentColor = Color.White

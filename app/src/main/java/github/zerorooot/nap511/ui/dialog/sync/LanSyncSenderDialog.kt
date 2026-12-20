@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -192,7 +191,7 @@ fun LanSyncSenderDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .padding(16.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -226,7 +225,7 @@ fun LanSyncSenderDialog(
                 Box(
                     modifier = Modifier
                         .size(240.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
@@ -288,7 +287,7 @@ fun LanSyncSenderDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                         .padding(8.dp)
                 ) {
@@ -304,7 +303,7 @@ fun LanSyncSenderDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .selectable(
                                 selected = (syncType == LanSyncType.ACCOUNT_CREDENTIAL),
                                 onClick = { syncType = LanSyncType.ACCOUNT_CREDENTIAL },
@@ -336,7 +335,7 @@ fun LanSyncSenderDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .selectable(
                                 selected = (syncType == LanSyncType.APP_CONFIG),
                                 onClick = { syncType = LanSyncType.APP_CONFIG },

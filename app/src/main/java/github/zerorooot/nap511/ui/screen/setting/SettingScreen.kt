@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AspectRatio
@@ -401,7 +400,7 @@ private fun CategoryListPane(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
                         .clickable { onSelectCategory(index) },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     // 1. 卡片背景色：选中项使用 secondaryContainer 高亮色，未选中使用 surface 背景色
                     colors = CardDefaults.cardColors(
                         containerColor = if (isSelected) {

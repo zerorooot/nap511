@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import github.zerorooot.nap511.ui.theme.expressive.ExpressiveSemantic
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,6 +49,48 @@ import github.zerorooot.nap511.R
 import github.zerorooot.nap511.util.getCoilCacheUrl
 
 /**
+ * 卡片底座共享视觉令牌：形状、容器色、内容色、边框、点击手势。
+ * BaseCellCard 与 BaseVerticalCellCard 共用，消除约 25 行×2 的重复。
+ */
+@Composable
+private fun cellCardTokens(
+    isSelected: Boolean,
+    isHighlighted: Boolean,
+    onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+): CellCardTokens {
+    val cardShape = MaterialTheme.shapes.medium
+    val containerColor = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer
+        isHighlighted -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val contentColor = when {
+        isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val border = if (isSelected) {
+        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+    }
+    val clickModifier = if (onClick != null || onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
+    } else {
+        Modifier
+    }
+    return CellCardTokens(cardShape, containerColor, contentColor, border, clickModifier)
+}
+
+private data class CellCardTokens(
+    val shape: CornerBasedShape,
+    val containerColor: Color,
+    val contentColor: Color,
+    val border: BorderStroke,
+    val clickModifier: Modifier,
+)
+
+/**
  * 现代 MD3 单层卡片插槽式底座容器
  *
  * 负责全应用文件条目的统一外形、交互手势（点击、长按）、选中高亮与边框反馈。
@@ -67,43 +110,21 @@ fun BaseCellCard(
     metadataContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
-    val cardShape = RoundedCornerShape(12.dp)
-    val containerColor = when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer
-        isHighlighted -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    val contentColor = when {
-        isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    val border = if (isSelected) {
-        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-    }
-
-    val clickModifier = if (onClick != null || onLongClick != null) {
-        Modifier.combinedClickable(
-            onClick = onClick ?: {}, onLongClick = onLongClick
-        )
-    } else {
-        Modifier
-    }
+    val tokens = cellCardTokens(isSelected, isHighlighted, onClick, onLongClick)
 
     Card(
-        shape = cardShape,
+        shape = tokens.shape,
         colors = CardDefaults.cardColors(
-            containerColor = containerColor, contentColor = contentColor
+            containerColor = tokens.containerColor, contentColor = tokens.contentColor
         ),
-        border = border,
+        border = tokens.border,
         modifier = modifier
             .fillMaxWidth()
             .height(84.dp)
-            .clip(cardShape) // 先进行形状裁切，确保长按与点击水波纹严格限制在 12dp 圆角内部
-            .then(clickModifier)
+            .clip(tokens.shape) // 先进行形状裁切，确保长按与点击水波纹严格限制在圆角内部
+            .then(tokens.clickModifier)
     ) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
+        CompositionLocalProvider(LocalContentColor provides tokens.contentColor) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -150,42 +171,20 @@ fun BaseVerticalCellCard(
     mediaContent: @Composable () -> Unit,
     textContent: (@Composable () -> Unit)? = null,
 ) {
-    val cardShape = RoundedCornerShape(12.dp)
-    val containerColor = when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer
-        isHighlighted -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    val contentColor = when {
-        isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    val border = if (isSelected) {
-        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-    }
-
-    val clickModifier = if (onClick != null || onLongClick != null) {
-        Modifier.combinedClickable(
-            onClick = onClick ?: {}, onLongClick = onLongClick
-        )
-    } else {
-        Modifier
-    }
+    val tokens = cellCardTokens(isSelected, isHighlighted, onClick, onLongClick)
 
     Card(
-        shape = cardShape,
+        shape = tokens.shape,
         colors = CardDefaults.cardColors(
-            containerColor = containerColor, contentColor = contentColor
+            containerColor = tokens.containerColor, contentColor = tokens.contentColor
         ),
-        border = border,
+        border = tokens.border,
         modifier = modifier
             .fillMaxWidth()
-            .clip(cardShape) // 先进行形状裁切，确保长按与点击水波纹严格限制在 12dp 圆角内部
-            .then(clickModifier)
+            .clip(tokens.shape) // 先进行形状裁切，确保长按与点击水波纹严格限制在圆角内部
+            .then(tokens.clickModifier)
     ) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
+        CompositionLocalProvider(LocalContentColor provides tokens.contentColor) {
             Column(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -224,7 +223,7 @@ fun FileThumbnail(
     Box(
         modifier = modifier
             .size(52.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)),
         contentAlignment = Alignment.Center
     ) {
@@ -271,7 +270,7 @@ fun FileThumbnail(
                     Box(
                         modifier = Modifier
                             .background(
-                                Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp)
+                                Color.Black.copy(alpha = 0.65f), MaterialTheme.shapes.extraSmall
                             )
                             .padding(2.dp)
                     ) {
@@ -287,14 +286,14 @@ fun FileThumbnail(
                     Box(
                         modifier = Modifier
                             .background(
-                                Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp)
+                                Color.Black.copy(alpha = 0.65f), MaterialTheme.shapes.extraSmall
                             )
                             .padding(2.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = "Starred",
-                            tint = Color(0xFFFFB300),
+                            tint = ExpressiveSemantic.starBadgeGold,
                             modifier = Modifier.size(11.dp)
                         )
                     }
@@ -309,7 +308,7 @@ fun FileThumbnail(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 2.5.dp, bottom = bottomPadding)
-                    .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.68f), MaterialTheme.shapes.extraSmall)
                     .padding(horizontal = 2.5.dp, vertical = 1.dp)
             ) {
                 Text(
@@ -361,7 +360,7 @@ fun BaseCellMetadata(
             Icon(
                 imageVector = Icons.Filled.Star,
                 contentDescription = "Starred",
-                tint = Color(0xFFFFB300),
+                tint = ExpressiveSemantic.starBadgeGold,
                 modifier = Modifier.size(13.dp)
             )
         }

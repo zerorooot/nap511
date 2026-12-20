@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -48,6 +47,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import github.zerorooot.nap511.ui.theme.expressive.ExpressiveSemantic
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -101,7 +101,6 @@ import github.zerorooot.nap511.util.buildSearchHighlightedText
 import github.zerorooot.nap511.util.findSearchMatches
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,7 +115,6 @@ import java.io.InputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
-import kotlin.time.Duration.Companion.milliseconds
 
 // ============================================================================
 // 一、日志级别枚举与视觉样式扩展
@@ -136,12 +134,12 @@ enum class LogLevel(
     val color: Color,
     val bgColor: Color
 ) {
-    VERBOSE("V", "Verbose", Color(0xFF9E9E9E), Color(0x1F9E9E9E)),
-    DEBUG("D", "Debug", Color(0xFF0288D1), Color(0x1F0288D1)),
-    INFO("I", "Info", Color(0xFF388E3C), Color(0x1F388E3C)),
-    WARN("W", "Warn", Color(0xFFF57C00), Color(0x1FF57C00)),
-    ERROR("E", "Error", Color(0xFFD32F2F), Color(0x1FD32F2F)),
-    UNKNOWN("?", "其他", Color(0xFF757575), Color(0x1F757575));
+    VERBOSE("V", "Verbose", ExpressiveSemantic.logVerbose, ExpressiveSemantic.logVerboseBg),
+    DEBUG("D", "Debug", ExpressiveSemantic.logDebug, ExpressiveSemantic.logDebugBg),
+    INFO("I", "Info", ExpressiveSemantic.logInfo, ExpressiveSemantic.logInfoBg),
+    WARN("W", "Warn", ExpressiveSemantic.logWarn, ExpressiveSemantic.logWarnBg),
+    ERROR("E", "Error", ExpressiveSemantic.logError, ExpressiveSemantic.logErrorBg),
+    UNKNOWN("?", "其他", ExpressiveSemantic.logUnknown, ExpressiveSemantic.logUnknownBg);
 
     companion object {
         /** 根据单字符代码安全解析为对应的 [LogLevel]，未匹配时回退为 [UNKNOWN] */
@@ -154,12 +152,12 @@ enum class LogLevel(
 /** 对应级别的左边缘 Accent 强调指示条颜色 */
 val LogLevel.accentColor: Color
     get() = when (this) {
-        LogLevel.ERROR -> Color(0xFFE53935)
-        LogLevel.WARN -> Color(0xFFFFA726)
-        LogLevel.INFO -> Color(0xFF4CAF50)
-        LogLevel.DEBUG -> Color(0xFF03A9F4)
-        LogLevel.VERBOSE -> Color(0xFF9E9E9E)
-        LogLevel.UNKNOWN -> Color(0xFF757575)
+        LogLevel.ERROR -> ExpressiveSemantic.logAccentError
+        LogLevel.WARN -> ExpressiveSemantic.logAccentWarn
+        LogLevel.INFO -> ExpressiveSemantic.logAccentInfo
+        LogLevel.DEBUG -> ExpressiveSemantic.logAccentDebug
+        LogLevel.VERBOSE -> ExpressiveSemantic.logAccentVerbose
+        LogLevel.UNKNOWN -> ExpressiveSemantic.logAccentUnknown
     }
 
 /** 根据深浅色模式与选中状态，获取日志卡片背景容器颜色 */
@@ -170,7 +168,7 @@ fun LogLevel.getCardContainerColor(isSearchActive: Boolean, isPaneSelected: Bool
         isSearchActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.35f)
         isPaneSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.25f)
         this == LogLevel.ERROR -> MaterialTheme.colorScheme.errorContainer.copy(alpha = if (isDark) 0.22f else 0.15f)
-        this == LogLevel.WARN -> (if (isDark) Color(0xFF4E2A00) else Color(0xFFFFF3E0)).copy(alpha = if (isDark) 0.3f else 0.5f)
+        this == LogLevel.WARN -> (if (isDark) ExpressiveSemantic.logWarnContainerDark else ExpressiveSemantic.logWarnContainerLight).copy(alpha = if (isDark) 0.3f else 0.5f)
         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.3f)
     }
 }
@@ -186,7 +184,7 @@ fun LogLevel.getCardBorder(isSearchActive: Boolean, isPaneSelected: Boolean): Bo
             MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
         )
 
-        this == LogLevel.WARN -> BorderStroke(0.8.dp, Color(0xFFFFA726).copy(alpha = 0.4f))
+        this == LogLevel.WARN -> BorderStroke(0.8.dp, ExpressiveSemantic.logAccentWarn.copy(alpha = 0.4f))
         else -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     }
 }
@@ -464,7 +462,7 @@ fun LogLevelBadge(
         modifier = modifier
             .background(
                 color = level.bgColor,
-                shape = RoundedCornerShape(4.dp)
+                shape = MaterialTheme.shapes.extraSmall
             )
             .padding(
                 horizontal = if (useFullName) 6.dp else 5.dp,
@@ -539,7 +537,7 @@ fun LogDetailContent(
 
         // 日志正文与堆栈代码块（支持手势长按拖动自由划选局部文本）
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = MaterialTheme.shapes.small,
             color = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
             border = BorderStroke(
@@ -745,7 +743,7 @@ fun LogItemRow(
     val accentColor = logEntry.level.accentColor
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cardBg,
         border = border,
         modifier = Modifier
@@ -890,16 +888,16 @@ fun LogFilterChipBar(
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = when (level) {
                         LogLevel.ERROR -> MaterialTheme.colorScheme.errorContainer
-                        LogLevel.WARN -> if (isDark) Color(0xFF4E2A00) else Color(0xFFFFE0B2)
+                        LogLevel.WARN -> if (isDark) ExpressiveSemantic.logWarnChipContainerDark else ExpressiveSemantic.logWarnChipContainerLight
                         else -> MaterialTheme.colorScheme.secondaryContainer
                     },
                     selectedLabelColor = when (level) {
                         LogLevel.ERROR -> MaterialTheme.colorScheme.onErrorContainer
-                        LogLevel.WARN -> if (isDark) Color(0xFFFFCC80) else Color(0xFFE65100)
+                        LogLevel.WARN -> if (isDark) ExpressiveSemantic.logWarnChipLabelDark else ExpressiveSemantic.logWarnChipLabelLight
                         else -> MaterialTheme.colorScheme.onSecondaryContainer
                     }
                 ),
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.height(32.dp)
             )
         }
@@ -1062,7 +1060,7 @@ private fun LogListView(
                 onClick = onScrollToBottom,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                shape = RoundedCornerShape(12.dp)
+                shape = MaterialTheme.shapes.medium
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp),

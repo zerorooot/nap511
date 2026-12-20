@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Sort
@@ -142,7 +141,7 @@ private fun <T : AppBarAction> MyDropdownMenu(
             onDismissRequest = {
                 expanded = false
             },
-            shape = RoundedCornerShape(16.dp)
+            shape = MaterialTheme.shapes.medium
         ) {
             listItems.forEachIndexed { itemIndex, item ->
                 val isDelete = item.isDestructive || item.label.contains("删除")

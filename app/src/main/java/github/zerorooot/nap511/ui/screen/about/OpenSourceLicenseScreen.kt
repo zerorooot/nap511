@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -25,6 +24,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import github.zerorooot.nap511.ui.theme.expressive.ExpressiveSemantic
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -83,7 +83,7 @@ fun OpenSourceLicenseScreen(
             // 1. 项目本体开源协议卡片
             item(key = "project_license_header") {
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                     ),
@@ -139,7 +139,7 @@ fun OpenSourceLicenseScreen(
                                 XLog.i("用户从开源许可页面点击访问 nap511 项目主页")
                                 openExternalUrl(context, AboutConstants.GITHUB_REPO_URL)
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.align(Alignment.End)
                         ) {
                             Icon(
@@ -194,7 +194,7 @@ private fun LibraryCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -250,7 +250,7 @@ private fun LibraryCard(
             // 操作区：一键跳转 GitHub 主页
             OutlinedButton(
                 onClick = { onOpenUrl(library.githubUrl) },
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.align(Alignment.End)
             ) {
                 Icon(
@@ -288,12 +288,12 @@ private fun LicenseBadge(
             MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
         }
         LicenseBadgeType.BSD -> {
-            Color(0xFFFFE0B2) to Color(0xFFE65100) // 暖橙警示/BSD微标风格
+            ExpressiveSemantic.licenseWarmOrangeBg to ExpressiveSemantic.licenseWarmOrangeFg // 暖橙警示/BSD微标风格
         }
     }
 
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = MaterialTheme.shapes.extraSmall,
         color = containerColor,
         modifier = modifier
     ) {

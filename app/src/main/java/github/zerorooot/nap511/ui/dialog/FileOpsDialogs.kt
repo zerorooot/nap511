@@ -132,7 +132,7 @@ private fun OrderTypeItem(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
         else Color.Transparent,
         modifier = modifier
@@ -191,7 +191,7 @@ fun FileOrderDialog(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 6.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) // ModalBottomSheet 半角形状，无公开顶部 token，保留硬编码
     ) {
         Column(
             modifier = Modifier
@@ -211,7 +211,7 @@ fun FileOrderDialog(
             // 文件夹置顶开关条目
             Surface(
                 onClick = { keepFoldersOnTop = !keepFoldersOnTop },
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = Color.Transparent,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -388,7 +388,7 @@ fun DiscardVideosDialog(
                         .heightIn(max = 180.dp)
                         .background(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = MaterialTheme.shapes.small
                         )
                         .padding(8.dp)
                 ) {

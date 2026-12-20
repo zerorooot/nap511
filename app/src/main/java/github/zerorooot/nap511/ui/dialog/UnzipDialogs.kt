@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -361,7 +360,7 @@ private fun UnzipPathBreadcrumbBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp
     ) {
@@ -421,14 +420,14 @@ private fun UnzipPathBreadcrumbBar(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = if (isCurrent) {
                             MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
                         } else {
                             Color.Transparent
                         },
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(MaterialTheme.shapes.extraSmall)
                             .then(
                                 if (!isCurrent) {
                                     Modifier.clickable { onBreadcrumbClick(index) }
@@ -459,7 +458,7 @@ private fun UnzipPathBreadcrumbBar(
 
             // 当前目录项数统计胶囊
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier.padding(end = 4.dp)
             ) {
@@ -489,13 +488,13 @@ private fun UnzipFileListItem(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(enabled = isFolder, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
         // 40dp 圆角图标底座
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = MaterialTheme.shapes.small,
             color = if (isFolder) {
                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
             } else {

@@ -22,12 +22,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import github.zerorooot.nap511.ui.theme.expressive.ExpressiveSemantic
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -89,7 +89,7 @@ fun CaptchaPromptDialog(
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .padding(12.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.medium,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -137,9 +137,9 @@ fun CaptchaPromptDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(80.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .border(1.dp, Color.LightGray, RoundedCornerShape(8.dp))
-                            .background(Color(0xFFF8F8F8)),
+                            .clip(MaterialTheme.shapes.small)
+                            .border(1.dp, Color.LightGray, MaterialTheme.shapes.small)
+                            .background(ExpressiveSemantic.captchaBackground),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -177,7 +177,7 @@ fun CaptchaPromptDialog(
                                             .border(
                                                 1.dp,
                                                 MaterialTheme.colorScheme.primary,
-                                                RoundedCornerShape(4.dp)
+                                                MaterialTheme.shapes.extraSmall
                                             )
                                     )
                                 }
@@ -224,13 +224,13 @@ fun CaptchaPromptDialog(
                                     .clickable(enabled = selectedIndices.size < 4 && !isSelected) {
                                         selectedIndices.add(index)
                                     },
-                                shape = RoundedCornerShape(6.dp),
+                                shape = MaterialTheme.shapes.extraSmall,
                                 border = BorderStroke(
                                     1.dp,
                                     if (isSelected) MaterialTheme.colorScheme.primary else Color.LightGray
                                 ),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) Color(0xFFE3F2FD) else Color.White
+                                    containerColor = if (isSelected) ExpressiveSemantic.captchaSelected else Color.White
                                 )
                             ) {
                                 Box(

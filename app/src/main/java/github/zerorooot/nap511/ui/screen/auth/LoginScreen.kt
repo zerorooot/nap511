@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -142,7 +141,7 @@ fun LoginScreen(
                 modifier = Modifier.padding(top = 40.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(72.dp)
                 ) {
@@ -164,7 +163,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .widthIn(max = 480.dp)
                     .fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp)
+                shape = MaterialTheme.shapes.large
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     // 分段切换按钮 (SegmentedButton)
@@ -363,7 +362,7 @@ private fun AccountPasswordForm(
                 .semantics {
                     contentType = ContentType.Username // 标记为用户名/账号自动填充类型
                 },
-            shape = RoundedCornerShape(12.dp)
+            shape = MaterialTheme.shapes.medium
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -392,7 +391,7 @@ private fun AccountPasswordForm(
                 .semantics {
                     contentType = ContentType.Password // 标记为密码自动填充类型
                 },
-            shape = RoundedCornerShape(12.dp)
+            shape = MaterialTheme.shapes.medium
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -414,7 +413,7 @@ private fun AccountPasswordForm(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
-            shape = RoundedCornerShape(12.dp)
+            shape = MaterialTheme.shapes.medium
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
@@ -504,7 +503,7 @@ fun TwoFactorVerifyDialog(
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .padding(16.dp),
-            shape = RoundedCornerShape(16.dp)
+            shape = MaterialTheme.shapes.medium
         ) {
             Column(
                 modifier = Modifier
@@ -684,7 +683,7 @@ private fun AdvancedLoginSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = MaterialTheme.shapes.medium
                 ) {
                     Column(
                         modifier = Modifier
@@ -731,14 +730,14 @@ private fun AdvancedLoginSheetContent(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 4,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = MaterialTheme.shapes.medium
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = { onCookieSubmit(cookieInput) },
                     enabled = cookieInput.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = MaterialTheme.shapes.medium
                 ) {
                     Text("使用 Cookie 登录")
                 }
@@ -751,7 +750,7 @@ private fun AdvancedLoginSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = MaterialTheme.shapes.medium
                 ) {
                     Column(
                         modifier = Modifier
