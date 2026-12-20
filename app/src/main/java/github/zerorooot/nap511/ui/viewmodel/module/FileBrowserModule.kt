@@ -5,8 +5,8 @@ import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.FilesBean
 import github.zerorooot.nap511.data.model.OrderBean
-import github.zerorooot.nap511.data.model.PagingCache
 import github.zerorooot.nap511.data.model.OrderType
+import github.zerorooot.nap511.data.model.PagingCache
 import github.zerorooot.nap511.data.model.PathBean
 import github.zerorooot.nap511.data.model.uniqueId
 import github.zerorooot.nap511.data.network.client.UserSessionManager
@@ -220,7 +220,8 @@ class FileBrowserModule(
             // 快照只是「请求参数」的来源，不是「响应结果」的修正项。
             val formatted = files.copy(fileBeanList = formatFileBeanList(files.fileBeanList))
             // 静默预拉也是从 0 首屏消费，写入物理游标锚点供后续触底续拉使用。
-            val paged = PagingCache.fromHead(formatted, files.fileBeanList.size, formatted.fileBeanList)
+            val paged =
+                PagingCache.fromHead(formatted, files.fileBeanList.size, formatted.fileBeanList)
             FileCacheManager[cid] = paged
             XLog.d(
                 "updateFileCache: cid=$cid cached, echo=[order=${paged.order}, isAsc=${paged.isAsc}, fcMix=${paged.fcMix}], " +
@@ -351,8 +352,10 @@ class FileBrowserModule(
             return
         }
         if (cached != null) {
-            XLog.d("FileBrowserModule.getFiles: cache exists but not resumable for cid=$cid, remove then refetch. " +
-                    "cacheStream=${cached.order}/${cached.isAsc}/${cached.fcMix}, want=${serverOrderBean.type}/${serverOrderBean.asc}/$fcMix")
+            XLog.d(
+                "FileBrowserModule.getFiles: cache exists but not resumable for cid=$cid, remove then refetch. " +
+                        "cacheStream=${cached.order}/${cached.isAsc}/${cached.fcMix}, want=${serverOrderBean.type}/${serverOrderBean.asc}/$fcMix"
+            )
             FileCacheManager.remove(cid)
         }
 
@@ -397,26 +400,26 @@ class FileBrowserModule(
             // 3. 网络请求成功后写入缓存
             //    首屏从 0 起消费：physicalOffset = 本次原始返回条数（format 只 map 不变长），
             //    作为后续触底续拉的唯一权威游标，与缓存同生共死。
-            val paged = PagingCache.fromHead(formatted, files.fileBeanList.size, formatted.fileBeanList)
+            val paged =
+                PagingCache.fromHead(formatted, files.fileBeanList.size, formatted.fileBeanList)
             XLog.d("FileBrowserModule.getFiles: cache written for cid=$cid, physicalOffset=${paged.physicalOffset}, size=${paged.fileBeanList.size}, count=${paged.count}")
             FileCacheManager[cid] = paged
             setFiles(paged) // 成功出口：在 setFiles 内部负责复位 isLoadingFolder = false
-        } catch (ex: Throwable) {
+        } catch (ex: CancellationException) {
             // 取消异常：静默退出，绝不执行回滚快照与 Toast
-            if (ex is CancellationException) {
-                XLog.d("getFiles: job cancelled for cid=$cid")
-                return
-            }
+            XLog.d("getFiles: job cancelled for cid=$cid")
+            return
+        } catch (ex: Throwable) {
             XLog.e("getFiles error for cid=$cid", ex)
 
-            val expiredTip =
-                if (ex is NullPointerException) ex.message
-                    ?: "获取文件列表失败，建议更新您的Cookie" else null
-            if (expiredTip != null) {
+            // cookie 过期：清缓存、清会话、跳登录页，toast 统一文案。
+            // 独立 catch 块而非内嵌 if：HTTP/Gson 解析层在 cookie 失效时抛出的 NPE 与
+            // 业务判定的 NPE(files.error) 同源同治，不再漏进下方「网络连接异常」兜底。
+            if (ex is NullPointerException) {
                 FileCacheManager.clearAll()
                 UserSessionManager.clearSession()
                 _navigationEvent.emit(NavEvent.NavigateToScreen(Route.Login))
-                toastProvider.showToast(expiredTip)
+                toastProvider.showToast("获取文件列表失败，建议更新您的Cookie")
                 rollbackSnapshot()
                 return
             }
@@ -522,7 +525,13 @@ class FileBrowserModule(
         // non-Folder：沿用 PagingStateStore，首次触底以当前列表大小作为初始游标。
         val currentPhysicalOffset = when (source) {
             is FileListSource.Folder -> {
-                if (!PagingCache.resumable(folderCache, source.cid, serverOrderBean, currentFcMix)) {
+                if (!PagingCache.resumable(
+                        folderCache,
+                        source.cid,
+                        serverOrderBean,
+                        currentFcMix
+                    )
+                ) {
                     XLog.d("loadMoreFiles: folder cache not resumable for cid=${source.cid}, reentry")
                     pagingStateStore.releaseFetch(paginationKey)
                     reentry(source.cid)
@@ -530,6 +539,7 @@ class FileBrowserModule(
                 }
                 folderCache!!.physicalOffset
             }
+
             else -> pagingStateStore.getOrInitOffset(paginationKey, currentList.size)
         }
 
@@ -734,7 +744,8 @@ class FileBrowserModule(
      * 双键（fileId 缩略图 + pickCode 高清图）规则已下沉到 platform 扩展，全仓唯一实现，
      * 此处只做委托，避免本模块与 mutator 各写一份。
      */
-    suspend fun cleanFileListCoilCache(list: List<FileBean>) = coilCacheCleaner.cleanFileCaches(list)
+    suspend fun cleanFileListCoilCache(list: List<FileBean>) =
+        coilCacheCleaner.cleanFileCaches(list)
 
     suspend fun removeFolderCacheRecursively(categoryId: String) = withContext(Dispatchers.IO) {
         if (categoryId == "0") return@withContext

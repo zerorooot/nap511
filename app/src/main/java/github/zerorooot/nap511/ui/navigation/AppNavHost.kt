@@ -1,6 +1,5 @@
 package github.zerorooot.nap511.ui.navigation
 
-import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
@@ -9,7 +8,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import github.zerorooot.nap511.ui.system.LocalSystemBarsRoute
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,12 +22,17 @@ import com.google.gson.reflect.TypeToken
 import github.zerorooot.nap511.data.model.AvatarBean
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.OfflineTask
-import github.zerorooot.nap511.ui.navigation.Route
-import github.zerorooot.nap511.ui.model.SettingUiState
 import github.zerorooot.nap511.data.model.SubtitleItem
 import github.zerorooot.nap511.data.model.VideoBean
 import github.zerorooot.nap511.data.model.VideoStarAction
+import github.zerorooot.nap511.platform.LocalToastProvider
+import github.zerorooot.nap511.terminal.ui.TerminalScreen
+import github.zerorooot.nap511.terminal.viewmodel.TerminalViewModel
 import github.zerorooot.nap511.ui.dialog.ExitApp
+import github.zerorooot.nap511.ui.model.AudioPlayerController
+import github.zerorooot.nap511.ui.model.FileDialogController
+import github.zerorooot.nap511.ui.model.MediaViewerStateHolder
+import github.zerorooot.nap511.ui.model.SettingUiState
 import github.zerorooot.nap511.ui.screen.about.AboutScreen
 import github.zerorooot.nap511.ui.screen.about.DisclaimerScreen
 import github.zerorooot.nap511.ui.screen.about.OpenSourceLicenseScreen
@@ -49,18 +52,12 @@ import github.zerorooot.nap511.ui.screen.web.CaptchaVideoWebViewScreen
 import github.zerorooot.nap511.ui.screen.web.CaptchaWebViewScreen
 import github.zerorooot.nap511.ui.screen.web.HtmlWebViewScreen
 import github.zerorooot.nap511.ui.screen.web.WebViewScreen
-import github.zerorooot.nap511.terminal.ui.TerminalScreen
-import github.zerorooot.nap511.terminal.viewmodel.TerminalViewModel
-import github.zerorooot.nap511.platform.LocalToastProvider
-import github.zerorooot.nap511.ui.model.AudioPlayerController
-import github.zerorooot.nap511.ui.model.FileDialogController
-import github.zerorooot.nap511.ui.navigation.FileOpener
-import github.zerorooot.nap511.ui.model.MediaViewerStateHolder
+import github.zerorooot.nap511.ui.system.LocalSystemBarsRoute
 import github.zerorooot.nap511.ui.viewmodel.AudioViewModel
 import github.zerorooot.nap511.ui.viewmodel.FileViewModel
+import github.zerorooot.nap511.ui.viewmodel.LogViewModel
 import github.zerorooot.nap511.ui.viewmodel.LoginViewModel
 import github.zerorooot.nap511.ui.viewmodel.OfflineFileViewModel
-import github.zerorooot.nap511.ui.viewmodel.LogViewModel
 import github.zerorooot.nap511.ui.viewmodel.RecycleViewModel
 import github.zerorooot.nap511.ui.viewmodel.RepeatFileViewModel
 import github.zerorooot.nap511.ui.viewmodel.SettingViewModel
@@ -393,7 +390,8 @@ fun AppNavHost(
                 CompositionLocalProvider(LocalSystemBarsRoute provides Route.Photo) {
                     val photoList = mediaViewerStateHolder.photoFileBeanList
                     val photoIndex = mediaViewerStateHolder.photoIndexOf
-                    val photoCid = mediaViewerStateHolder.photoCid.ifEmpty { fileViewModel.currentCid }
+                    val photoCid =
+                        mediaViewerStateHolder.photoCid.ifEmpty { fileViewModel.currentCid }
                     MyPhotoScreen(
                         photoList = photoList,
                         currentIndex = photoIndex,
@@ -411,7 +409,8 @@ fun AppNavHost(
                     viewModel = repeatViewModel,
                     isGridScreen = isGridScreen,
                     gridCellMinSize = gridCellMinSize,
-                    onClick = { onOpenDrawer() }
+                    onClick = { onOpenDrawer() },
+                    currentCid = fileViewModel.currentCid
                 ) { targetCid ->
                     fileViewModel.getFiles(targetCid)
                     onNavigate(Route.MyFile)

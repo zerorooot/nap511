@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -39,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -50,15 +47,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.data.model.CategoryDetailResponse
-import github.zerorooot.nap511.ui.components.common.AppBarAction
+import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.ui.components.bar.AppTopBarRepeatFile
+import github.zerorooot.nap511.ui.components.bar.TopBarAction
 import github.zerorooot.nap511.ui.components.common.MenuItemAction
 import github.zerorooot.nap511.ui.components.common.MiddleEllipsisText
-import github.zerorooot.nap511.ui.components.bar.TopBarAction
 import github.zerorooot.nap511.ui.components.item.RepeatFileCardItem
 import github.zerorooot.nap511.ui.viewmodel.RepeatFileViewModel
 import github.zerorooot.nap511.ui.viewmodel.RepeatUiState
-import github.zerorooot.nap511.platform.LocalToastProvider
 import my.nanihadesuka.compose.LazyColumnScrollbar
 import my.nanihadesuka.compose.LazyVerticalGridScrollbar
 import my.nanihadesuka.compose.ScrollbarSettings
@@ -241,13 +237,14 @@ fun RepeatFileScreen(
     isGridScreen: Boolean,
     gridCellMinSize: Dp,
     onClick: () -> Unit,
+    currentCid: String,
     jumpClick: (String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val toastProvider = LocalToastProvider.current
     var showDeleteDialog by remember { mutableStateOf(false) }
 
-    val actions = remember(viewModel, onClick, toastProvider) {
+    val actions = remember(viewModel, onClick, toastProvider, currentCid) {
         RepeatFileActions(
             onOneKeyDedupClick = {
                 if (uiState.hasStartedDedup) {
@@ -260,7 +257,7 @@ fun RepeatFileScreen(
                 viewModel.triggerForceRefresh()
             },
             onDeleteEmptyFilesClick = {
-                viewModel.clearEmptyFile()
+                viewModel.clearEmptyFile(currentCid)
             },
             onDrawerClick = onClick,
             onRefresh = {
@@ -307,7 +304,6 @@ fun RepeatFileScreen(
 
 
 // 文件详情对话框（含路径面包屑点击）
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FileDetailDialog(
     detail: CategoryDetailResponse,

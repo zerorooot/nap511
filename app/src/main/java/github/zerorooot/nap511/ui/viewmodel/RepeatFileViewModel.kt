@@ -1,22 +1,20 @@
 package github.zerorooot.nap511.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elvishew.xlog.XLog
+import dagger.hilt.android.lifecycle.HiltViewModel
 import github.zerorooot.nap511.R
+import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.CategoryDetailResponse
 import github.zerorooot.nap511.data.model.RepeatFileItem
 import github.zerorooot.nap511.data.model.RepeatListResponse
 import github.zerorooot.nap511.data.model.RepeatStatusData
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
-import github.zerorooot.nap511.ui.screen.file.formatBytes
 import github.zerorooot.nap511.data.repository.RepeatRepository
-import github.zerorooot.nap511.util.onFailureToastAndLog
 import github.zerorooot.nap511.platform.ToastProvider
+import github.zerorooot.nap511.ui.screen.file.formatBytes
+import github.zerorooot.nap511.util.onFailureToastAndLog
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
 data class RepeatUiState(
@@ -46,6 +45,14 @@ class RepeatFileViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RepeatUiState())
+
+    /**
+     * 「删除空文件」后的延迟刷新任务句柄。
+     *
+     * 用户连续点击时只保留最后一次：每次先 cancel 旧 Job 再 launch 新 Job，
+     * 保证 3 秒倒计时始终从最新一次点击起算，且只发一次刷新请求。
+     */
+    private var clearEmptyRefreshJob: Job? = null
 
     // 存储当前选中的文件分类详情（控制弹窗显示）
     private val _categoryDetail = MutableStateFlow<CategoryDetailResponse?>(null)
@@ -186,6 +193,8 @@ class RepeatFileViewModel @Inject constructor(
                 )
 
                 delay(300.milliseconds)
+                // 有意与 clearEmptyFile 不对称：一键去重后用户留在查重页看列表，
+                // 此处 clearEmpty 只是顺带清目录，不需要「3 秒后刷新文件页」；勿照抄。
                 val clearEmpty = repeatRepository.clearEmpty()
                 XLog.i("clearEmpty: $clearEmpty")
             }.onFailureToastAndLog(toastProvider)
@@ -193,12 +202,17 @@ class RepeatFileViewModel @Inject constructor(
         }
     }
 
-    fun clearEmptyFile() {
-        viewModelScope.launch {
+    fun clearEmptyFile(currentCid: String) {
+        // 取消上一次未触发的延迟刷新：连点时只保留最后一次的 3 秒倒计时
+        clearEmptyRefreshJob?.cancel()
+        clearEmptyRefreshJob = viewModelScope.launch {
             runCatching {
                 val clearEmpty = repeatRepository.clearEmpty()
                 XLog.i("clearEmpty: $clearEmpty")
                 toastProvider.showToast(clearEmpty.message)
+                // 删除指令下发后等 3 秒再刷新当前 cid 目录缓存，给服务端留出清理时间
+                delay(3_000.milliseconds)
+                FileCacheManager.notifyRemoteRefresh(currentCid)
             }.onFailureToastAndLog(toastProvider)
         }
     }
