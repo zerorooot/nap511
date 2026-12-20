@@ -1,3 +1,4 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package github.zerorooot.nap511.ui.dialog
 
 
@@ -25,7 +26,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import github.zerorooot.nap511.ui.theme.expressive.ExpressiveSemantic
 import androidx.compose.material3.Text
@@ -119,7 +121,7 @@ fun CaptchaPromptDialog(
                             .height(220.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                        LoadingIndicator(modifier = Modifier.size(36.dp))
                     }
                 } else if (captchaData != null) {
                     val data = captchaData!!

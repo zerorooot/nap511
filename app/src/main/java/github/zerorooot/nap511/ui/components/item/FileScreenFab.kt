@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -30,14 +31,19 @@ fun FileScreenFab(
     onCutPaste: () -> Unit,
     onAddFolder: () -> Unit
 ) {
+    val motion = MaterialTheme.motionScheme
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(initialOffsetY = { it }) + scaleIn() + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + scaleOut() + fadeOut()
+        enter = slideInVertically(initialOffsetY = { it }, animationSpec = motion.fastSpatialSpec()) +
+            scaleIn(animationSpec = motion.fastSpatialSpec()) +
+            fadeIn(animationSpec = motion.fastEffectsSpec()),
+        exit = slideOutVertically(targetOffsetY = { it }, animationSpec = motion.fastSpatialSpec()) +
+            scaleOut(animationSpec = motion.fastSpatialSpec()) +
+            fadeOut(animationSpec = motion.fastEffectsSpec())
     ) {
         AnimatedContent(
             targetState = isCutState,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = { fadeIn(animationSpec = motion.fastEffectsSpec()) togetherWith fadeOut(animationSpec = motion.fastEffectsSpec()) },
             label = "FabAnimation"
         ) { isCut ->
             if (isCut) {

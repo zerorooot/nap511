@@ -1,3 +1,4 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package github.zerorooot.nap511.ui.screen.auth
 
 import android.net.Uri
@@ -39,11 +40,12 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
@@ -183,9 +185,10 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     // 平滑切换表单内容
+                    val formMotion = MaterialTheme.motionScheme
                     AnimatedContent(
                         targetState = selectedTab,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        transitionSpec = { fadeIn(animationSpec = formMotion.fastEffectsSpec()) togetherWith fadeOut(animationSpec = formMotion.fastEffectsSpec()) },
                         label = "form_switch"
                     ) { tab ->
                         when (tab) {
@@ -416,7 +419,7 @@ private fun AccountPasswordForm(
             shape = MaterialTheme.shapes.medium
         ) {
             if (isLoading) {
-                CircularProgressIndicator(
+                LoadingIndicator(
                     color = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(24.dp)
                 )

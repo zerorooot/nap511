@@ -1,3 +1,4 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package github.zerorooot.nap511.ui.components.item
 
 import androidx.compose.foundation.layout.Box
@@ -7,14 +8,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -55,13 +56,10 @@ fun Avatar(remainingSpaceBean: RemainingSpaceBean, avatarBean: AvatarBean) {
                 contentDescription = "Avatar",
             )
             // 环形进度条
-            CircularProgressIndicator(
+            LoadingIndicator(
                 progress = { (remainingSpaceBean.use.size.toDouble() / remainingSpaceBean.total.size.toDouble()).toFloat() },
                 modifier = Modifier.size(108.dp),
-                color = MaterialTheme.colorScheme.primary, // 进度条颜色
-                trackColor = MaterialTheme.colorScheme.surfaceVariant, // 进度条底色槽（若不需要可设为 Color.Transparent）
-                strokeWidth = 3.dp, // 进度线条粗细
-                strokeCap = StrokeCap.Round // 圆角笔触，视觉质感更柔和
+                color = MaterialTheme.colorScheme.primary // 进度条颜色
             )
         }
         Spacer(Modifier.height(6.dp))

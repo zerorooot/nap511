@@ -1,3 +1,4 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package github.zerorooot.nap511.ui.screen.viewer
 
 import android.app.Activity
@@ -29,7 +30,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -175,8 +177,8 @@ fun TxtReaderScreen(
         topBar = {
             AnimatedVisibility(
                 visible = showControls,
-                enter = fadeIn(),
-                exit = fadeOut()
+                enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec())
             ) {
                 if (isSearchOpen) {
                     TopAppBarTxtReaderSearch(
@@ -225,8 +227,8 @@ fun TxtReaderScreen(
         bottomBar = {
             AnimatedVisibility(
                 visible = showControls,
-                enter = fadeIn(),
-                exit = fadeOut()
+                enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec())
             ) {
                 Surface(
                     color = bgContainerColor.copy(alpha = 0.95f),
@@ -308,7 +310,7 @@ fun TxtReaderScreen(
                 }
         ) {
             if (isDecoding) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                LoadingIndicator(modifier = Modifier.align(Alignment.Center))
             } else if (decodeError != null) {
                 Text(
                     text = decodeError!!,

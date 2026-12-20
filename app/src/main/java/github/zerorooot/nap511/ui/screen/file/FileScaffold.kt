@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
@@ -80,13 +81,14 @@ fun FileScaffold(
         topBar = {
             AnimatedVisibility(
                 visible = state.isTopBarShow,
-                enter = fadeIn() + slideInVertically(),
-                exit = fadeOut() + slideOutVertically(),
+                enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
+                exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
                 label = "topBarVisibility"
             ) {
+                val topBarMotion = MaterialTheme.motionScheme
                 AnimatedContent(
                     targetState = topBarMode,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = { fadeIn(animationSpec = topBarMotion.fastEffectsSpec()) togetherWith fadeOut(animationSpec = topBarMotion.fastEffectsSpec()) },
                     label = "topBarMode"
                 ) { m ->
                     when (m) {
@@ -117,13 +119,14 @@ fun FileScaffold(
         bottomBar = {
             AnimatedVisibility(
                 visible = bottomBarMode != BottomBarMode.None,
-                enter = slideInVertically(initialOffsetY = { it }),
-                exit = slideOutVertically(targetOffsetY = { it }),
+                enter = slideInVertically(initialOffsetY = { it }, animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
+                exit = slideOutVertically(targetOffsetY = { it }, animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
                 label = "bottomBarVisibility"
             ) {
+                val bottomBarMotion = MaterialTheme.motionScheme
                 AnimatedContent(
                     targetState = bottomBarMode,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = { fadeIn(animationSpec = bottomBarMotion.fastEffectsSpec()) togetherWith fadeOut(animationSpec = bottomBarMotion.fastEffectsSpec()) },
                     label = "bottomBarMode"
                 ) { mode ->
                     when (mode) {
@@ -182,8 +185,8 @@ fun FileScreenContent(
     ) {
         AnimatedVisibility(
             visible = showNotificationBanner || showBatteryBanner,
-            enter = fadeIn() + slideInVertically(),
-            exit = fadeOut() + slideOutVertically()
+            enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
+            exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec())
         ) {
             if (showNotificationBanner) {
                 NotificationPermissionBanner(
@@ -204,8 +207,8 @@ fun FileScreenContent(
 
         AnimatedVisibility(
             visible = isTopBarShow,
-            enter = fadeIn() + slideInVertically(),
-            exit = fadeOut() + slideOutVertically()
+            enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
+            exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec())
         ) {
             FilePathBar(
                 pathList = dataState.pathList,

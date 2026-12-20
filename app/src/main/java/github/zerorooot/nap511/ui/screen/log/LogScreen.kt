@@ -1049,8 +1049,8 @@ private fun LogListView(
     // 悬浮“回到底部”小按钮
     AnimatedVisibility(
         visible = !isAtBottom && filteredLogs.isNotEmpty(),
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(), initialOffsetY = { it / 2 }),
+        exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(), targetOffsetY = { it / 2 }),
         modifier = Modifier
             .fillMaxSize()
             .padding(end = 16.dp, bottom = 16.dp)

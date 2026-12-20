@@ -1,3 +1,4 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package github.zerorooot.nap511.ui.screen.viewer
 
 import androidx.compose.animation.AnimatedVisibility
@@ -17,7 +18,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -150,8 +153,8 @@ private fun ImageBrowserScreen(
         // Top Bar
         AnimatedVisibility(
             visible = controlsVisible,
-            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+            enter = slideInVertically(initialOffsetY = { -it }, animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = slideOutVertically(targetOffsetY = { -it }, animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             val currentFileBean = photoList.getOrNull(rememberPagerState.currentPage)
@@ -167,8 +170,8 @@ private fun ImageBrowserScreen(
         // Bottom Bar (Index Indicator)
         AnimatedVisibility(
             visible = controlsVisible,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            enter = slideInVertically(initialOffsetY = { it }, animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = slideOutVertically(targetOffsetY = { it }, animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             PhotoBottomBar(
@@ -306,9 +309,8 @@ private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
         )
 
         if (isLoading) {
-            CircularProgressIndicator(
+            LoadingIndicator(
                 color = Color.White.copy(alpha = 0.7f),
-                strokeWidth = 3.dp,
                 modifier = Modifier.size(48.dp)
             )
         }
