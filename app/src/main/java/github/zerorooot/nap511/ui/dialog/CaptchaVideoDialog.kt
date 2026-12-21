@@ -1,7 +1,9 @@
 package github.zerorooot.nap511.ui.dialog
 
 import android.content.res.Configuration
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,13 +23,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import github.zerorooot.nap511.ui.screen.web.CaptchaVideoWebViewScreen
 
 /**
@@ -97,6 +103,70 @@ fun CaptchaVideoContent(
                     else -> onDismiss()
                 }
             }
+        }
+    }
+}
+
+/**
+ * 视频验证码弹窗状态持有者（镜像 PlayerPickerHolder 模式）：
+ * VideoActivity 为非 Compose 宿主，弹窗显隐经此 holder 桥接。
+ */
+class CaptchaHolder {
+    val show = mutableStateOf(false)
+
+    /** 入口触发（uiEvent ShowCaptchaDialog → VideoActivity.showCaptchaDialog）：置 show=true */
+    fun showCaptcha() {
+        show.value = true
+    }
+
+    fun dismiss() {
+        show.value = false
+    }
+}
+
+/**
+ * 视频验证码弹窗宿主（镜像 PlayerPickerHost 模式）：零尺寸 ComposeView 承载组合
+ * （activity_video.xml 的 captcha_host），Dialog 窗口由 androidx.compose.ui.window.Dialog
+ * 内部承载，宿主侧仅一行 setContent、零清理代码——Activity 销毁时组合自动 dispose * Dialog 窗口随之关闭（替代旧式手工 Dialog 的 onDestroy dismiss）。
+ *
+ * 相比旧式手工 Dialog 壳（Theme_Translucent_NoTitleBar + ComposeView 手工绑定
+ * ViewTreeOwner ×3 + decorView 再绑 ×3）：ComposeView 位于 Activity ViewTree 内 * ViewTreeOwner 自动解析；全屏 scrim 与 LanSyncReceiverDialog 同款
+ * （usePlatformDefaultWidth=false + fillMaxSize）。返回键/外部点击经 onDismissRequest
+ * 回传，与旧壳 setOnCancelListener 行为一致。
+ */
+@Composable
+fun CaptchaVideoDialogHost(
+    holder: CaptchaHolder,
+    onCancel: () -> Unit,
+    onSuccess: () -> Unit
+) {
+    if (!holder.show.value) return
+    Dialog(
+        onDismissRequest = {
+            holder.dismiss()
+            onCancel()
+        },
+        properties = DialogProperties(
+            // 全屏 scrim：宽度铺满，高度随 fillMaxSize 内容撑满（同 LanSyncReceiverDialog）
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.5f)),
+            contentAlignment = Alignment.Center
+        ) {
+            CaptchaVideoContent(
+                onDismiss = {
+                    holder.dismiss()
+                    onCancel()
+                },
+                onSuccess = {
+                    holder.dismiss()
+                    onSuccess()
+                }
+            )
         }
     }
 }

@@ -21,4 +21,15 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- 视频验证码弹窗宿主：零尺寸 ComposeView 承载 CaptchaVideoDialogHost 组合
+         （Dialog 窗口由宿主组合内部创建，本 View 不拦截任何触摸事件；四向约束补全避免 missing-constraints 日志） -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/captcha_host"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,7 +1,6 @@
 package github.zerorooot.nap511.ui.activity
 
 import android.annotation.SuppressLint
-import android.app.Dialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -17,14 +16,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -34,10 +26,7 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.elvishew.xlog.XLog
 import com.google.android.material.snackbar.Snackbar
 import com.google.gson.Gson
@@ -52,7 +41,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.ui.model.VideoUiState
-import github.zerorooot.nap511.ui.dialog.CaptchaVideoContent
+import github.zerorooot.nap511.ui.dialog.CaptchaHolder
+import github.zerorooot.nap511.ui.dialog.CaptchaVideoDialogHost
 import github.zerorooot.nap511.platform.ExternalPlayerLauncher
 import github.zerorooot.nap511.ui.player.PlayerPickerHost
 import github.zerorooot.nap511.ui.player.PlayerPickerHolder
@@ -114,8 +104,8 @@ class VideoActivity : AppCompatActivity() {
     /** 侧边抽屉面板控制器（负责选集列表、画面设置、字幕面板等抽屉交互） */
     private lateinit var videoDrawerController: VideoDrawerController
 
-    /** 115 账号安全验证码 WebView 弹窗实例 */
-    private var captchaDialog: Dialog? = null
+    /** 115 账号安全验证码弹窗状态持有者（Dialog 承载由 CaptchaVideoDialogHost 内部封装，镜像播放器选择器宿主模式） */
+    private val captchaHolder = CaptchaHolder()
 
     private lateinit var launchVideoParams: LaunchVideoParams
 
@@ -372,6 +362,36 @@ class VideoActivity : AppCompatActivity() {
                 launchExternalPlayer(setPackage = pkg)
             }
         }
+
+        // ----------------------------------------------------
+        // 10. 视频验证码弹窗宿主（镜像播放器选择器宿主：零尺寸 ComposeView 承载组合，
+        //     Dialog 窗口由 CaptchaVideoDialogHost 内部封装，Activity 销毁时组合自动
+        //     dispose、弹窗随之关闭，宿主零清理代码）
+        // ----------------------------------------------------
+        findViewById<ComposeView>(R.id.captcha_host).setContent {
+            CaptchaVideoDialogHost(
+                captchaHolder,
+                // 回调源自 WebView shouldInterceptRequest 的后台线程（非 Compose UI 事件），
+                // 触碰播放器/退出前必须切回主线程，否则 CalledFromWrongThreadException
+                onCancel = {
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        performBack(toast = "验证取消", resultCode = RESULT_CANCELED)
+                    }
+                },
+                onSuccess = {
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        val currentInfo = viewModel.uiState.value.videoInfo
+                        val address = currentInfo?.videoUrl?.ifEmpty { currentInfo.downloadUrl } ?: ""
+                        val title = currentInfo?.fileName ?: ""
+                        if (address.isNotEmpty()) {
+                            videoPlayer.playNext(address, title)
+                        } else {
+                            viewModel.rePlayNewVideo()
+                        }
+                    }
+                }
+            )
+        }
     }
 
     /**
@@ -504,81 +524,17 @@ class VideoActivity : AppCompatActivity() {
     }
 
     /**
-     * 弹出 115 视频验证码 WebView 弹窗
+     * 弹出 115 视频验证码弹窗（uiEvent ShowCaptchaDialog 触发）。
      *
-     * 1. 切换至主线程，暂停视频播放；
-     * 2. 构建包含 [CaptchaVideoContent] 的 Compose 原生 Dialog 弹窗；
-     * 3. 验证成功：关闭弹窗，获取当前视频播放地址与标题，调用 [videoPlayer.playNext] 重新播放；
-     * 4. 验证取消/失败：关闭弹窗，调用 [performBack] 退出 Activity。
-     *
+     * 弹窗本身由 [CaptchaVideoDialogHost] 承载（零尺寸 ComposeView 宿主 + 内部 Dialog 窗口     * 镜像播放器选择器宿主模式）；本方法仅负责触发：重入守卫 + 释放视频播放器
+     * （停止 ExoPlayer 在后台重复重试请求）。
+     * 验证成功/取消的回调在宿主 setContent 处装配（onSuccess/onCancel）。
      */
     private fun showCaptchaDialog() {
-        lifecycleScope.launch(Dispatchers.Main) {
-            if (captchaDialog?.isShowing == true) return@launch
-
-            // 释放视频播放器，停止 ExoPlayer 在后台重复重试请求
-            GSYVideoManager.releaseAllVideos()
-
-            val dialog = Dialog(this@VideoActivity, android.R.style.Theme_Translucent_NoTitleBar)
-            captchaDialog = dialog
-
-            val composeView = ComposeView(this@VideoActivity).apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                // 显式为 ComposeView 绑定 ViewTreeOwner，规避 Dialog 独立 Window 查找 ViewTree 失败导致的 IllegalStateException
-                setViewTreeLifecycleOwner(this@VideoActivity)
-                setViewTreeViewModelStoreOwner(this@VideoActivity)
-                setViewTreeSavedStateRegistryOwner(this@VideoActivity)
-
-                setContent {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.5f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CaptchaVideoContent(
-                            onDismiss = {
-                                lifecycleScope.launch(Dispatchers.Main) {
-                                    captchaDialog?.dismiss()
-                                    captchaDialog = null
-                                    performBack(toast = "验证取消", resultCode = RESULT_CANCELED)
-                                }
-                            },
-                            onSuccess = {
-                                lifecycleScope.launch(Dispatchers.Main) {
-                                    captchaDialog?.dismiss()
-                                    captchaDialog = null
-                                    val currentInfo = viewModel.uiState.value.videoInfo
-                                    val address =
-                                        currentInfo?.videoUrl?.ifEmpty { currentInfo.downloadUrl }
-                                            ?: ""
-                                    val title = currentInfo?.fileName ?: ""
-                                    if (address.isNotEmpty()) {
-                                        videoPlayer.playNext(address, title)
-                                    } else {
-                                        viewModel.rePlayNewVideo()
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-            dialog.setContentView(composeView)
-            dialog.window?.apply {
-                setLayout(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                decorView.setViewTreeLifecycleOwner(this@VideoActivity)
-                decorView.setViewTreeViewModelStoreOwner(this@VideoActivity)
-                decorView.setViewTreeSavedStateRegistryOwner(this@VideoActivity)
-            }
-            dialog.setOnCancelListener {
-                performBack(toast = "验证取消", resultCode = RESULT_CANCELED)
-            }
-            dialog.show()
-        }
+        if (captchaHolder.show.value) return
+        // 释放视频播放器，停止 ExoPlayer 在后台重复重试请求
+        GSYVideoManager.releaseAllVideos()
+        captchaHolder.showCaptcha()
     }
 
     /**
@@ -661,7 +617,7 @@ class VideoActivity : AppCompatActivity() {
         override fun onAutoComplete(url: String?, vararg objects: Any?) {
             super.onAutoComplete(url, *objects)
             // 验证码弹窗期间播完不触发循环动作，避免与验证流程互相干扰
-            if (captchaDialog?.isShowing == true) {
+            if (captchaHolder.show.value) {
                 XLog.i("VideoActivity onAutoComplete: 验证码弹窗显示中，忽略循环动作")
                 return
             }
@@ -685,7 +641,7 @@ class VideoActivity : AppCompatActivity() {
         override fun onPlayError(url: String?, vararg objects: Any?) {
             viewModel.onEpisodeLoadError()
             // 如果验证码弹窗正在显示，忽略播放错误回调，避免在验证码处理过程中退出 Activity
-            if (captchaDialog?.isShowing == true) {
+            if (captchaHolder.show.value) {
                 return
             }
 
@@ -796,8 +752,6 @@ class VideoActivity : AppCompatActivity() {
     override fun onDestroy() {
         activeSnackbar?.dismiss()
         activeSnackbar = null
-        captchaDialog?.dismiss()
-        captchaDialog = null
         GSYVideoManager.releaseAllVideos()
         super.onDestroy()
     }
