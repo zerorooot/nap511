@@ -151,7 +151,11 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
     uiState: SettingUiState,
     onSaveConfig: (String, Any) -> Unit,
     repeatModeArray: Array<String>,
-    onActionClick: (String) -> Unit = {}
+    onActionClick: (String) -> Unit = {},
+    // 「字幕自动加载」开关的存储权限门控：启用需外部存储写权限，
+    // 未授权阻止启用并引导授权。默认 { true } / {} = 无门控（预览/旧行为），SettingScreen 注入真实实现
+    hasStoragePermission: () -> Boolean = { true },
+    onRequestStoragePermission: () -> Unit = {}
 ) {
     item { PreferenceCategoryHeader("视频与音频") }
     item {
@@ -202,7 +206,16 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
             title = "字幕自动加载",
             summary = "播放视频或音频时自动加载同目录下的同名字幕（如果字幕存在）；调起第三方播放器时导出字幕供其加载",
             checked = uiState.automaticSubtitle,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.AUTOMATIC_SUBTITLE, it) }
+            // 启用需外部存储写权限：
+            // 未授权阻止启用并引导授权；
+            // 关闭无权限要求，照常保存
+            onCheckedChange = { enabled ->
+                if (enabled && !hasStoragePermission()) {
+                    onRequestStoragePermission()
+                } else {
+                    onSaveConfig(ConfigKeyUtil.AUTOMATIC_SUBTITLE, enabled)
+                }
+            }
         )
     }
     item {
@@ -539,7 +552,9 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
     uiState = uiState,
     onSaveConfig = actions.onSaveConfig,
     repeatModeArray = repeatModeArray,
-    onActionClick = actions.onActionClick
+    onActionClick = actions.onActionClick,
+    hasStoragePermission = actions.hasStoragePermission,
+    onRequestStoragePermission = actions.onRequestStoragePermission
 )
 
 fun LazyListScope.expandedScreenPreferenceItems(

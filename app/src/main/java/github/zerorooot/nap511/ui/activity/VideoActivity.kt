@@ -58,7 +58,7 @@ import github.zerorooot.nap511.ui.player.PlayerPickerHost
 import github.zerorooot.nap511.ui.player.PlayerPickerHolder
 import github.zerorooot.nap511.ui.player.MyGSYVideoPlayer
 import github.zerorooot.nap511.util.ConfigKeyUtil
-import github.zerorooot.nap511.util.requestExternalStoragePermission
+import github.zerorooot.nap511.util.guideStoragePermission
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.data.network.client.VideoErrorMapper
 import github.zerorooot.nap511.data.network.client.isHandledException
@@ -638,9 +638,7 @@ class VideoActivity : AppCompatActivity() {
      * API 26-29 弹 WRITE_EXTERNAL_STORAGE 运行时权限框。字幕导出到共享存储 /Subtitles/ 所需
      */
     private fun requestStoragePermission() {
-        if (!requestExternalStoragePermission(storagePermissionLauncher)) {
-            toastProvider.showToast("请在系统设置中开启「所有文件访问」权限")
-        }
+        guideStoragePermission(toastProvider, storagePermissionLauncher)
     }
 
     /**

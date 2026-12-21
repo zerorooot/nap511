@@ -76,7 +76,9 @@ import github.zerorooot.nap511.ui.player.PlayerPickerHost
 import github.zerorooot.nap511.ui.player.rememberPlayerPicker
 import github.zerorooot.nap511.ui.viewmodel.SettingViewModel
 import github.zerorooot.nap511.util.ConfigKeyUtil
+import github.zerorooot.nap511.util.hasExternalStorageWriteAccess
 import github.zerorooot.nap511.util.rememberListDetailDirective
+import github.zerorooot.nap511.util.guideStoragePermission
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -92,7 +94,11 @@ data class SettingActions(
     val onImportConfig: () -> Unit,
     val onResetConfig: () -> Unit,
     val onRestartApp: () -> Unit,
-    val onClearFileCache: () -> Unit = {}
+    val onClearFileCache: () -> Unit = {},
+    // 「字幕自动加载」开关的存储权限门控：启用需外部存储写权限（字幕导出到
+    // /Subtitles/），未授权阻止启用并引导授权。默认 { true } / {} = 无门控，仅预览使用
+    val hasStoragePermission: () -> Boolean = { true },
+    val onRequestStoragePermission: () -> Unit = {}
 )
 
 data class SettingCategoryData(
@@ -179,6 +185,13 @@ fun SettingScreen(
         }
     }
 
+    // 外部存储权限运行时请求 Launcher（API 26-29 专用；API 30+ 走「所有文件访问」设置页
+    // 无需回调）。供「字幕自动加载」开关门控引导授权；
+    // 结果不消费——门控读实时授权状态
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+
     // 重置配置对话框状态
     var showResetDialog by remember { mutableStateOf(false) }
     // 清空文件缓存对话框状态
@@ -258,6 +271,7 @@ fun SettingScreen(
         onActionClick,
         exportLauncher,
         importLauncher,
+        storagePermissionLauncher,
         context,
         toastProvider
     ) {
@@ -299,6 +313,12 @@ fun SettingScreen(
                     ProcessPhoenix.triggerRebirth(context)
                     toastProvider.showToast("重启中...")
                 }
+            },
+            // 「字幕自动加载」开关门控：启用需外部存储写权限，未授权阻止启用
+            // 并引导授权（API 30+ 跳「所有文件访问」设置页；26-29 弹运行时权限框）
+            hasStoragePermission = { context.hasExternalStorageWriteAccess() },
+            onRequestStoragePermission = {
+                context.guideStoragePermission(toastProvider, storagePermissionLauncher)
             }
         )
     }
