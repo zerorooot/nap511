@@ -7,8 +7,7 @@ import androidx.compose.runtime.Immutable
  *
  * 遵循 Unix/POSIX 控制终端状态机契约：
  * 1. [Idle]：空闲就绪态，前台无任务运行，展现完整上下文与 "$ " 提示符，接受新命令输入与补全；
- * 2. [Executing]：前台任务运行中，隐藏 "$ " 提示符与上下文以杜绝“伪就绪”误导，抑制普通字符输入与回车，
- *    仅响应中断信号 (Ctrl+C / SIGINT)，底层保持 IME 隧道连通允许软键盘自由唤起与收起；
+ * 2. [Executing]：前台任务运行中，隐藏 "$ " 提示符与上下文以杜绝“伪就绪”误导，抑制普通字符输入与回车 *    仅响应中断信号 (Ctrl+C / SIGINT)，底层保持 IME 隧道连通允许软键盘自由唤起与收起；
  * 3. [Confirming]：前台任务发起交互式二次确认（如 rm 确认删除），展示 "confirm (yes/no): " 提示符并接收确认输入。
  */
 @Immutable

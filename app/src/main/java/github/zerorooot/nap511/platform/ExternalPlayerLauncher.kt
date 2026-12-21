@@ -1,0 +1,459 @@
+package github.zerorooot.nap511.platform
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Drawable
+import android.os.Bundle
+import android.os.Environment
+import android.os.Parcelable
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
+import com.elvishew.xlog.XLog
+import dagger.hilt.android.qualifiers.ApplicationContext
+import github.zerorooot.nap511.data.model.SubtitleItem
+import github.zerorooot.nap511.data.network.client.UserSessionManager
+import github.zerorooot.nap511.data.repository.SettingsRepository
+import github.zerorooot.nap511.data.repository.SubtitleRepository
+import github.zerorooot.nap511.util.ConfigKeyUtil
+import github.zerorooot.nap511.util.hasExternalStorageWriteAccess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * 已安装播放器条目（scanPlayers 返回值）。
+ * icon 为 null 时选择器兜底显示应用名首字母。
+ */
+data class InstalledPlayer(
+    val packageName: String,
+    val appName: String,
+    val icon: Drawable?
+)
+
+/**
+ * 选择器条目能力差异附注（PlayerPickerSheet 第二行渲染）。
+ * 知识源在 [ExternalPlayerLauncher.pickerNoteFor] 同处，UI 仅渲染、不持包名判定。
+ * warning=true 表示可能导致播放失败的能力缺口（醒目色渲染，且选择器该行禁用不可点
+ * ——红色警示 = 播不了，。
+ */
+data class PickerNote(val text: String, val warning: Boolean)
+
+/**
+ * 第三方播放器调起器：扫描、分派、调起、字幕导出收拢一处（高内聚单点）。
+ *
+ * - 入口层（VideoActivity / FileScreen）与设置页均只调用本类的公开能力，分派逻辑仅实现一次；
+ * - 对第三方播放器的私有约定（headers extra 与字幕 key）收拢在 [conventionFor] 单一知识源；
+ * - Launcher 不持播放器实例知识：入口层播放器状态重设经 [dispatchAndLaunch] 的 preLaunch 钩子传入。
+ *
+ * 已知技术债（如实记录）：直读 [UserSessionManager.cookie] 是本类单测的唯一障碍 * 将来若需测试，加默认参数 lambda 即可，不阻塞当前实现。
+ */
+@Singleton
+class ExternalPlayerLauncher @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val toastProvider: ToastProvider,
+    private val settingsRepository: SettingsRepository,
+    private val subtitleRepository: SubtitleRepository,
+) {
+
+    /** 通道 A 异步导出专用：进程级 scope，无 shutdown（@Singleton 生命周期即进程生命周期） */
+    private val exportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * 扫描已安装的可调起播放器（公开能力：dispatchAndLaunch 内部分派与设置页选择器共用）。
+     * queryIntentActivities 是 Binder IPC，固定在 IO 线程调用；过滤自身包名并按 packageName 去重。
+     * **仅返回已适配应用**（MX 系 / VLC / mpv 系，判定见 [isAdapted]）：未适配播放器只有
+     * 通用键、绝大多数不读取，列出只会造成「能选中却播不了」的误导，故不普遍列出。
+     */
+    suspend fun scanPlayers(mimeType: String): List<InstalledPlayer> =
+        withContext(Dispatchers.IO) {
+            val pm = context.packageManager
+            val queryIntent = Intent(Intent.ACTION_VIEW).apply {
+                type = mimeType
+                addCategory(Intent.CATEGORY_DEFAULT)
+            }
+            pm.queryIntentActivities(queryIntent, 0)
+                .asSequence()
+                .filter { it.activityInfo.packageName != context.packageName }
+                // 仅保留已适配应用（与 conventionFor 同源）：未适配的不进选择器/默认分派
+                .filter { isAdapted(it.activityInfo.packageName) }
+                .distinctBy { it.activityInfo.packageName }
+                .map { info ->
+                    InstalledPlayer(
+                        packageName = info.activityInfo.packageName,
+                        appName = info.loadLabel(pm).toString(),
+                        icon = runCatching { info.loadIcon(pm) }.getOrNull()
+                    )
+                }
+                .toList()
+        }
+
+    /**
+     * 单点分派：preLaunch 钩子 → 扫描 → 默认值/重入判定 → 延迟取链 → 字幕共用前置 → startActivity。
+     *
+     * @param urlProvider 播放地址延迟供给：本方法仅在目标播放器确定后（默认值命中或 Sheet 重入）
+     *                    才调用——选择器先弹时零网络请求、取消（scrim/返回）= 什么都不发生；
+     *                    取链紧贴调起，115 签名直链不陈旧；
+     *                    返回 null/空 → Toast + 中止（失败提示收拢在本方法）
+     * @param mimeType 媒体 MIME 类型（扫描与分派共用；视频传 video 通配类型，音乐未来传音频通配类型）
+     * @param videoName 视频文件名（通道 A 字幕落盘命名用，仅 subtitle != null 时消费）
+     * @param subtitle 开关打开时需导出的字幕项；null 静默跳过
+     * @param setPackage 选择器选中的包名：非 null 时直接 launch 该包、**绕过默认值判定**
+     *                   （Sheet 重入路径，防 defaultPlayerPackage 未安装时再次弹 Sheet 死循环）；
+     *                   null 时走默认播放器分派
+     * @param preLaunch 入口层播放器实例状态重设钩子；有 GSY 实例在播的入口必须传入。
+     *                  Launcher 不持播放器实例知识；钩子幂等，重入再调无害
+     * @param onNeedStoragePermission 主线程回调（内部已切 Main）：「字幕自动加载」打开且外部存储
+     *                  写权限未授予时，中止本次分派并回调由入口层引导授权     *                  选择播放器前检测）。权限判定知识单点在本方法，入口层只提供授权引导 UI
+     * @param onShowSheet 主线程回调（内部已切 Main），调用方无需切线程
+     */
+    suspend fun dispatchAndLaunch(
+        urlProvider: suspend () -> String?,
+        mimeType: String,
+        videoName: String = "",
+        subtitle: SubtitleItem? = null,
+        setPackage: String? = null,
+        preLaunch: (() -> Unit)? = null,
+        onNeedStoragePermission: () -> Unit,
+        onShowSheet: (List<InstalledPlayer>) -> Unit
+    ) {
+        preLaunch?.invoke()
+        val settings = settingsRepository.settingUiStateFlow.value
+        // 分派前置检测：「字幕自动加载」打开时字幕需落盘共享存储
+        // /Subtitles/（通道 A），写入需外部存储写权限（API 30+「所有文件访问」，26-29
+        // WRITE_EXTERNAL_STORAGE）。选择播放器前检测：未授权 → 回调入口层引导授权并中止
+        // 本次分派（授权后重试）
+        if (settings.automaticSubtitle && !context.hasExternalStorageWriteAccess()) {
+            XLog.w(
+                "ExternalPlayerLauncher: storage permission missing (automaticSubtitle=on), " +
+                        "abort dispatch to request permission"
+            )
+            withContext(Dispatchers.Main) { onNeedStoragePermission() }
+            return
+        }
+        val players = scanPlayers(mimeType)
+        XLog.i(
+            "ExternalPlayerLauncher: dispatch start, mimeType=$mimeType, " +
+                    "setPackage=$setPackage, videoName=$videoName, subtitle=${subtitle?.name}"
+        )
+        XLog.i(
+            "ExternalPlayerLauncher: scan found ${players.size} players: " +
+                    players.joinToString { it.packageName }
+        )
+        // setPackage 重入路径绕过默认值判定；默认值为空或未安装时回落选择器
+        val targetPackage = setPackage
+            ?: settings.defaultPlayerPackage.takeIf { pkg ->
+                players.any { it.packageName == pkg }
+            }
+        if (targetPackage == null) {
+            // 扫描为空时回调空列表，由选择器内部渲染空态（权威口径，不 Toast 报错）
+            XLog.w(
+                "ExternalPlayerLauncher: no target player (default=${settings.defaultPlayerPackage}), " +
+                        "show sheet with ${players.size} candidates"
+            )
+            withContext(Dispatchers.Main) { onShowSheet(players) }
+            return
+        }
+        XLog.i(
+            "ExternalPlayerLauncher: target=$targetPackage, " +
+                    "subtitleExport=${settings.automaticSubtitle}"
+        )
+
+        // 延迟取链：目标播放器确定后才取链——选择器先弹时零网络
+        // 请求、取消 = 什么都不发生；取链紧贴调起，签名直链不陈旧。失败 Toast 收拢在此
+        // （两入口不再各自 Toast）；provider 契约「失败返 null 不抛」，CancellationException
+        // 由 provider 内部原样上抛、协程层收尾，不误报业务失败
+        val url = urlProvider()
+        if (url.isNullOrBlank()) {
+            XLog.w("ExternalPlayerLauncher: urlProvider returned blank, pkg=$targetPackage")
+            toastProvider.showToast("获取视频播放信息失败")
+            return
+        }
+        XLog.i("ExternalPlayerLauncher: url resolved, pkg=$targetPackage, url=$url")
+
+        // 共用前置（仅「字幕自动加载」打开且有字幕时执行一次，两通道消费同一返回值）：
+        // 下载/转码失败时仓库层已 catch 兜底返回 null（CancellationException 照抛）；
+        // **失败仅跳过字幕，绝不中止调起**——不可写 ?: return，那会拦下 startActivity。
+        val srtFile = if (settings.automaticSubtitle && subtitle != null) {
+            subtitleRepository.downloadAndPrepareSubtitle(context.cacheDir, subtitle)
+        } else null
+        XLog.i("ExternalPlayerLauncher: srtFile=${srtFile?.absolutePath ?: "null (skip subtitle)"}")
+
+        val convention = conventionFor(targetPackage)
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                // 必须用 setDataAndType 一次设置：Intent.setType() 会清空已设置的 data URI
+                // （对称地 setData() 会清空 type），先构造带 URI 再 setType 会使 data 丢失，
+                // 目标播放器收到无 URI 的 VIEW Intent 直接闪退
+                setDataAndType(url.toUri(), mimeType)
+                setPackage(targetPackage)
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                attachAuthHeaders(convention)
+                // 播放器标题：不传时 MX 等播放器以 URL 末段作标题（115 直链尾段为 pickCode 串，
+                // ；MX 官方 API 与社区均认 "title" extra
+                if (videoName.isNotEmpty()) {
+                    putExtra("title", videoName)
+                }
+                if (srtFile != null) {
+                    // 通道 B：直接对 cacheDir 文件取 content:// URI 入 Intent（同步，调起前）。
+                    // file_paths.xml 的 <cache-path> 已覆盖 cacheDir，零配置改动；
+                    // 严禁传通道 A copyTo 外部目录的产物，会抛 IllegalArgumentException。
+                    val contentUri = FileProvider.getUriForFile(
+                        context, "${context.packageName}.fileprovider", srtFile
+                    )
+                    // mpv 系 subs 按官方规范为 ParcelableArray of Uri，其余为单 Uri
+                    // （convention 为 null = 未适配兜底，正常不经 UI 到达，取通用 key 防御）
+                    val subtitleKey = convention?.subtitleKey ?: Intent.EXTRA_STREAM
+                    if (convention?.subtitleAsArray == true) {
+                        putExtra(subtitleKey, arrayOf<Parcelable>(contentUri))
+                    } else {
+                        putExtra(subtitleKey, contentUri)
+                    }
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    XLog.i(
+                        "ExternalPlayerLauncher: channel B subtitle key=$subtitleKey, " +
+                                "uri=$contentUri"
+                    )
+                }
+            }
+            XLog.i(
+                "ExternalPlayerLauncher: launching => data=${intent.data}, type=${intent.type}, " +
+                        "pkg=${intent.`package`}, flags=0x${intent.flags.toString(16)}, " +
+                        "extras=${intent.extras?.keySet()}"
+            )
+            context.startActivity(intent)
+            XLog.i("ExternalPlayerLauncher: startActivity OK, pkg=$targetPackage")
+        } catch (e: CancellationException) {
+            // 协程取消不是业务失败：原样上抛
+            throw e
+        } catch (e: Exception) {
+            // 调起失败（含 ActivityNotFoundException/SecurityException）：仅 Toast 不二次弹 Sheet，避免循环
+            XLog.w("ExternalPlayerLauncher: launch failed, pkg=$targetPackage, err=${e.message}")
+            toastProvider.showToast("调起失败")
+            return
+        }
+
+        // 通道 A：调起成功后异步 copyTo 外部目录（不占调起路径）；导出失败静默不影响调起。
+        // 注：播放器是否真正消费通道 B 的 URI 不可探测，故导出成功即提示手动加载
+        // （恢复；bExported 去冗条件与导出块
+        // 进入条件恒等价、属死代码，已移除）
+        if (srtFile != null) {
+            exportScope.launch {
+                val exported = exportSubtitle(srtFile, videoName)
+                if (exported == null) {
+                    XLog.w("ExternalPlayerLauncher: subtitle export failed, video=$videoName")
+                } else {
+                    XLog.i("ExternalPlayerLauncher: subtitle exported to $exported")
+                    toastProvider.showToast("字幕已导出到 $exported，请在播放器内手动加载")
+                }
+            }
+        }
+    }
+
+    /**
+     * 通道 A 专属落盘：下载/转码在共用前置已完成，此处仅 copyTo；任何失败静默记日志，绝不向上抛出。
+     *
+     * 落盘位置唯一：共享存储 /storage/emulated/0/Subtitles/     * 只导出到该目录，失败不兜底）。历史三级优先已删除：MediaStore RELATIVE_PATH
+     * 仅标准目录（Download/Documents）可用；应用专属目录兜底路径隐蔽     * 用户无法在文件管理器直接找到。
+     *
+     * 前提：外部存储写权限已授予——dispatchAndLaunch 分派前置检测保证（「字幕自动加载」
+     * 打开时选择播放器前检测、缺失即引导授权）。API 30+ File API 直写共享目录需
+     * 「所有文件访问」权限，未授予抛 EPERM。
+     *
+     * @return 落盘位置描述（用于 Toast 告知用户），失败返回 null
+     *
+     * 私有实现细节，非公开能力：导出仅由 launch 流程调用（单一调用方）     * 防止后续误当独立功能复用。
+     */
+    private fun exportSubtitle(srtFile: File, videoName: String): String? {
+        // 共用前置返回的是转码后 SRT（ASS/SSA→SRT，ready_<id>.srt），扩展名一律 .srt——
+        // 不用 item.ext，ASS 源会误标 .ass
+        val fileName = "$videoName.srt"
+        val target = File(Environment.getExternalStorageDirectory(), "Subtitles/$fileName")
+        return try {
+            target.parentFile?.mkdirs()
+            srtFile.copyTo(target, overwrite = true)
+            XLog.i("ExternalPlayerLauncher: subtitle exported: ${target.absolutePath}")
+            target.absolutePath
+        } catch (e: Exception) {
+            // 前置检测已保证授权，失败属异常场景（如会话中途权限被撤销）：静默记日志不影响调起
+            XLog.w("ExternalPlayerLauncher: export to Subtitles failed: ${e.message}")
+            null
+        }
+    }
+
+    // ================================================================
+    //  PlayerConventions：播放器特例单一知识源（注册表式）
+    //  每个播放器系的全部适配知识（包名匹配 + headers 附加 + 字幕 key + 选择器附注）
+    //  收进 ADAPTED_PLAYERS 注册表的一条定义：**新增播放器 = 加一条注册表项**，
+    //  conventionFor / isAdapted / pickerNoteFor / attachAuthHeaders 全部自动跟随，
+    //  其余位置零改动。
+    // ================================================================
+
+    /** 单个播放器系的适配约定（注册表一条） */
+    private data class PlayerConvention(
+        /** 包名匹配：命中即适用本约定（按注册表顺序取首个命中） */
+        val matches: (String) -> Boolean,
+        /** 向 Intent 附加 Cookie/UA（各播放器协议不同，以 lambda 封装） */
+        val attachHeaders: (Intent, String, String) -> Unit,
+        /** 字幕 extra key（通道 B） */
+        val subtitleKey: String,
+        /** 字幕 URI 是否按 ParcelableArray 传递（mpv-android 官方规范 subs 为数组；其余为单 Uri） */
+        val subtitleAsArray: Boolean = false,
+        /** 选择器条目能力差异附注（包名的函数，兼容 mpv 官方/衍生版差异）；缺省无附注 */
+        val note: (String) -> PickerNote? = { null }
+    )
+
+    companion object {
+        /**
+         * 已适配播放器约定注册表：**新增播放器只在这里加一条**。
+         * 顺序敏感：取首个命中（更具体的规则排前面）。新增播放器时匹配/headers/字幕/附注
+         * 四块知识在此一处填齐，选择器列表、默认分派、headers 附加、附注全部自动跟随。
+         */
+        private val ADAPTED_PLAYERS = listOf(
+            PlayerConvention(
+                matches = { it.startsWith("com.mxtech.") },
+                attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
+                subtitleKey = "subtitles"
+            ),
+            PlayerConvention(
+                matches = { it == "org.videolan.vlc" },
+                attachHeaders = { intent, cookie, ua -> attachVlcHeaders(intent, cookie, ua) },
+                subtitleKey = "org.videolan.vlc.extra.SUBTITLE",
+                // VLC 不读取任何 headers extra（见 attachVlcHeaders），
+                // 无 Cookie 的 GET 被 115 CDN（AliyunOSS）403 拒绝 → Intent 调起无法播放 115 直链。
+                //                 note = { _ ->
+                    PickerNote(
+                        "VLC 不支持经 Intent 传请求头，115 直链需 Cookie 鉴权故无法播放",
+                        warning = true
+                    )
+                }
+            ),
+            // mpv 系（官方 is.xyz.mpv 与 mpvKt/mpvEx/Mpv∞ 等衍生版，包名均含 "mpv"）：
+            // 衍生版名义上兼容 MX "headers" 扁平数组协议，实测部分（如 Mpv∞）并不读取
+            // headers；115 直链需 Cookie/UA 才能播，
+            // 不读 headers 的衍生版过不了鉴权；官方版 Intent 规范无 headers extra（该 extra 被忽略，见本条 note）；
+            // 字幕按 mpv-android 官方 Intent 规范 "subs"（ParcelableArray of Uri），全系一致
+            PlayerConvention(
+                matches = { it.contains("mpv") },
+                attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
+                subtitleKey = "subs",
+                subtitleAsArray = true,
+                note = { pkg ->
+                    when (pkg) {
+                        "is.xyz.mpv" -> PickerNote(
+                            "官方版不支持经 Intent 传请求头，115 直链需 Cookie 鉴权故无法播放；建议改用 mpvKt/mpvEx 等修改版",
+                            warning = true
+                        )
+                        // Mpv∞（app.infinity.mpvz）：—播放链路对 rmvb
+                        // 等老容器支持缺失（mp4/mkv 等主流容器正常）；亦不读 headers
+                        "app.infinity.mpvz" -> PickerNote(
+                            "rmvb 等老容器可能不支持，mp4/mkv 等主流容器可正常播放",
+                            warning = false
+                        )
+
+                        else -> PickerNote(
+                            "按 MX 传参协议附带 Cookie/UA 请求头（修改版约定）",
+                            warning = false
+                        )
+                    }
+                }
+            ),
+            // MX headers 事实标准系：
+            // Reex / 恒星播放器 / nPlayer 均按 MX 扁平数组协议传 headers；
+            // 字幕 key 无公开约定，EXTRA_STREAM 兜底（不生效则通道 A 手动加载保底）
+            PlayerConvention(
+                matches = { it == "com.reex.player" },
+                attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
+                subtitleKey = Intent.EXTRA_STREAM
+            ),
+            PlayerConvention(
+                matches = { it == "com.stellar.player" },
+                attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
+                subtitleKey = Intent.EXTRA_STREAM
+            ),
+            PlayerConvention(
+                matches = { it == "com.newin.nplayer.pro" },
+                attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
+                subtitleKey = Intent.EXTRA_STREAM
+            )
+        )
+
+        /** 包名 → 约定；未适配返回 null（scanPlayers 过滤与 pickerNoteFor 共用） */
+        private fun conventionFor(pkg: String): PlayerConvention? =
+            ADAPTED_PLAYERS.firstOrNull { it.matches(pkg) }
+
+        /** 是否已适配：选择器仅列出已适配应用；新增特例只加注册表项即自动生效 */
+        private fun isAdapted(pkg: String): Boolean = conventionFor(pkg) != null
+
+        /** 选择器条目能力差异附注（UI 仅渲染，知识源在注册表） */
+        fun pickerNoteFor(pkg: String): PickerNote? = conventionFor(pkg)?.note?.invoke(pkg)
+
+        /** MX 系扁平数组 headers 约定（MX 与兼容的 mpv 衍生版共用） */
+        private fun attachMxHeaders(intent: Intent, cookie: String, userAgent: String) {
+            // MX Player "headers" 约定：**扁平数组键值交替**
+            // (name, value, name, value)。绝非 "Name: Value" 拼接串——后者会被 MX 当作
+            // 整体头名，含空格/冒号的非法头名使 MX HTTP 层抛异常闪退。
+            val headers = arrayOf("Cookie", cookie, "User-Agent", userAgent)
+            XLog.i(
+                "ExternalPlayerLauncher: MX协议 headers keys=${headers.filterIndexed { i, _ -> i % 2 == 0 }}, " +
+                        "cookieLen=${cookie.length}, cookieHead=${cookie.take(8)}, ua=$userAgent"
+            )
+            intent.putExtra("headers", headers)
+        }
+
+        /**
+         * VLC headers 附加（**防御性保留，**）：—
+         * ① VLC 3.x 最新 tag 与 master 源码检索：无任何读取 HTTP headers extra 的代码
+         * （社区文章所称 "org.videolan.vlc.extra.HEADERS" Bundle / "extra_headers" HashMap 均为杜撰且互相矛盾）；
+         * ②  3.0.22-rc1 日志：GET 仅带 VLC 自身 UA、无 Cookie → AliyunOSS 403 → VLC 自动退出。
+         * 保留附加仅为假想修改版兜底；选择器已向用户红色警示。
+         */
+        private fun attachVlcHeaders(intent: Intent, cookie: String, userAgent: String) {
+            intent.putExtra(
+                "org.videolan.vlc.extra.HEADERS",
+                Bundle().apply {
+                    putString("Cookie", cookie)
+                    putString("User-Agent", userAgent)
+                }
+            )
+        }
+    }
+
+    /**
+     * 按约定附加 Cookie/UA：115 直链需 Cookie 鉴权。
+     * MX 系与 MX 标准系 key 为社区反馈/非官方文档；VLC key 
+     * （attachVlcHeaders 仅防御性保留）。固定格式不做运行时探测。
+     * convention 为 null（未适配播放器，选择器已过滤、正常不经 UI 到达）时附加通用键
+     * （其唯一携带通道），不识别的播放器会忽略 extra，由用户在播放器内手动配置。
+     */
+    private fun Intent.attachAuthHeaders(convention: PlayerConvention?) {
+        val cookie = UserSessionManager.cookie
+        val userAgent = ConfigKeyUtil.USER_AGENT
+        // 头值合法性自检：空值或含控制字符（\r\n 等）会让目标播放器 HTTP 层抛异常甚至闪退
+        validateHeaderValue("Cookie", cookie)
+        validateHeaderValue("User-Agent", userAgent)
+        if (convention == null) {
+            putExtra("cookie", cookie)
+            putExtra("user_agent", userAgent)
+        } else {
+            convention.attachHeaders(this, cookie, userAgent)
+        }
+    }
+
+    /** 头值合法性自检：仅记日志不拦截（115 Cookie 正常不含控制字符；异常时辅助定位闪退） */
+    private fun validateHeaderValue(name: String, value: String) {
+        if (value.isEmpty()) {
+            XLog.w("ExternalPlayerLauncher: header '$name' is EMPTY——115 直链需 Cookie 鉴权，大概率无法播放")
+        }
+        val badCount = value.count { it.code < 0x20 || it.code == 0x7f }
+        if (badCount > 0) {
+            XLog.w("ExternalPlayerLauncher: header '$name' contains $badCount control chars——可能引发目标播放器闪退")
+        }
+    }
+}

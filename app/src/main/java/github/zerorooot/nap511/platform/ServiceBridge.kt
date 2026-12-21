@@ -53,15 +53,12 @@ interface CoilCacheCleaner {
      * 全仓唯一实现：FileBrowserModule.cleanFileListCoilCache、FileMutatorModule.removeFile 共用。
      *
      * 【为什么是接口默认实现，而不是顶层扩展函数】
-     * 1. 语义归属：这是「Coil 清理器」自身的批量能力，放在契约里调用点无需 import，
-     *    也不必去别处找扩展定义；
-     * 2. 防静默切换：Kotlin 解析成员优先于扩展，一旦将来有人补一个同名成员，
-     *    扩展版会被静默顶掉、编译不报错。写成成员就只有一个实现入口；
+     * 1. 语义归属：这是「Coil 清理器」自身的批量能力，放在契约里调用点无需 import     *    也不必去别处找扩展定义；
+     * 2. 防静默切换：Kotlin 解析成员优先于扩展，一旦将来有人补一个同名成员     *    扩展版会被静默顶掉、编译不报错。写成成员就只有一个实现入口；
      * 3. 测试零负担：默认实现由接口提供，现有全部 Fake（`object : CoilCacheCleaner {}`）
      *    无需补任何方法，只覆盖 4 个抽象成员即可。
      *
-     * 【为什么不把 Dispatch 策略外提】IO 边界属于实现细节：调用方只想「清干净」，
-     * 不该关心用什么调度器。若将来需要别的调度器，再抽参数而非反向污染调用点。
+     * 【为什么不把 Dispatch 策略外提】IO 边界属于实现细节：调用方只想「清干净」     * 不该关心用什么调度器。若将来需要别的调度器，再抽参数而非反向污染调用点。
      */
     suspend fun cleanFileCaches(beans: Collection<FileBean>) {
         // 空集合直接返回，省掉一次 IO 上下文切换

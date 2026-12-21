@@ -13,8 +13,7 @@ import github.zerorooot.nap511.terminal.engine.completion.StandardCompleter
 /**
  * 屏幕清空命令（clear）
  *
- * 向终端输出统一协议定义的屏幕清除标记 [TerminalControlTokens.CLEAR_SCREEN]，
- * 由终端 ViewModel 或 UI 观察者统一重置屏幕内容。
+ * 向终端输出统一协议定义的屏幕清除标记 [TerminalControlTokens.CLEAR_SCREEN] * 由终端 ViewModel 或 UI 观察者统一重置屏幕内容。
  */
 class ClearCommand : TerminalCommand {
 

@@ -16,8 +16,7 @@ import github.zerorooot.nap511.ui.viewmodel.store.PagingStateStore
 
 /**
  * 全局缓存事件同步领域模块
- * 负责监听 [FileCacheManager] 全局广播事件（本地缓存变更、远端变动触发刷新、文件夹级联删除、全量清空等），
- * 实现多页面、终端后台操作与当前文件界面的实时高一致性同步。
+ * 负责监听 [FileCacheManager] 全局广播事件（本地缓存变更、远端变动触发刷新、文件夹级联删除、全量清空等） * 实现多页面、终端后台操作与当前文件界面的实时高一致性同步。
  */
 class FileCacheSyncModule(
     private val stateHolder: FileUiStateHolder,
@@ -29,8 +28,7 @@ class FileCacheSyncModule(
      * 非当前展示目录的静默预拉回调。
      *
      * @param cid  目标目录 cid
-     * @param sort 目标目录的排序上下文快照（order / isAsc / fcMix），
-     *             由 [FileCacheManager.notifyRemoteRefresh] 在删缓存前采集；
+     * @param sort 目标目录的排序上下文快照（order / isAsc / fcMix）     *             由 [FileCacheManager.notifyRemoteRefresh] 在删缓存前采集；
      *             为 null 时由实现方回退到「当前展示目录排序 + 全局 fcmix」兜底。
      */
     private val onUpdateFileCache: suspend (String, FilesBean?) -> Unit,

@@ -1,0 +1,88 @@
+package github.zerorooot.nap511.util
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import androidx.activity.result.ActivityResultLauncher
+import androidx.core.content.ContextCompat
+import com.elvishew.xlog.XLog
+
+/**
+ * 外部存储写权限。
+ *
+ * 参考通知权限「检测 → 引导授权」模式（[github.zerorooot.nap511.util.isNotificationEnabled]）：
+ * - 检测：[Context.hasExternalStorageWriteAccess]，各检测点实时读取、不缓存状态；
+ * - 引导：API 30+ 跳系统「所有文件访问」设置页（特殊权限无系统弹窗，只能引导）；
+ *   API 26-29 经 [Context.requestExternalStoragePermission] 弹 WRITE_EXTERNAL_STORAGE 运行时权限框。
+ *
+ * 检测点：① FileScreen 进入时自动检测，未授权即引导授权；
+ * ② 「字幕自动加载」打开时 ExternalPlayerLauncher.dispatchAndLaunch 选择播放器前置检测
+ * （缺失中止分派、经 onNeedStoragePermission 回调引导）。
+ *
+ * 独立成文件而不并入 Extensions.kt：后者为多人并行编辑热点，独立文件避免合并冲突。
+ */
+
+/**
+ * 判断外部存储写权限是否已授权。返回值为 true 时，已授权；false 未授权。
+ *
+ * - API 30+：需「所有文件访问」特殊权限（MANAGE_EXTERNAL_STORAGE），只能在设置页授予 *   [Environment.isExternalStorageManager] 为唯一权威判定（未授予时 File API 直写共享目录抛 EPERM）；
+ * - API 26-29：WRITE_EXTERNAL_STORAGE 运行时权限（API 29 manifest 已开 requestLegacyExternalStorage *   授权后 File API 可直写共享目录）。
+ */
+fun Context.hasExternalStorageWriteAccess(): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        ContextCompat.checkSelfPermission(
+            this, Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+}
+
+/**
+ * 跳转系统「所有文件访问」授权页（API 30+ MANAGE_EXTERNAL_STORAGE 的唯一授权入口——
+ * 该特殊权限无系统弹窗，只能引导用户到设置页）。优先应用专属页；设备不解析该 action
+ * （个别定制 ROM）时回落通用列表页。两者均不可用返回 false，由调用方决定兜底提示。
+ */
+fun Context.openAllFilesAccessSettings(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    val candidates = listOf(
+        Intent(
+            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            Uri.parse("package:$packageName")
+        ),
+        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+    )
+    return candidates.any { intent ->
+        try {
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (e: ActivityNotFoundException) {
+            XLog.w("openAllFilesAccessSettings: action not resolved, action=${intent.action}")
+            false
+        }
+    }
+}
+
+/**
+ * 引导授权外部存储权限：API 30+ 跳「所有文件访问」设置页；API 26-29 经 runtimeLauncher
+ * 弹 WRITE_EXTERNAL_STORAGE 运行时权限对话框（宿主须提前注册结果回调；结果本身不消费——
+ * 各检测点均读实时授权状态，不依赖回调结果）。
+ *
+ * @return 是否成功发起引导；false 表示设备无法解析设置页 action，由调用方决定兜底提示
+ */
+fun Context.requestExternalStoragePermission(
+    runtimeLauncher: ActivityResultLauncher<String>
+): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        openAllFilesAccessSettings()
+    } else {
+        runtimeLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        true
+    }
+}

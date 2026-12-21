@@ -17,8 +17,7 @@ import kotlinx.coroutines.flow.update
 
 /**
  * 统一文件 UI 状态持有者（SSOT 唯一真相源）
- * 彻底隔离文件列表浏览状态流与弹窗独立交互状态流，
- * 封装线程安全的原语 Reducer 更新方法与便捷只读访问器。
+ * 彻底隔离文件列表浏览状态流与弹窗独立交互状态流 * 封装线程安全的原语 Reducer 更新方法与便捷只读访问器。
  */
 class FileUiStateHolder(stringProvider: AppStringProvider) {
     /** 1. 文件列表核心浏览与模式状态流 */
@@ -41,15 +40,13 @@ class FileUiStateHolder(stringProvider: AppStringProvider) {
      * 唯一写列表入口：本地序与列表同生共死。
      *
      * 1. reducer 显式写了 localOrder（引用变化）→ 尊重，这是「应用本地序」的唯一途径。
-     *    `data class copy()` 对未传字段保持原引用，故「写了」等价于「引用变了」，
-     *    写入意图必须与列表变更写在同一 reducer 内，无法从外部隔空置位。
+     *    `data class copy()` 对未传字段保持原引用，故「写了」等价于「引用变了」     *    写入意图必须与列表变更写在同一 reducer 内，无法从外部隔空置位。
      * 2. 当前无本地序 → 无需判定。
      * 3. 同一个 source（同一分页流）且列表实例未换 / uniqueId 顺序未变
      *    → 就地变换，保留本地序。
      * 4. 其余情况（换了 source，或顺序变了）→ 本地序失效。
      *
-     * 第 3 步必须同时校验 source：两个内容相同的目录会得到相同的 uniqueId 序列，
-     * 只比顺序会漏清；反过来只比 source 会漏掉「同目录下列表被整体替换」。
+     * 第 3 步必须同时校验 source：两个内容相同的目录会得到相同的 uniqueId 序列     * 只比顺序会漏清；反过来只比 source 会漏掉「同目录下列表被整体替换」。
      *
      * 前提：localOrder 非 null 时 fileBeanList 必然非空（见 FileContentUiState.localOrder）。
      */
@@ -98,8 +95,7 @@ class FileUiStateHolder(stringProvider: AppStringProvider) {
     companion object {
         /**
          * 创建初始 UI 状态：
-         * 【冷启动性能优化】：若 FileCacheManager 已经在预加载阶段将根目录 "0" 读入内存缓存，
-         * 则直接首帧装填，避免启动后因异步读取产生空白列表闪烁及二次全量重组。
+         * 【冷启动性能优化】：若 FileCacheManager 已经在预加载阶段将根目录 "0" 读入内存缓存         * 则直接首帧装填，避免启动后因异步读取产生空白列表闪烁及二次全量重组。
          */
         fun createInitialContentState(stringProvider: AppStringProvider): FileContentUiState {
             val folderSource = FileListSource.Folder("0", stringProvider)

@@ -10,8 +10,7 @@ import github.zerorooot.nap511.terminal.viewmodel.TerminalLineType
 /**
  * 终端输出文本样式装配转换器
  *
- * 遵循无状态纯函数设计，直接基于显式的 TerminalLineType 类型进行确定性样式组装，
- * 彻底消除基于正则表达式和启发式字符串猜词带来的误判与性能开销。
+ * 遵循无状态纯函数设计，直接基于显式的 TerminalLineType 类型进行确定性样式组装 * 彻底消除基于正则表达式和启发式字符串猜词带来的误判与性能开销。
  */
 object TerminalStyleParser {
 

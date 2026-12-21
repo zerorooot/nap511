@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
@@ -72,6 +73,8 @@ enum class MenuItemAction(
     FORCE_OPEN("强行打开", Icons.AutoMirrored.Outlined.OpenInNew),
     ARIA2_DOWNLOAD("Aria2下载", Icons.Outlined.Download),
     DELETE_FILE("删除文件", Icons.Outlined.Delete, isDestructive = true),
+    // 仅视频文件渲染：调起已安装的第三方播放器播放
+    EXTERNAL_PLAY("外部播放", Icons.Outlined.PlayCircle),
 
     // 回收站菜单项
     RESTORE_FILE("还原文件", Icons.Outlined.Restore),
@@ -177,6 +180,7 @@ fun FileMoreMenu(
     isPinned: Boolean = false,
     isStar: Boolean = false,
     isZip: Boolean = false,
+    isVideo: Boolean = false,
     onClick: (MenuItemAction, Int) -> Unit
 ) {
     val listOf = listOfNotNull(
@@ -184,6 +188,7 @@ fun FileMoreMenu(
         MenuItemAction.RENAME_FILE,
         MenuItemAction.FILE_INFO,
         MenuItemAction.FORCE_OPEN,
+        if (isVideo) MenuItemAction.EXTERNAL_PLAY else null,
         if (isZip) MenuItemAction.UNZIP_FILE else null,
         if (isPinned) MenuItemAction.UN_TOP_FILE else MenuItemAction.TOP_FILE,
         if (isStar) MenuItemAction.UN_STAR_FILE else MenuItemAction.STAR_FILE,

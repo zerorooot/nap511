@@ -141,10 +141,12 @@ fun getCoilCacheUrl(imageLoader: ImageLoader, key: String): String? {
 fun ImageLoader.deleteCoilCache(key: String) {
     try {
         this.memoryCache?.remove(MemoryCache.Key(key))
-    } catch (_: Throwable) {}
+    } catch (_: Throwable) {
+    }
     try {
         this.diskCache?.remove(key)
-    } catch (_: Throwable) {}
+    } catch (_: Throwable) {
+    }
     getCoilCacheUrl(
         this,
         key
@@ -342,8 +344,10 @@ private class DefaultLazyScrollState(
 
     override suspend fun animateScrollToItem(index: Int, scrollOffset: Int) =
         animateTo(index, scrollOffset)
+
     override suspend fun scrollToItem(index: Int, scrollOffset: Int) =
         scrollTo(index, scrollOffset)
+
     override fun requestScrollToItem(index: Int, scrollOffset: Int) =
         requestScrollTo(index, scrollOffset)
 }

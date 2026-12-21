@@ -16,8 +16,7 @@ enum class LanSyncType {
 /**
  * 加密响应数据结构
  *
- * 通过 AES-GCM 加密后的数据传输容器，使用 @SerializedName 显式保护字段名，
- * 避免在 Release 构建混淆时字段名被压缩压缩，确保跨版本、跨构建类型解析一致。
+ * 通过 AES-GCM 加密后的数据传输容器，使用 @SerializedName 显式保护字段名 * 避免在 Release 构建混淆时字段名被压缩压缩，确保跨版本、跨构建类型解析一致。
  *
  * @param iv Base64Url 编码的 12 字节随机初始化向量
  * @param cipher Base64Url 编码的 AES-GCM 密文（含 128 位认证标签）

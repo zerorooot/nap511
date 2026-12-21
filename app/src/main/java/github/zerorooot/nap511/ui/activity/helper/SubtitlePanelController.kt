@@ -275,8 +275,7 @@ class SubtitlePanelController(
      *                     字号组比 textSizeSp，颜色组比 textColor，字体组比 fontFamily。
      *                     传进来的是 (当前样式, 按钮代表的值) -> 是否选中。
      *
-     * inline + crossinline：让这个 lambda 在调用处内联展开，避免为每次遍历创建函数对象，
-     * 属于性能上的小优化，去掉也能正常运行。
+     * inline + crossinline：让这个 lambda 在调用处内联展开，避免为每次遍历创建函数对象     * 属于性能上的小优化，去掉也能正常运行。
      */
     private inline fun <V> applyGroupVisual(
         style: SubtitleStyleBean,
@@ -301,8 +300,7 @@ class SubtitlePanelController(
      * @param isSelected       是否选中
      * @param affectTextColor  选中时是否改变文字颜色（默认 true）
      *                         - 字号/字体/加粗/背景按钮：true，靠文字变色 + 加粗表示选中
-     *                         - 颜色按钮：false，因为它本身就是"选颜色"，
-     *                           再改文字颜色会让人困惑，所以它只用背景高亮
+     *                         - 颜色按钮：false，因为它本身就是"选颜色"     *                           再改文字颜色会让人困惑，所以它只用背景高亮
      */
     private fun TextView.applySelectedVisual(
         isSelected: Boolean,

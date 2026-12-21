@@ -57,10 +57,8 @@ data class BatchOpResult(
  * [FileBean] 的有效父目录 ID 计算扩展
  *
  * 核心事实与 115 数据契约：
- * 1. 当 [FileBean] 为普通文件时，115 API 通常不返回 parentId（即 pid 为空字符串），
- *    此时其 categoryId 恰恰代表该文件归属的父目录 ID；
- * 2. 当 [FileBean] 为目录时，其 categoryId 代表的是自身目录 ID，
- *    此时其 parentId 才代表上级父目录 ID。
+ * 1. 当 [FileBean] 为普通文件时，115 API 通常不返回 parentId（即 pid 为空字符串） *    此时其 categoryId 恰恰代表该文件归属的父目录 ID；
+ * 2. 当 [FileBean] 为目录时，其 categoryId 代表的是自身目录 ID *    此时其 parentId 才代表上级父目录 ID。
  *
  * @param fallbackParentCid 外部已知或已解析的兜底父目录 ID
  * @return 归一化后的有效父目录 ID
@@ -80,8 +78,7 @@ fun FileBean.resolveEffectiveParentCid(fallbackParentCid: String = ""): String {
  * 1. 协议聚合：对齐 115 官方批量协议（`deleteMultiple` / `move`），单次 HTTP 请求处理多个条目，避免逐项串行往返；
  * 2. 分块切片（Chunking）：内置安全批次阈值 [BATCH_CHUNK_SIZE]（100 项），防止单次请求报文过大超时；
  * 3. 强一致性缓存维护：
- *    - 移动操作：各切片移动成功后，按源目录 [parentCid] 分组清理本地条目；在 finally 中保证只要有任意批次成功，
- *      必然强制刷新目标目录 [targetDestCid] 缓存，杜绝 UI 列表不同步；
+ *    - 移动操作：各切片移动成功后，按源目录 [parentCid] 分组清理本地条目；在 finally 中保证只要有任意批次成功 *      必然强制刷新目标目录 [targetDestCid] 缓存，杜绝 UI 列表不同步；
  *    - 删除操作：双重级联清理，更新父目录列表并对子文件夹深度递归剔除缓存；
  * 4. 容错与熔断：单批失败及时终止后续批次，向上层返回精细的 [BatchOpResult]。
  */
@@ -170,8 +167,7 @@ object TerminalBatchFileOps {
      *
      * 针对通配符展开或搜索递归中同时包含父目录及其内部任意层级子孙项的场景：
      * 1. 预先按 FID 去重：杜绝用户重复参数输入或通配符多次命中造成的数量虚高与多余网络请求；
-     * 2. 绑定 FID 排除自身：将待删除目录的 FID 与前缀路径配对，使用 item.fid != folderFid 排除自身，
-     *    彻底根除目录路径末尾带斜杠时的“自剪枝”Bug；
+     * 2. 绑定 FID 排除自身：将待删除目录的 FID 与前缀路径配对，使用 item.fid != folderFid 排除自身     *    彻底根除目录路径末尾带斜杠时的“自剪枝”Bug；
      * 3. 路径前缀判定：若某条目的完整 path 落在某个非自身的待删除文件夹前缀下，判定为深层子孙项予以剪枝；
      * 4. 父级 ID 判定：若某条目的直接 parentCid 落在待删除文件夹 ID 集合中，予以剪枝（独立全量提取 folderFids 防漏剪）。
      * 避免云端网盘级联删除父目录后子孙项产生冗余网络请求或二次删除 404 虚假报错。
@@ -320,8 +316,7 @@ object TerminalBatchFileOps {
 
     /**
      * 成功删除后的本地缓存双重同步：
-     * 1. 父目录列表更新：按各条目自身记录的 parentCid 分组清理对应目录的本地缓存，
-     *    若项本身无 parentCid 则回退至 fallbackParentCid，确保跨目录批量删除时子目录缓存同步清除；
+     * 1. 父目录列表更新：按各条目自身记录的 parentCid 分组清理对应目录的本地缓存     *    若项本身无 parentCid 则回退至 fallbackParentCid，确保跨目录批量删除时子目录缓存同步清除；
      * 2. 子目录级联清理：针对被删除的文件夹，显式递归清理自身及其所有子孙目录的内存与磁盘缓存。
      *
      * @param fallbackParentCid 待同步的兜底父目录 ID

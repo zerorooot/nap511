@@ -67,8 +67,7 @@ private fun Context.findActivity(): Activity? {
 /**
  * 终端界面顶层有状态路由适配器 (Stateful Route Adapter)
  *
- * 维持向后兼容性（供 AppNavHost 等调用），负责连接 ViewModel 状态与事件，
- * 并将纯渲染逻辑委托给无状态的 [TerminalContent]。
+ * 维持向后兼容性（供 AppNavHost 等调用），负责连接 ViewModel 状态与事件 * 并将纯渲染逻辑委托给无状态的 [TerminalContent]。
  */
 @Composable
 fun TerminalScreen(

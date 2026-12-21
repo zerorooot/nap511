@@ -13,8 +13,7 @@ import github.zerorooot.nap511.terminal.engine.completion.StandardCompleter
 /**
  * 退出终端命令（exit）
  *
- * 向终端输出统一协议定义的退出标记 [TerminalControlTokens.EXIT]，
- * 通知终端 ViewModel 优雅关闭终端会话或退出页面。
+ * 向终端输出统一协议定义的退出标记 [TerminalControlTokens.EXIT] * 通知终端 ViewModel 优雅关闭终端会话或退出页面。
  */
 class ExitCommand : TerminalCommand {
 

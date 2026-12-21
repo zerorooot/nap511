@@ -21,6 +21,7 @@ import github.zerorooot.nap511.data.model.sync.SyncPayload
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.platform.AndroidToastProvider
+import github.zerorooot.nap511.platform.ExternalPlayerLauncher
 import github.zerorooot.nap511.platform.ToastProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,8 @@ class SettingViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val authRepository: AuthRepository,
     private val toastProvider: ToastProvider,
+    // 构造注入并暴露：SettingScreen 经 viewModel 取用 scanPlayers（默认播放器选择器）
+    val externalPlayerLauncher: ExternalPlayerLauncher,
 ) : ViewModel() {
     private val gson = GsonBuilder().setPrettyPrinting().create()
     internal val _currentLocation = MutableStateFlow(LocationBean(0, 0))

@@ -51,8 +51,7 @@ import java.util.Locale
 /**
  * 有状态字幕设置弹窗（ViewModel 容器层）
  *
- * 连接 [AudioViewModel]，提取当前音乐名称、音频时长、候选字幕列表、选中字幕、偏移量等状态，
- * 并将其映射传导至无状态 [SubtitleSelectionSheet] 组件。
+ * 连接 [AudioViewModel]，提取当前音乐名称、音频时长、候选字幕列表、选中字幕、偏移量等状态 * 并将其映射传导至无状态 [SubtitleSelectionSheet] 组件。
  *
  * @param audioViewModel 音频播放器 ViewModel
  * @param categoryId 当前网盘目录 ID（用于上传字幕至 115）

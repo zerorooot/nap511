@@ -48,8 +48,7 @@ interface SettingsRepository {
 
     /**
      * 统一暴露设置状态的 StateFlow (支持预热与状态复用)
-     * 【冷启动性能优化】：对 DataStore 磁盘流进行单次映射，
-     * 避免了原先 31 个独立 Flow 及多层 combine 产生的协同与微任务调度开销，显著加速冷启动首帧就绪速度。
+     * 【冷启动性能优化】：对 DataStore 磁盘流进行单次映射     * 避免了原先 31 个独立 Flow 及多层 combine 产生的协同与微任务调度开销，显著加速冷启动首帧就绪速度。
      */
     val settingUiStateFlow: StateFlow<SettingUiState>
 
@@ -101,8 +100,7 @@ class DataStoreSettingsRepository @Inject constructor(
 
     /**
      * 统一暴露设置状态的 StateFlow (支持预热与状态复用)
-     * 【冷启动性能优化】：对 DataStore 磁盘流进行单次映射，
-     * 避免了原先 31 个独立 Flow 及多层 combine 产生的协同与微任务调度开销，显著加速冷启动首帧就绪速度。
+     * 【冷启动性能优化】：对 DataStore 磁盘流进行单次映射     * 避免了原先 31 个独立 Flow 及多层 combine 产生的协同与微任务调度开销，显著加速冷启动首帧就绪速度。
      */
     override val settingUiStateFlow: StateFlow<SettingUiState> = dataStore.data
         .map { pref ->
@@ -175,7 +173,10 @@ class DataStoreSettingsRepository @Inject constructor(
                 keepFoldersOnTop = pref[booleanPreferencesKey(ConfigKeyUtil.KEEP_FOLDERS_ON_TOP)]
                     ?: default.keepFoldersOnTop,
                 skipPinnedOrStarredDelete = pref[booleanPreferencesKey(ConfigKeyUtil.SKIP_PINNED_OR_STARRED_DELETE)]
-                    ?: default.skipPinnedOrStarredDelete
+                    ?: default.skipPinnedOrStarredDelete,
+                // 默认播放器包名对照 videoRepeatMode String 写法
+                defaultPlayerPackage = pref[stringPreferencesKey(ConfigKeyUtil.DEFAULT_PLAYER_PACKAGE)]
+                    ?: default.defaultPlayerPackage
             )
         }.stateIn(
             scope = repositoryScope,

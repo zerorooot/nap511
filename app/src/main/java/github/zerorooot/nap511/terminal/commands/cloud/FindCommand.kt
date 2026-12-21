@@ -170,8 +170,7 @@ class FindCommand : TerminalCommand {
     /**
      * 该命令支持带参数值的选项集合
      *
-     * 明确声明后，AST 解析器 [CommandAstParser] 会将 "-mindepth" 等连同后置值规范提取，
-     * 避免将其当作复合布尔开关（例如拆分为 -m, -i, -n, -d, -e, -p, -t, -h）而意外触发帮助拦截。
+     * 明确声明后，AST 解析器 [CommandAstParser] 会将 "-mindepth" 等连同后置值规范提取     * 避免将其当作复合布尔开关（例如拆分为 -m, -i, -n, -d, -e, -p, -t, -h）而意外触发帮助拦截。
      */
     override val valueOptions: Set<String> = setOf(
         "-name",
@@ -589,8 +588,7 @@ class FindCommand : TerminalCommand {
      *
      * 架构考量（高内聚、高复用、高性能）：
      * 1. 递归树搜索 (Tree)：拥有明确的搜索起点目录 [searchRootCid]（例如 find ../../../ 或 find .）。
-     *    传给 API 的 pid 统一为搜索起点目录 CID，由底层切片（每批 100 项）批量执行删除，
-     *    避免不同深层子目录产生多次串行 HTTP 往返；同时底层结合各条目原本的 parentCid 自动进行多目录本地缓存清理；
+     *    传给 API 的 pid 统一为搜索起点目录 CID，由底层切片（每批 100 项）批量执行删除     *    避免不同深层子目录产生多次串行 HTTP 往返；同时底层结合各条目原本的 parentCid 自动进行多目录本地缓存清理；
      * 2. 全盘云端搜索 (Global)：匹配条目散落全盘无单一目标根目录，继续按各自所在目录的 parentCid 分组提交。
      */
     private suspend fun FlowCollector<TerminalOutput>.performBatchDelete(

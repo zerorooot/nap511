@@ -21,9 +21,7 @@ object NetworkClient {
 
     /**
      * Coil 图片加载专属 OkHttpClient 单例。
-     * 配备完全独立的 Dispatcher (maxRequestsPerHost = 20) 与独立 ConnectionPool，
-     * 并针对图片加载特性将超时缩短为 15 秒（快速失败防卡死），
-     * 彻底隔绝图片缩略图请求与目录核心 API 的通信通道，杜绝连接池与并发等待争用。
+     * 配备完全独立的 Dispatcher (maxRequestsPerHost = 20) 与独立 ConnectionPool     * 并针对图片加载特性将超时缩短为 15 秒（快速失败防卡死）     * 彻底隔绝图片缩略图请求与目录核心 API 的通信通道，杜绝连接池与并发等待争用。
      */
     val coilOkHttpClient: OkHttpClient by lazy {
         val dispatcher = Dispatcher().apply {

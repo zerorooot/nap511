@@ -115,4 +115,6 @@ data class SettingUiState(
     @SerializedName(ConfigKeyUtil.SHUFFLE_RANDOM_QUEUE) val shuffleRandomQueue: Boolean = false,
     /** 是否在多选删除时跳过置顶或星标文件/文件夹 */
     @SerializedName(ConfigKeyUtil.SKIP_PINNED_OR_STARRED_DELETE) val skipPinnedOrStarredDelete: Boolean = false,
+    /** 默认第三方播放器包名（外部播放快捷路径；空表示未设置） */
+    @SerializedName(ConfigKeyUtil.DEFAULT_PLAYER_PACKAGE) val defaultPlayerPackage: String = "",
 )

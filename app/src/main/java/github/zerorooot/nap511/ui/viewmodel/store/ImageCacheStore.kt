@@ -13,8 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 class ImageCacheStore {
     /**
      * 二级 Compose SnapshotStateMap：
-     * 外层按目录 cid 隔离，内层按文件 pickCode 触发列表单条目精准重组，
-     * 避免单张高清图加载完成时引发整个 FileScreen 重组。
+     * 外层按目录 cid 隔离，内层按文件 pickCode 触发列表单条目精准重组     * 避免单张高清图加载完成时引发整个 FileScreen 重组。
      */
     val imageBeanCache = mutableStateMapOf<String, SnapshotStateMap<String, ImageBean>>()
 
@@ -23,8 +22,7 @@ class ImageCacheStore {
 
     /**
      * 写入指定目录与 pickCode 的高清图缓存：
-     * 采用二级 SnapshotStateMap 结构，外层按 cid 隔离目录，内层按 pickCode 细粒度通知对应条目重组，
-     * 避免单张高清图加载完成时引发整个 FileScreen 重组。
+     * 采用二级 SnapshotStateMap 结构，外层按 cid 隔离目录，内层按 pickCode 细粒度通知对应条目重组     * 避免单张高清图加载完成时引发整个 FileScreen 重组。
      */
     fun put(cid: String, pickCode: String, bean: ImageBean) {
         val cidMap = imageBeanCache.getOrPut(cid) { mutableStateMapOf() }
@@ -75,8 +73,7 @@ class ImageCacheStore {
      * 跨目录移动/删除后按 pickCode 清除**任意 cid** 下的高清图缓存（单次原子提交）。
      *
      * 为什么不能只清某一固定 cid：大图缓存写在「加载时的 currentCid」下
-     * （见 `FileMediaModule` 的大图加载链路），filter/搜索/星标视图下它与条目真实父目录不同，
-     * 所以必须扫全部目录桶。
+     * （见 `FileMediaModule` 的大图加载链路），filter/搜索/星标视图下它与条目真实父目录不同     * 所以必须扫全部目录桶。
      *
      * 不处理 loadingKeys：大图加载的 finally 在成功/失败/取消三路径都会清标记，且 put() 写入前
      * 不复检该集合，扫它既不能阻止回写也无实际收益。极端并发下的 1 帧脏图由

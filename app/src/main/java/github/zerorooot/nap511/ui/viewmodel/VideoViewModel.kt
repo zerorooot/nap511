@@ -24,13 +24,13 @@ import github.zerorooot.nap511.ui.model.SubtitleStyleBean
 import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
 import github.zerorooot.nap511.ui.navigation.inDirectory
-import github.zerorooot.nap511.ui.viewmodel.VideoViewModel.Companion.REPLAY_GUARD_MS
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.keyWord
 import github.zerorooot.nap511.util.subtitle.SubtitleDelegate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType
 import java.io.File
 import javax.inject.Inject
@@ -241,16 +242,14 @@ class VideoViewModel @Inject constructor(
      * 刻意用「可空覆盖 + getter 回落」而非「可变字段 + 初值来自 videoAttribute」：
      * videoAttribute 是 by lazy { launchVideoParams.videoAttribute }，而
      * launchVideoParams 是 lateinit 且仅在 initParams 内赋值；VM 由 Activity 的
-     * by viewModels() 构造，属性初始化器早于 initParams 执行，
-     * 直接以其为初值会在构造期触发 UninitializedPropertyAccessException。
+     * by viewModels() 构造，属性初始化器早于 initParams 执行     * 直接以其为初值会在构造期触发 UninitializedPropertyAccessException。
      */
     private var repeatModeOverride: String? = null
 
     /**
      * 循环模式（播完暂停 / 自动连播 / 列表循环 / 单集循环）
      *
-     * 默认来自启动快照（设置页下发）；播放页可通过 [setVideoRepeatMode] 临时覆盖，
-     * 退出播放页即失效（VM 重建后回到设置页的值）。不回写 Setting/DataStore。
+     * 默认来自启动快照（设置页下发）；播放页可通过 [setVideoRepeatMode] 临时覆盖     * 退出播放页即失效（VM 重建后回到设置页的值）。不回写 Setting/DataStore。
      */
     val videoRepeatMode: String
         get() = repeatModeOverride ?: videoAttribute.videoRepeatMode
@@ -258,8 +257,7 @@ class VideoViewModel @Inject constructor(
     /**
      * 在播放页内临时切换循环模式（不回写设置页 / DataStore / 导出）
      *
-     * 只改数据，不触发任何播放动作：正在播的不打断，已停末帧的继续停着，
-     * 下次播完由 [onPlaybackCompleted] 按新值决策。与 [lastAutoRepeatAtMs] 闸门无交集。
+     * 只改数据，不触发任何播放动作：正在播的不打断，已停末帧的继续停着     * 下次播完由 [onPlaybackCompleted] 按新值决策。与 [lastAutoRepeatAtMs] 闸门无交集。
      *
      * @param mode ConfigKeyUtil.REPEAT_MODE_* 之一（抽屉里选中的全称）
      */
@@ -285,12 +283,10 @@ class VideoViewModel @Inject constructor(
     /**
      * 播放完成回调（由 Activity 的 GSYSampleCallBack.onAutoComplete 桥接进来）
      *
-     * 四档分支最终都收敛到既有切集链路（loadVideoAt → PlayNext → videoPlayer.playNext），
-     * 复用历史上报、字幕重置、朝向自适应的全部既有逻辑。
+     * 四档分支最终都收敛到既有切集链路（loadVideoAt → PlayNext → videoPlayer.playNext）     * 复用历史上报、字幕重置、朝向自适应的全部既有逻辑。
      *
      * @param completedDurationMs 本集完成时的总时长（毫秒）
-     *   注意：完成态不能用 currentPositionWhenPlaying（GSY 在 AUTO_COMPLETE 态恒返回 0），
-     *   必须用完成回调时仍可靠的 getDuration()（manager 尚未 release）。
+     *   注意：完成态不能用 currentPositionWhenPlaying（GSY 在 AUTO_COMPLETE 态恒返回 0）     *   必须用完成回调时仍可靠的 getDuration()（manager 尚未 release）。
      */
     fun onPlaybackCompleted(completedDurationMs: Long) {
         val action = decideRepeatAction(videoRepeatMode, _uiState.value.hasNext)
@@ -332,8 +328,7 @@ class VideoViewModel @Inject constructor(
     /**
      * 列表循环回绕到首集
      *
-     * 目标索引恒为 0；若列表只有 1 个视频（或当前就在首集），回绕目标与当前相同，
-     * 走同索引重播路径持续循环（用户明确选择：「当作重播当前集」）。
+     * 目标索引恒为 0；若列表只有 1 个视频（或当前就在首集），回绕目标与当前相同     * 走同索引重播路径持续循环（用户明确选择：「当作重播当前集」）。
      *
      * @param currentPositionMs 本集完成毫秒数，用于写入满进度历史
      */
@@ -694,6 +689,33 @@ class VideoViewModel @Inject constructor(
             } finally {
                 isReloadingVideo = false
             }
+        }
+    }
+
+    /**
+     * 外部播放专用：强制走视频解析 API 实时获取 CDN 直链（绕开 videoLinkMode 设置）。
+     *
+     * m3u8 占位串走 115 主域敏感 API 端点，第三方播放器的并发/重复请求模式
+     * 易触发 115 风控；直链经 CDN 域分发     * 为播放器标准通道。
+     *
+     * @return CDN 直链（videoUrl 优先，空回落 downloadUrl）；pickCode 缺失或取链失败返回 null，由调用方 Toast
+     */
+    suspend fun fetchExternalVideoUrl(): String? = withContext(Dispatchers.IO) {
+        val pickCode = _uiState.value.videoInfo?.pickCode
+        if (pickCode.isNullOrEmpty()) return@withContext null
+        try {
+            val video = fileRepository.video(pickCode)
+            video.downloadUrl.ifEmpty {
+                video.originFileUrl.ifEmpty {
+                    video.videoUrl.ifBlank { null }
+                }
+            }
+        } catch (e: CancellationException) {
+            // 协程取消不是业务失败：原样上抛
+            throw e
+        } catch (e: Exception) {
+            XLog.w("VideoViewModel: fetchExternalVideoUrl failed, pickCode=$pickCode, err=${e.message}")
+            null
         }
     }
 

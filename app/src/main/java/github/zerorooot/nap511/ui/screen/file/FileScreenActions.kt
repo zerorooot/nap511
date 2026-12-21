@@ -19,8 +19,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * 文件列表点击与手势事件协调器
- * 负责处理列表点击防抖、多选态分发、滚动位置持久化及顶底栏显隐联动，
- * 底层文件类型的具体打开动作全部委托给 [FileOpener] 执行。
+ * 负责处理列表点击防抖、多选态分发、滚动位置持久化及顶底栏显隐联动 * 底层文件类型的具体打开动作全部委托给 [FileOpener] 执行。
  */
 class FileClickHandler(
     private val fileViewModel: FileViewModel,

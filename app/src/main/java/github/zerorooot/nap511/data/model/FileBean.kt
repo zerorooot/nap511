@@ -67,9 +67,7 @@ data class FilesBean(
     /**
      * 触底分页的物理游标：下一页应从服务端此处开始拉取。
      *
-     * 严格按服务端原始返回条数（format/distinct 之前）累加，绝不等于去重后的 fileBeanList.size，
-     * 否则去重会导致游标倒退、重复拉取同一页。默认 0 表示「无有效锚点」（旧缓存/Gson 缺字段/瘦身快照），
-     * 此类缓存非完整时一律回源重建（见 PagingCache.displayable/resumable）。
+     * 严格按服务端原始返回条数（format/distinct 之前）累加，绝不等于去重后的 fileBeanList.size     * 否则去重会导致游标倒退、重复拉取同一页。默认 0 表示「无有效锚点」（旧缓存/Gson 缺字段/瘦身快照）     * 此类缓存非完整时一律回源重建（见 PagingCache.displayable/resumable）。
      *
      * 该字段是 Folder 源游标的唯一权威来源，与缓存同生共死：缓存被 LRU 淘汰/删除时游标自然消失。
      */
@@ -192,8 +190,7 @@ data class FileBean(
     @SerializedName("m") val star: Int = -1,
     @SerializedName("t") val time: String = "",
     /**
-     * Time Edit / user_utime (mtime),文件修改时间 (Modification Time),
-     * 代表文件内容的最后修改时间。在 115 API 排序参数中对应 user_utime。注意它与 t 的时间完全一致。
+     * Time Edit / user_utime (mtime),文件修改时间 (Modification Time)     * 代表文件内容的最后修改时间。在 115 API 排序参数中对应 user_utime。注意它与 t 的时间完全一致。
      */
     @SerializedName("te") val modifiedTime: String = "",
     /**
@@ -256,8 +253,7 @@ val FileBean.uniqueId: String
  * - pickCode 为空：URL 拼接与队列下标定位双双失败；
  * - isFolder：文件夹点击走的是导航分支，不进入播放器。
  *
- * 刻意不做扩展名兜底——图标兜底见 [github.zerorooot.nap511.util.FileFormatUtils]，
- * 点击分派也只认 isVideo == 1；若在此引入扩展名判断，会出现「随机池里有它、
+ * 刻意不做扩展名兜底——图标兜底见 [github.zerorooot.nap511.util.FileFormatUtils] * 点击分派也只认 isVideo == 1；若在此引入扩展名判断，会出现「随机池里有它、
  * 但正常点击走不到视频分支」的不一致，并且在 data.model ⇄ util 之间形成包级循环依赖。
  *
  * 用 `val ... get()` 而非 `fun`：对齐仓内派生值惯例（如 [uniqueId]）。

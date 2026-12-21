@@ -3,8 +3,7 @@ package github.zerorooot.nap511.terminal.engine
 /**
  * 管道与命令参数切分中的单个 Token 语法节点
  *
- * 保留 Token 字符串文本及字符级受保护掩码（quoteMask），
- * 精确记录每个字符是否在单引号 `'...'`、双引号 `"..."` 或反斜杠 `\` 转义保护下生成。
+ * 保留 Token 字符串文本及字符级受保护掩码（quoteMask） * 精确记录每个字符是否在单引号 `'...'`、双引号 `"..."` 或反斜杠 `\` 转义保护下生成。
  * 为上层 AST（CommandInvocationAst）与管道引擎（PipelineEngine）提供可靠依据。
  *
  * @property text 词法节点文本内容（已去除外层引号与转义符）
@@ -18,8 +17,7 @@ data class Token(
     companion object {
         /**
          * 构造显式受引号保护的字面量 Token
-         * 将整段文本的 quoteMask 标为 true，且标记 isExplicitlyQuoted = true，
-         * 用于 xargs 等命令安全注入外部文本，杜绝短横线前缀参数被误判为命令行选项。
+         * 将整段文本的 quoteMask 标为 true，且标记 isExplicitlyQuoted = true         * 用于 xargs 等命令安全注入外部文本，杜绝短横线前缀参数被误判为命令行选项。
          */
         fun quoted(text: String): Token = Token(
             text = text,

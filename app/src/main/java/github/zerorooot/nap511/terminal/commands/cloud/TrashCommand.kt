@@ -33,8 +33,7 @@ sealed interface TrashAction {
 /**
  * 网盘回收站管理命令（trash）
  *
- * 继承 [ActionDispatchCommand]，在编译期根据参数静态决议为 [TrashAction] 强类型密封动作，
- * 执行期通过 exhaustive when 完成动作分发，彻底消除交叉嵌套的 if-else 判定。
+ * 继承 [ActionDispatchCommand]，在编译期根据参数静态决议为 [TrashAction] 强类型密封动作 * 执行期通过 exhaustive when 完成动作分发，彻底消除交叉嵌套的 if-else 判定。
  */
 class TrashCommand : ActionDispatchCommand<TrashAction>() {
 

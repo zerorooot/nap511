@@ -21,8 +21,7 @@ data class NetworkIpInfo(
 object LanIpUtil {
 
     /**
-     * 获取当前设备所有可用于局域网通信的有效 IPv4 地址列表，
-     * 自动过滤回环、虚拟接口、隧道接口（tun、ppp、rmnet等），并按网络类型优先级排序
+     * 获取当前设备所有可用于局域网通信的有效 IPv4 地址列表     * 自动过滤回环、虚拟接口、隧道接口（tun、ppp、rmnet等），并按网络类型优先级排序
      */
     fun getAvailableIps(): List<NetworkIpInfo> {
         val result = mutableListOf<NetworkIpInfo>()

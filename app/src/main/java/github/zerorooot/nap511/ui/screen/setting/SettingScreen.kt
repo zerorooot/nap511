@@ -37,12 +37,11 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
-import github.zerorooot.nap511.ui.dialog.sync.LanSyncReceiverDialog
-import github.zerorooot.nap511.ui.dialog.sync.LanSyncSenderDialog
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +59,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.jakewharton.processphoenix.ProcessPhoenix
 import github.zerorooot.nap511.R
-import github.zerorooot.nap511.ui.model.SettingUiState
+import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.ui.components.bar.BaseTopAppBar
 import github.zerorooot.nap511.ui.components.bar.TopAppBarActionButton
 import github.zerorooot.nap511.ui.components.item.accountSecurityPreferenceItems
@@ -70,9 +69,15 @@ import github.zerorooot.nap511.ui.components.item.fileCachePreferenceItems
 import github.zerorooot.nap511.ui.components.item.maintenanceBackupPreferenceItems
 import github.zerorooot.nap511.ui.components.item.mediaPlaybackPreferenceItems
 import github.zerorooot.nap511.ui.components.item.uiExperiencePreferenceItems
-import github.zerorooot.nap511.util.rememberListDetailDirective
+import github.zerorooot.nap511.ui.dialog.sync.LanSyncReceiverDialog
+import github.zerorooot.nap511.ui.dialog.sync.LanSyncSenderDialog
+import github.zerorooot.nap511.ui.model.SettingUiState
+import github.zerorooot.nap511.ui.player.PlayerPickerHost
+import github.zerorooot.nap511.ui.player.rememberPlayerPicker
 import github.zerorooot.nap511.ui.viewmodel.SettingViewModel
-import github.zerorooot.nap511.platform.LocalToastProvider
+import github.zerorooot.nap511.util.ConfigKeyUtil
+import github.zerorooot.nap511.util.rememberListDetailDirective
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /**
@@ -182,6 +187,10 @@ fun SettingScreen(
     var showSenderDialog by remember { mutableStateOf(false) }
     var showReceiverDialog by remember { mutableStateOf(false) }
 
+    // 默认播放器选择器：只扫描+展示（scanPlayers 公开能力），选中即持久化 defaultPlayerPackage
+    val playerPicker = rememberPlayerPicker()
+    val pickerScope = rememberCoroutineScope()
+
     if (showSenderDialog) {
         LanSyncSenderDialog(
             currentState = uiState,
@@ -259,6 +268,18 @@ fun SettingScreen(
                 when (action) {
                     "GenerateSyncQr" -> showSenderDialog = true
                     "ScanSyncQr" -> showReceiverDialog = true
+                    // 默认播放器选择：设置页无 url，不经 dispatchAndLaunch，直接 scanPlayers 弹选择器
+                    "PickDefaultPlayer" -> pickerScope.launch {
+                        playerPicker.onShowSheet(
+                            viewModel.externalPlayerLauncher.scanPlayers("video/*")
+                        )
+                    }
+
+                    "ClearDefaultPlayer" -> {
+                        viewModel.saveData(ConfigKeyUtil.DEFAULT_PLAYER_PACKAGE, "")
+                        toastProvider.showToast("已清除默认播放器")
+                    }
+
                     else -> onActionClick(action)
                 }
             },
@@ -296,6 +317,11 @@ fun SettingScreen(
             onSaveScrollPosition = { index, offset -> viewModel.setLocation(index, offset) },
             actions = actions
         )
+    }
+
+    // 播放器选择器宿主：置于分流之前，大屏/单页两分支均可见；onPick 持久化默认播放器
+    PlayerPickerHost(playerPicker) { pkg ->
+        viewModel.saveData(ConfigKeyUtil.DEFAULT_PLAYER_PACKAGE, pkg)
     }
 }
 

@@ -356,8 +356,7 @@ fun FileOrderDialog(
 
 /**
  * 移除批量确认删除弹窗：
- * 采用 M3 AlertDialog 规范，支持限制最大高度的滚动列表展示移除视频清单，
- * 消除用户批量删除盲操顾虑，兼具清晰度与高复用性。
+ * 采用 M3 AlertDialog 规范，支持限制最大高度的滚动列表展示移除视频清单 * 消除用户批量删除盲操顾虑，兼具清晰度与高复用性。
  */
 @Composable
 fun DiscardVideosDialog(

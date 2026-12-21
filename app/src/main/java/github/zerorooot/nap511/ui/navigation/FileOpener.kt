@@ -244,31 +244,8 @@ class FileOpener(
         )
 
         val settings = settingUiState()
-        val video = withContext(Dispatchers.IO) {
-            try {
-                if (settings.videoLinkMode) {
-                    fileRepository.video(fileBean.pickCode).copy(index = fileBeanIndex)
-                } else {
-                    // 直链模式初始宽高统一置 0，由底层解码器解析真实物理尺寸与旋转角度后精准自适应
-                    VideoInfoBean(
-                        width = 0,
-                        height = 0,
-                        index = fileBeanIndex,
-                        fileName = fileBean.name,
-                        pickCode = fileBean.pickCode,
-                        videoUrl = "http://115.com/api/video/m3u8/${fileBean.pickCode}.m3u8"
-                    )
-                }
-            } catch (e: CancellationException) {
-                // 页面离开导致的协程取消不是业务失败：原样抛出，交给协程层收尾，
-                // 否则会被下面的 Exception 分支吞成 video == null，误弹「获取视频播放信息失败」
-                throw e
-            } catch (e: Exception) {
-                XLog.w("FileOpener.openVideo failed to fetch video info: pickCode=${fileBean.pickCode}, error=${e.message}")
-                e.printStackTrace()
-                null
-            }
-        }
+        // 取链逻辑仅一份（与 fetchExternalVideoUrl 共用），videoLinkMode 分叉收拢在 resolveVideoUrl 内
+        val video = resolveVideoUrl(fileBean, fileBeanIndex)
 
         if (video == null) {
             toastProvider.showToast("获取视频播放信息失败")
@@ -301,12 +278,66 @@ class FileOpener(
     }
 
     /**
+     * 解析视频播放地址（videoLinkMode 分叉：true 走 API 实时取链，false 用占位 m3u8 串）。
+     * openVideo 与 fetchExternalVideoUrl 共用，取链逻辑仅一份。
+     *
+     * 直链模式初始宽高统一置 0，由底层解码器解析真实物理尺寸与旋转角度后精准自适应。
+     * 取链失败返回 null；页面离开导致的协程取消原样上抛，避免被误判为业务失败。
+     */
+    /**
+     * @param forceApi true 时绕开 videoLinkMode 设置强制走解析 API 取 CDN 直链
+     *                 
+     */
+    private suspend fun resolveVideoUrl(
+        fileBean: FileBean,
+        index: Int,
+        forceApi: Boolean = false
+    ): VideoInfoBean? =
+        withContext(Dispatchers.IO) {
+            try {
+                if (forceApi || settingUiState().videoLinkMode) {
+                    fileRepository.video(fileBean.pickCode).copy(index = index)
+                } else {
+                    VideoInfoBean(
+                        width = 0,
+                        height = 0,
+                        index = index,
+                        fileName = fileBean.name,
+                        pickCode = fileBean.pickCode,
+                        videoUrl = "http://115.com/api/video/m3u8/${fileBean.pickCode}.m3u8"
+                    )
+                }
+            } catch (e: CancellationException) {
+                // 页面离开导致的协程取消不是业务失败：原样抛出，交给协程层收尾，
+                // 否则会被下面的 Exception 分支吞成 null，误弹「获取视频播放信息失败」
+                throw e
+            } catch (e: Exception) {
+                XLog.w("FileOpener.resolveVideoUrl failed: pickCode=${fileBean.pickCode}, error=${e.message}")
+                e.printStackTrace()
+                null
+            }
+        }
+
+    /**
+     * 外部播放取链前置：强制走解析 API 现取 CDN 直链（绕开 videoLinkMode 与 m3u8 占位串     * 降 115 风控触发。供 dispatchAndLaunch 的 urlProvider 延迟回调
+* 取链紧贴调起、直链不陈旧；
+     * 失败返回 null——Toast 收拢进 Launcher，不在此重复；CancellationException 由
+     * resolveVideoUrl 原样上抛（页面离开的协程取消不是业务失败）。
+     *
+     * 字幕匹配不再在此做：入口经 extractSubtitles + findMatchingSubtitle 前置匹配
+     * （纯内存过滤、代价近零），作为 dispatchAndLaunch 的 subtitle 参数传入。
+     */
+    suspend fun fetchExternalVideoUrl(fileBean: FileBean): String? {
+        val video = resolveVideoUrl(fileBean, index = 0, forceApi = true) ?: return null
+        return video.downloadUrl.ifEmpty { video.originFileUrl.ifEmpty { video.videoUrl } }.ifBlank { null }
+    }
+
+    /**
      * 从已加载的同级列表随机挑一个可播放视频并启动播放器。
      *
      * - 池 = 传入列表（不补拉分页），纯随机不避重复；
      * - 连播队列保持传入顺序（交给 [openVideo] 的 filter，shuffle=false 时不洗牌）；
-     * - [isLoading] 只作为事实入参：是否加载中由调用方判定（Query 源不置 isLoadingFolder，
-     *   故调用方需传 `isLoadingFolder || isRefreshing`），文案所有权留在本类。
+     * - [isLoading] 只作为事实入参：是否加载中由调用方判定（Query 源不置 isLoadingFolder     *   故调用方需传 `isLoadingFolder || isRefreshing`），文案所有权留在本类。
      * - [shuffle] 由 UI 层显式传入设置值；本类不读 settingUiState，避免 remember 缓存旧实例。
      *
      * @return 是否成功启动播放器

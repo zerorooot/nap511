@@ -212,8 +212,7 @@ class VideoDrawerController(
      * 按 ConfigKeyUtil 常量值匹配（不依赖数组顺序，调整 strings.xml 顺序不会错位）；
      * 未知值/空串回落「暂停」，与 decideRepeatAction 的 else -> NONE 保持一致。
      *
-     * 说明：缩写无法从全称机械推导（「播完暂停」取 3-4 字、「列表循环」取 1-2 字，
-     * 取字规则不一致，任何 substring 都错），故保留独立映射。
+     * 说明：缩写无法从全称机械推导（「播完暂停」取 3-4 字、「列表循环」取 1-2 字     * 取字规则不一致，任何 substring 都错），故保留独立映射。
      */
     private fun repeatAbbrev(mode: String): String = when (mode) {
         ConfigKeyUtil.REPEAT_MODE_AUTO_NEXT -> "连播"

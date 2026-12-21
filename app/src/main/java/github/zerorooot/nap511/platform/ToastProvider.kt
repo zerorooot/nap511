@@ -14,8 +14,7 @@ import javax.inject.Singleton
 
 /**
  * 消息与轻提示通知抽象接口
- * 解耦领域模块对 Android 系统 Toast 与 Application 单例的依赖，
- * 支持在单元测试中进行消息捕获与断言，或在不同 UI 形态下切换为 Snackbar/日志输出。
+ * 解耦领域模块对 Android 系统 Toast 与 Application 单例的依赖 * 支持在单元测试中进行消息捕获与断言，或在不同 UI 形态下切换为 Snackbar/日志输出。
  */
 interface ToastProvider {
     /** 显示指定文本的轻提示 */

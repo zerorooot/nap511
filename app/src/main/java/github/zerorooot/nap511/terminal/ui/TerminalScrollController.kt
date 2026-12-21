@@ -105,8 +105,7 @@ class TerminalScrollController(
     /**
      * 【关键机制 3 - 请勿删除 safeScrollToBottom】：
      * 安全吸底函数：严格防御 IndexOutOfBoundsException。
-     * 在 LazyColumn 重组或大量异步输出（如连续快速执行 ls）刷屏时，
-     * listState 的内部 itemProvider 数量可能与 viewModel.lines.size 存在微小的帧异步。
+     * 在 LazyColumn 重组或大量异步输出（如连续快速执行 ls）刷屏时     * listState 的内部 itemProvider 数量可能与 viewModel.lines.size 存在微小的帧异步。
      * 此处结合 layoutInfo.totalItemsCount 进行范围收敛，并在极端情况下捕获越界异常，确保应用绝对不崩溃。
      */
     suspend fun safeScrollToBottom() {

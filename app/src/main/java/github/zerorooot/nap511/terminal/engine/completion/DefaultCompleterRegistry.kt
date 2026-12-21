@@ -3,8 +3,7 @@ package github.zerorooot.nap511.terminal.engine.completion
 /**
  * 默认补全器注册查找表 (Default Completer Registry)
  *
- * 为补全引擎提供基于命令名称的快速回退与兜底解析能力，
- * 确保在未显式传递特定命令实例或独立测试场景下，依然能准确映射到标准补全器。
+ * 为补全引擎提供基于命令名称的快速回退与兜底解析能力 * 确保在未显式传递特定命令实例或独立测试场景下，依然能准确映射到标准补全器。
  */
 object DefaultCompleterRegistry {
 

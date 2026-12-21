@@ -6,10 +6,8 @@ package github.zerorooot.nap511.terminal.engine
  * 作为轻量高效的微内核服务注册容器，负责维护终端系统内所有已注册的 [TerminalCommand] 命令实例。
  *
  * 架构重构优化亮点：
- * 1. 【消灭冗余包装层】：彻底剔除旧版 CommandDefinition 与 CommandBuilder 产生的二次对象装配开销，
- *    使 [TerminalCommand] 成为系统唯一且完备的一等公民。
- * 2. 【统一别名映射】：注册命令时，自动将主命令名称与所有别名（如 "?" -> HelpCommand）建立直接映射，
- *    O(1) 复杂度极速检索。
+ * 1. 【消灭冗余包装层】：彻底剔除旧版 CommandDefinition 与 CommandBuilder 产生的二次对象装配开销 *    使 [TerminalCommand] 成为系统唯一且完备的一等公民。
+ * 2. 【统一别名映射】：注册命令时，自动将主命令名称与所有别名（如 "?" -> HelpCommand）建立直接映射 *    O(1) 复杂度极速检索。
  * 3. 【高内聚微内核设计】：提供标准注册、查询、遍历与全量帮助指南汇总能力，逻辑简明、边界清晰。
  */
 class CommandRegistry {

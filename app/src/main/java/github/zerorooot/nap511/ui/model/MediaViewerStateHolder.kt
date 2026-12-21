@@ -33,8 +33,7 @@ interface FileDialogController {
 
 /**
  * 查看器独立状态仓
- * 集中管理文本阅读、网页展示、图片全屏预览的瞬时数据源以及小文本文件的内存字节缓存，
- * 实现 Compose 单向数据流，使文件打开操作彻底脱离对 FileViewModel 的直接依赖。
+ * 集中管理文本阅读、网页展示、图片全屏预览的瞬时数据源以及小文本文件的内存字节缓存 * 实现 Compose 单向数据流，使文件打开操作彻底脱离对 FileViewModel 的直接依赖。
  */
 class MediaViewerStateHolder {
     /** 文本阅读器当前展示的字节数据 */

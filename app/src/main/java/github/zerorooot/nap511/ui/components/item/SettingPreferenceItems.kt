@@ -1,10 +1,14 @@
 package github.zerorooot.nap511.ui.components.item
 
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.HighlightOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.ui.model.SettingUiState
 import github.zerorooot.nap511.ui.screen.setting.SettingActions
 import github.zerorooot.nap511.util.ConfigKeyUtil
-import github.zerorooot.nap511.data.network.client.UserSessionManager
 
 /**
  * 账号与安全 设置项分组
@@ -141,13 +145,13 @@ fun LazyListScope.downloadAria2PreferenceItems(
 /**
  * 播放与媒体 设置项分组
  *
- * @param repeatModeArray 循环模式候选值（R.array.videoRepeatMode），
- *   条目文本与存储值逐字一致，与 themeMode 的双数组写法同构
+ * @param repeatModeArray 循环模式候选值（R.array.videoRepeatMode） *   条目文本与存储值逐字一致，与 themeMode 的双数组写法同构
  */
 fun LazyListScope.mediaPlaybackPreferenceItems(
     uiState: SettingUiState,
     onSaveConfig: (String, Any) -> Unit,
-    repeatModeArray: Array<String>
+    repeatModeArray: Array<String>,
+    onActionClick: (String) -> Unit = {}
 ) {
     item { PreferenceCategoryHeader("视频与音频") }
     item {
@@ -196,9 +200,31 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
     item {
         SwitchPreferenceItem(
             title = "字幕自动加载",
-            summary = "播放视频或音频时自动加载同目录下的同名字幕（如果字幕存在）",
+            summary = "播放视频或音频时自动加载同目录下的同名字幕（如果字幕存在）；调起第三方播放器时导出字幕供其加载",
             checked = uiState.automaticSubtitle,
             onCheckedChange = { onSaveConfig(ConfigKeyUtil.AUTOMATIC_SUBTITLE, it) }
+        )
+    }
+    item {
+        // 默认第三方播放器：未设置显示「未设置，点击选择」，点击经 "PickDefaultPlayer" 分支扫描弹选择器
+        PreferenceItem(
+            title = "默认播放软件",
+            summary = if (uiState.defaultPlayerPackage.isEmpty()) {
+                "未设置，点击选择"
+            } else {
+                "当前：${uiState.defaultPlayerPackage}"
+            },
+            onClick = { onActionClick("PickDefaultPlayer") },
+            trailing = if (uiState.defaultPlayerPackage.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onActionClick("ClearDefaultPlayer") }) {
+                        Icon(
+                            Icons.Outlined.HighlightOff,
+                            contentDescription = "清除默认播放器"
+                        )
+                    }
+                }
+            } else null
         )
     }
     item {
@@ -512,7 +538,8 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
 ) = mediaPlaybackPreferenceItems(
     uiState = uiState,
     onSaveConfig = actions.onSaveConfig,
-    repeatModeArray = repeatModeArray
+    repeatModeArray = repeatModeArray,
+    onActionClick = actions.onActionClick
 )
 
 fun LazyListScope.expandedScreenPreferenceItems(
@@ -553,4 +580,3 @@ fun LazyListScope.maintenanceBackupPreferenceItems(
     onResetConfig = actions.onResetConfig,
     onRestartApp = actions.onRestartApp
 )
-

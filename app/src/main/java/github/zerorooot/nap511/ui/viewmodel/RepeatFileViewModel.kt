@@ -49,8 +49,7 @@ class RepeatFileViewModel @Inject constructor(
     /**
      * 「删除空文件」后的延迟刷新任务句柄。
      *
-     * 用户连续点击时只保留最后一次：每次先 cancel 旧 Job 再 launch 新 Job，
-     * 保证 3 秒倒计时始终从最新一次点击起算，且只发一次刷新请求。
+     * 用户连续点击时只保留最后一次：每次先 cancel 旧 Job 再 launch 新 Job     * 保证 3 秒倒计时始终从最新一次点击起算，且只发一次刷新请求。
      */
     private var clearEmptyRefreshJob: Job? = null
 

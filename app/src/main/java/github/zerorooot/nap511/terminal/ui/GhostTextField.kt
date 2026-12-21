@@ -164,10 +164,8 @@ object TerminalHardwareKeyHandler {
  * 终端幽灵预测输入行组件 (Ghost Text Field)
  *
  * 核心设计与防反复关键机制：
- * 1. 【关键机制 1 - 请勿删除】：监听 textFieldInteractionSource 上的 PressInteraction.Release，
- *    解决用户直接点击文本框内部时手势被消费而无法触发外层吸底的问题；
- * 2. 【关键机制 2 - 请勿在失焦时自动抢回焦点】：失焦时不自动强行 requestFocus()，
- *    防止破坏用户长按历史输出生成的文本选区以及避免界面异常向下回弹；
+ * 1. 【关键机制 1 - 请勿删除】：监听 textFieldInteractionSource 上的 PressInteraction.Release *    解决用户直接点击文本框内部时手势被消费而无法触发外层吸底的问题；
+ * 2. 【关键机制 2 - 请勿在失焦时自动抢回焦点】：失焦时不自动强行 requestFocus() *    防止破坏用户长按历史输出生成的文本选区以及避免界面异常向下回弹；
  * 3. 行内幽灵文本 (Inline Ghost Text)：基于透明文本前缀严格对齐度量与排版。
  */
 @Composable

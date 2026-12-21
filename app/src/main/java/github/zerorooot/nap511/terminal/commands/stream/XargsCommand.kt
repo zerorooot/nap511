@@ -69,8 +69,7 @@ data class XargsPlan(
  * 遵循 POSIX 标准规范设计（POSIX.1-2017 / 2024）与强类型两阶段编译架构：
  * 1. 【两阶段编译解耦】：静态编译期解析 AST 并生成不可变的 [XargsPlan]，将输入定界策略 [XargsDelimiter]
  *    与批处理调度策略 [XargsBatchMode] 彻底正交解耦，彻底修复 `-0` 与 `-I` 选项互斥短路的缺陷；
- * 2. 【POSIX Guideline 13 包装命令规范】：通过 [isWrapperCommand] 确立高阶命令契约，解析完 xargs 自身选项后，
- *    目标子命令及其携带的所有专属参数（如 `unzip -l` 中的 `-l`）原貌无损封包为 [CommandInvocationAst.subcommand]，绝不被提前劫持；
+ * 2. 【POSIX Guideline 13 包装命令规范】：通过 [isWrapperCommand] 确立高阶命令契约，解析完 xargs 自身选项后 *    目标子命令及其携带的所有专属参数（如 `unzip -l` 中的 `-l`）原貌无损封包为 [CommandInvocationAst.subcommand]，绝不被提前劫持；
  * 3. 【-0 / --null 分隔符模式】：流式支持 NUL 字符 (`\0`) 作为输入界限，严格保留文件名内嵌与首尾空格，杜绝网盘文件名切词污染；
  * 4. 【字面量参数安全隔离】：占位符替换和参数追加时强制标记为带引号字面量 (`isQuoted = true`)，杜绝短横线前缀文件名被误判为命令行选项；
  * 5. 【-p 交互式确认】：每次执行批次前调用 [TerminalContext.confirm] 挂起询问用户，用户确认后方才执行；

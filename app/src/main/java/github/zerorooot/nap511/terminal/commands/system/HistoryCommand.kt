@@ -22,8 +22,7 @@ sealed interface HistoryAction {
 /**
  * 命令历史记录查询与管理命令（history）
  *
- * 继承 [ActionDispatchCommand]，将参数解析为 [HistoryAction.Clear] 或 [HistoryAction.List]，
- * 在编译期完成数字截取与开关判定，执行期穷举分发。
+ * 继承 [ActionDispatchCommand]，将参数解析为 [HistoryAction.Clear] 或 [HistoryAction.List] * 在编译期完成数字截取与开关判定，执行期穷举分发。
  *
  * @param historyManager 终端历史记录管理器
  * @param onClearMemoryHistory 清空内存会话历史的回调闭包

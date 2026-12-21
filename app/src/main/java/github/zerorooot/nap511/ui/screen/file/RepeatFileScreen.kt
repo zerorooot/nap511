@@ -84,8 +84,7 @@ data class RepeatFileActions(
 /**
  * 纯无状态文件去重内容组件 (RepeatFileContent)
  *
- * 100% 剥离 ViewModel 依赖，仅依赖不可变领域状态 [RepeatUiState] 与 [RepeatFileActions]，
- * 支持 Android Studio @Preview 与独立的 Compose UI 自动化测试。
+ * 100% 剥离 ViewModel 依赖，仅依赖不可变领域状态 [RepeatUiState] 与 [RepeatFileActions] * 支持 Android Studio @Preview 与独立的 Compose UI 自动化测试。
  *
  * @param uiState 文件查重与列表展示状态
  * @param isGridScreen 是否以网格视图展示

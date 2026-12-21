@@ -36,8 +36,7 @@ sealed interface StreamSourceItem {
  *
  * 负责将命令行中的文件操作数与管道标准输入（stdin）归一化解析为 [StreamSourceItem] 序列：
  * 1. 当未指定文件操作数或指定单个 "-" 时，统一回退为读取标准输入 stdin；
- * 2. 多文件操作数依次解析，单个文件不存在、是目录或非文本文件时生成 [StreamSourceItem.Error]，
- *    绝不阻断后续合法文件的继续处理；
+ * 2. 多文件操作数依次解析，单个文件不存在、是目录或非文本文件时生成 [StreamSourceItem.Error] *    绝不阻断后续合法文件的继续处理；
  * 3. 严格遵循文本文件大小与类型安全校验规范。
  */
 object StreamSourceResolver {

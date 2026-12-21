@@ -28,9 +28,7 @@ sealed interface CacheEvent {
      *
      * @param sort 目标目录的排序上下文快照（仅 [FilesBean.order] / [FilesBean.isAsc] / [FilesBean.fcMix]
      *             三字段有效，其余字段均为占位值，不得当作真实文件列表使用）。
-     *             该快照由 [FileCacheManager.notifyRemoteRefresh] 在**删除缓存之前**采集，
-     *             用于让「非当前展示目录」的静默预拉按目标目录自己的 order / isAsc / fcMix 请求，
-     *             而不是错用当前展示目录的排序（跳序 / 不遵循 fcmix 的根因）。
+     *             该快照由 [FileCacheManager.notifyRemoteRefresh] 在**删除缓存之前**采集     *             用于让「非当前展示目录」的静默预拉按目标目录自己的 order / isAsc / fcMix 请求     *             而不是错用当前展示目录的排序（跳序 / 不遵循 fcmix 的根因）。
      *             默认 null 以兼容所有旧构造点；null 表示无缓存快照，刷新层回退到
      *             serverOrderBean + currentFcMix 兜底。
      */
@@ -128,17 +126,14 @@ object FileCacheManager {
      * 【为什么要在删缓存前抢一份排序快照】
      * [engine.remove] 会同步删掉内存 + 磁盘两级缓存并 join 物理删除，删完之后 [get] 必为 null。
      * 而该目录的 order / isAsc / fcMix 唯一权威来源就是这份缓存里的 [FilesBean]（服务端回显）。
-     * 若先删后发事件，刷新层就只能拿到「当前展示目录」的排序去请求「目标目录」，
-     * 导致解压完成后的自动刷新跳序 / 不遵循 fcmix。
+     * 若先删后发事件，刷新层就只能拿到「当前展示目录」的排序去请求「目标目录」     * 导致解压完成后的自动刷新跳序 / 不遵循 fcmix。
      *
      * 【快照为什么瘦身】
      * 事件进入 [cacheEvents]（extraBufferCapacity = 64）的缓冲区，且 UI 侧会打印 event.toString()。
-     * 全程只需三个排序字段，所以这里只携带 order / isAsc / fcMix（外加 cid 便于日志交叉校验），
-     * 避免大目录的 fileBeanList 长期滞留在事件缓冲里被反复 toString。
+     * 全程只需三个排序字段，所以这里只携带 order / isAsc / fcMix（外加 cid 便于日志交叉校验）     * 避免大目录的 fileBeanList 长期滞留在事件缓冲里被反复 toString。
      *
      * 【读-删为什么不做原子化】
-     * 排序元数据在秒级尺度上稳定，读与删之间的窄竞态最坏只会拿到一份略旧的排序快照，
-     * 属于可接受误差；为此引入 takeWithMeta 之类的原子读删，收益远小于复杂度（见方案 §八）。
+     * 排序元数据在秒级尺度上稳定，读与删之间的窄竞态最坏只会拿到一份略旧的排序快照     * 属于可接受误差；为此引入 takeWithMeta 之类的原子读删，收益远小于复杂度。
      */
     suspend fun notifyRemoteRefresh(cid: String) =
         withContext(Dispatchers.IO) {
@@ -165,8 +160,7 @@ object FileCacheManager {
      * 把完整缓存对象裁剪为「仅排序上下文」的轻量快照。
      *
      * 只保留 cid / order / isAsc / fcMix：
-     * - order 为空白串时（旧版本缓存或非列表来源写入）保留原值，由刷新层决定是否回退兜底，
-     *   这样「快照是否可用」的判断权集中在唯一一处刷新层，本函数保持纯粹的数据裁剪职责；
+     * - order 为空白串时（旧版本缓存或非列表来源写入）保留原值，由刷新层决定是否回退兜底     *   这样「快照是否可用」的判断权集中在唯一一处刷新层，本函数保持纯粹的数据裁剪职责；
      * - fileBeanList / count / path 等字段一律丢弃，避免过期文件列表被误当作真实数据。
      */
     private fun FilesBean.toSortSnapshot(cid: String): FilesBean =
@@ -739,8 +733,7 @@ object FileCacheManager {
  * - 普通文件：parentId == categoryId == 所在目录；
  * - 文件夹：parentId == 上级目录，fileId == 自身 cid。
  *
- * 取代散落的 `groupBy { it.parentId.ifEmpty { cid } }`（剪切/删除/标星/批量重命名共用），
- * 禁止再写第 2 份实现。
+ * 取代散落的 `groupBy { it.parentId.ifEmpty { cid } }`（剪切/删除/标星/批量重命名共用） * 禁止再写第 2 份实现。
  *
  * @param fallback 来源缺失（parentId 为空）时的兜底目录；传 null 表示「来源不可定位，丢弃该项」
  * @return key 为来源父目录 cid 的分组表（LinkedHashMap 保序）；空 key 分组已被丢弃

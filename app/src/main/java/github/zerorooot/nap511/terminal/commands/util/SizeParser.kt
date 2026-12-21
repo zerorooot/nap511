@@ -3,8 +3,7 @@ package github.zerorooot.nap511.terminal.commands.util
 /**
  * 文件大小解析与比对工具
  *
- * 用于解析类似于 find 命令中的 "-size +100M"、"-size -10k" 等参数规范，
- * 并将其转换为字节数比对逻辑。
+ * 用于解析类似于 find 命令中的 "-size +100M"、"-size -10k" 等参数规范 * 并将其转换为字节数比对逻辑。
  */
 object SizeParser {
 

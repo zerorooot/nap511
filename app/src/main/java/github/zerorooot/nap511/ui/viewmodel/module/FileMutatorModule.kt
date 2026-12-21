@@ -26,8 +26,7 @@ import okhttp3.FormBody
 
 /**
  * 文件变更操作领域模块
- * 负责文件/文件夹的创建、重命名、单项及批量删除、剪切与移动、视频播放列表丢弃与回滚，
- * 以及相关确认弹窗的开启控制。
+ * 负责文件/文件夹的创建、重命名、单项及批量删除、剪切与移动、视频播放列表丢弃与回滚 * 以及相关确认弹窗的开启控制。
  */
 class FileMutatorModule(
     private val stateHolder: FileUiStateHolder,

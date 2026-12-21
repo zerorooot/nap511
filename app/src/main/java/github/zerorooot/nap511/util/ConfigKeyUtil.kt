@@ -215,6 +215,10 @@ class ConfigKeyUtil {
         /** 循环模式取值：单集循环（播完重新解析并重播当前集） */
         const val REPEAT_MODE_SINGLE = "单集循环"
 
+        /**
+         * 默认第三方播放器包名（外部播放快捷路径；空表示未设置，调起时弹选择器）
+         */
+        const val DEFAULT_PLAYER_PACKAGE = "defaultPlayerPackage"
 
         /**
          * 登录

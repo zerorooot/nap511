@@ -6,8 +6,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 /**
  * 终端行编辑器实用工具
  *
- * 封装类 Linux / Readline 文本编辑与光标定位的纯函数逻辑，保持高内聚与低耦合，
- * 方便单独进行单元测试并在不同组件间复用。
+ * 封装类 Linux / Readline 文本编辑与光标定位的纯函数逻辑，保持高内聚与低耦合 * 方便单独进行单元测试并在不同组件间复用。
  */
 object TerminalLineEditor {
 

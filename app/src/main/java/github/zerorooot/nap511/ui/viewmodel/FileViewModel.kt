@@ -23,6 +23,7 @@ import github.zerorooot.nap511.platform.AndroidBackgroundScheduler
 import github.zerorooot.nap511.platform.AndroidCoilCacheCleaner
 import github.zerorooot.nap511.platform.AndroidServiceBridge
 import github.zerorooot.nap511.platform.AppStringProvider
+import github.zerorooot.nap511.platform.ExternalPlayerLauncher
 import github.zerorooot.nap511.platform.FileNavigator
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.platform.parseDeepLink
@@ -75,6 +76,8 @@ class FileViewModel @Inject constructor(
     private val toastProvider: ToastProvider,
     val stringProvider: AppStringProvider,
     private val unzipQueueManager: UnzipQueueManager,
+    // 构造注入并暴露：FileScreen 经 fileViewModel 取用（外部播放分派）
+    val externalPlayerLauncher: ExternalPlayerLauncher,
 ) : AndroidViewModel(application), FileNavigator {
 
     internal val context = getApplication<Application>()

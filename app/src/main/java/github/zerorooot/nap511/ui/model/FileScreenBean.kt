@@ -130,12 +130,10 @@ data class FileContentUiState(
     /**
      * 当前这批列表的本地展示序；`null` = 跟随服务端序。
      *
-     * 由 FileUiStateHolder.updateContentState 在列表顺序或数据源变化时自动清空，
-     * 保证「本地序」与「列表内容」同生共死。
+     * 由 FileUiStateHolder.updateContentState 在列表顺序或数据源变化时自动清空     * 保证「本地序」与「列表内容」同生共死。
      * 只承载排序标识，不承载 fcMix（后者是布局偏好，见 `fcMix` 字段）。
      *
-     * 隐含前提：非 null ⇒ fileBeanList 非空。applyLocalOrder 在空列表时 early return，
-     * 因此不会出现「空列表却挂着本地序」的状态；守卫依赖这一前提。
+     * 隐含前提：非 null ⇒ fileBeanList 非空。applyLocalOrder 在空列表时 early return     * 因此不会出现「空列表却挂着本地序」的状态；守卫依赖这一前提。
      */
     val localOrder: OrderBean? = null,
 
@@ -221,8 +219,7 @@ data class FileListDataState(
     val imageCache: Map<String, ImageBean>? = null,
     /**
      * 当前列表对应的数据源唯一分页键（如 folder:0, search:0:keyword, filter:0:1）
-     * 明确由上层 contentState.source 提供，不设默认值以杜绝传参疏漏，
-     * 用于驱动视图树感知模式切换，安全重置快速滚动条与列表容器
+     * 明确由上层 contentState.source 提供，不设默认值以杜绝传参疏漏     * 用于驱动视图树感知模式切换，安全重置快速滚动条与列表容器
      */
     val paginationKey: String,
 )
@@ -299,6 +296,7 @@ data class FileItemActions(
     val onSetOfflineCid: (FileBean) -> Unit,
     val onAria2Download: (FileBean) -> Unit,
     val onForceOpen: (FileBean) -> Unit,
+    val onExternalPlay: (FileBean) -> Unit = {},
     val onLoadImage: ((FileBean) -> Unit)? = null
 )
 

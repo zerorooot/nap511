@@ -5,8 +5,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 列表滚动位置与点击高亮标识状态容器（纯 JVM，无 UI / Compose 依赖）
- * 维护不同目录及数据源模式 (paginationKey) 下的滚动物理偏移和最后点击条目唯一标识，
- * 保证切换目录与按返回键回退时能无缝恢复视觉焦点与交互位置。
+ * 维护不同目录及数据源模式 (paginationKey) 下的滚动物理偏移和最后点击条目唯一标识 * 保证切换目录与按返回键回退时能无缝恢复视觉焦点与交互位置。
  */
 class ScrollPositionStore {
     /** 记录各数据源模式最后滚动到的条目下标与像素偏移 */

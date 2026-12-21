@@ -197,7 +197,7 @@ fun LogLevel.getCardBorder(isSearchActive: Boolean, isPaneSelected: Boolean): Bo
  * 结构化日志实体类
  *
  * @property raw 原始单行日志完整文本
- * @property timestamp 完整时间戳（如 "2026-09-01 16:15:46.776"）
+ * @property timestamp 完整时间戳
  * @property tag 日志标签/模块名（已过滤内部 -XLOG 后缀）
  * @property level 日志级别枚举
  * @property message 日志消息主体或异常堆栈内容
@@ -283,8 +283,7 @@ object LogParser {
      * 将原始多行日志文本解析为结构化实体列表
      *
      * 【多行日志聚合支持】：
-     * 当日志内容中包含换行符（如通过 XLog.e("msg", error) 打印的异常堆栈信息）时，
-     * 异常堆栈的每一行（如 at com.xxx... 或 Caused by:...）并非新日志的起始行。
+     * 当日志内容中包含换行符（如通过 XLog.e("msg", error) 打印的异常堆栈信息）时     * 异常堆栈的每一行（如 at com.xxx... 或 Caused by:...）并非新日志的起始行。
      * 本解析器采用状态机累加方式：遇到符合 xlogPattern 的行作为新日志条目的 Header；
      * 后续所有不符合 Header 的换行行均视为当前日志的内容延续（Body），自动拼接进上一条日志中。
      * 从而避免将一次完整的异常拆分成数十个无 Tag、无时间、级别为 UNKNOWN 的碎卡片。

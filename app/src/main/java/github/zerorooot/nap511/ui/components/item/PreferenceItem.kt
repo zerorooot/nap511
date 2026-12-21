@@ -44,11 +44,13 @@ fun PreferenceItem(
     title: String,
     summary: String? = null,
     enabled: Boolean = true,
-    onClick: () -> Unit = {}
+    onClick: () -> Unit = {},
+    trailing: @Composable (() -> Unit)? = null   // 新增：尾部动作（如清除按钮），默认 null
 ) {
     ListItem(
         headlineContent = { Text(text = title) },
         supportingContent = summary?.let { { Text(text = it) } },
+        trailingContent = trailing,
         modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
     )
 }

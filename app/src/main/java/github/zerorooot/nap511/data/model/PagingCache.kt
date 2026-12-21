@@ -5,9 +5,7 @@ import com.elvishew.xlog.XLog
 /**
  * 分页缓存的构造与判定工具（纯函数，无副作用）。
  *
- * 设计目标：把 Folder 源「物理游标 + 完成态 + 流身份」的构造与门禁判定收口到一处，
- * 供 FileBrowserModule（进场/触底/返回）与 DirectoryPagingCoordinatorImpl（增量/全量/流式）共用，
- * 杜绝散落各处的 setOffset(cache.size) 之类的游标漂移写法。
+ * 设计目标：把 Folder 源「物理游标 + 完成态 + 流身份」的构造与门禁判定收口到一处 * 供 FileBrowserModule（进场/触底/返回）与 DirectoryPagingCoordinatorImpl（增量/全量/流式）共用 * 杜绝散落各处的 setOffset(cache.size) 之类的游标漂移写法。
  *
  * 游标权威来源：[FilesBean.physicalOffset]，与缓存同生共死；PagingStateStore 的 physicalOffsets
  * 仅服务 Search/Filter/Star 等非 Folder 源。
@@ -59,7 +57,7 @@ object PagingCache {
      * 缓存是否「自洽可信」：完整，或有续拉锚点（physicalOffset>0 且去重后 size 不超过游标）。
      *
      * 链3 残卷（旧版本无 physicalOffset=0 且非 complete）在此被拒；新版本残卷由写入侧
-     * [append] 的 base 门禁（§3.2）杜绝，形成双防线。
+     * [append] 的 base 门禁杜绝，形成双防线。
      */
     private fun anchored(c: FilesBean): Boolean =
         c.isComplete || (c.physicalOffset > 0 && c.fileBeanList.size <= c.physicalOffset)
@@ -77,8 +75,7 @@ object PagingCache {
     /**
      * 续拉门禁（触底 / coordinator / 进场主路径）：必须属于指定流且自洽。
      *
-     * 流身份 = order + asc + fcMix。folderKey 不含这三者，所以流身份只能靠缓存元数据比对，
-     * 失配时调用方必须先 remove(cid) 再回源，否则宽松的 displayable 会命中旧缓存造成假回源/设置回退。
+     * 流身份 = order + asc + fcMix。folderKey 不含这三者，所以流身份只能靠缓存元数据比对     * 失配时调用方必须先 remove(cid) 再回源，否则宽松的 displayable 会命中旧缓存造成假回源/设置回退。
      */
     fun resumable(cache: FilesBean?, cid: String, order: OrderBean, fcMix: Int): Boolean {
         val ok = cache != null && displayable(cache, cid) &&

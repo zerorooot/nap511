@@ -91,8 +91,7 @@ data class MusicDetailActions(
 /**
  * 纯无状态音乐详情 / 播放器内容组件 (MusicDetailContent)
  *
- * 100% 剥离 ViewModel 依赖，仅依赖不可变领域状态 [AudioPlaybackUiState]、[SubtitleUiState] 与 [MusicDetailActions]，
- * 支持 Android Studio @Preview 与无桩 Compose UI 测试。
+ * 100% 剥离 ViewModel 依赖，仅依赖不可变领域状态 [AudioPlaybackUiState]、[SubtitleUiState] 与 [MusicDetailActions] * 支持 Android Studio @Preview 与无桩 Compose UI 测试。
  *
  * @param playbackState 播放器状态（播放中、进度、音量、倍速等）
  * @param subtitleState 字幕/歌词状态（当前行、行列表、已选字幕等）

@@ -19,9 +19,7 @@ object TerminalPathConstants {
 /**
  * 结构化终端路径描述符 (Terminal Path Descriptor)
  *
- * 站在网盘应用全局视角，将终端输入的原始路径字符串解析为强类型对象，
- * 消除零散硬编码的 startsWith、split、endsWith、substring 等操作，
- * 提升代码的高内聚、低耦合与高复用度。
+ * 站在网盘应用全局视角，将终端输入的原始路径字符串解析为强类型对象 * 消除零散硬编码的 startsWith、split、endsWith、substring 等操作 * 提升代码的高内聚、低耦合与高复用度。
  *
  * @param raw 原始输入的路径字符串（已去除两端首尾空白字符）
  * @param isAbsolute 是否为绝对路径（以 '/'、'~' 开头或以 '根目录' 顶级标识开头）
@@ -60,8 +58,7 @@ data class TerminalPath(
         /**
          * 解析用户输入的任意路径字符串为结构化 [TerminalPath]
          *
-         * 防御性清洗：剥离可能因管道传输残留的不可见 NUL 控制字符 (\u0000)，
-         * 作为全系统路径解析的统一安全屏障，杜绝控制字符污染路径匹配。
+         * 防御性清洗：剥离可能因管道传输残留的不可见 NUL 控制字符 (\u0000)         * 作为全系统路径解析的统一安全屏障，杜绝控制字符污染路径匹配。
          */
         fun parse(input: String): TerminalPath {
             val trimmed = input.replace("\u0000", "").trim()

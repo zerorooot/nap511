@@ -39,6 +39,7 @@ import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.ForceOpenType
+import github.zerorooot.nap511.data.model.SubtitleItem
 import github.zerorooot.nap511.data.model.uniqueId
 import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.ui.components.bar.TopBarAction
@@ -60,13 +61,19 @@ import github.zerorooot.nap511.ui.model.FileScaffoldState
 import github.zerorooot.nap511.ui.model.SettingUiState
 import github.zerorooot.nap511.ui.navigation.FileOpener
 import github.zerorooot.nap511.ui.navigation.Route
+import github.zerorooot.nap511.ui.navigation.extractSubtitles
+import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
+import github.zerorooot.nap511.ui.player.PlayerPickerHost
+import github.zerorooot.nap511.ui.player.rememberPlayerPicker
 import github.zerorooot.nap511.ui.system.SystemBarsVisibility
 import github.zerorooot.nap511.ui.viewmodel.AudioViewModel
 import github.zerorooot.nap511.ui.viewmodel.FileViewModel
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.asScrollState
 import github.zerorooot.nap511.util.copy
+import github.zerorooot.nap511.util.hasExternalStorageWriteAccess
 import github.zerorooot.nap511.util.isNotificationEnabled
+import github.zerorooot.nap511.util.requestExternalStoragePermission
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -99,6 +106,14 @@ fun FileScreen(
     val context = LocalContext.current
     val toastProvider = LocalToastProvider.current
     var showForceOpenDialogBean by remember { mutableStateOf<FileBean?>(null) }
+
+    // 外部播放器选择器：状态收进 picker holder，三宿主各一行承载
+    val playerPicker = rememberPlayerPicker()
+    // 选择器重入所需的待定调起参数（文件+字幕；不再持有 URL——取链延迟到选定播放器后，
+    // 直链不陈旧）：选中播放器后以 setPackage 重入分派
+    var pendingExternalPlay by remember {
+        mutableStateOf<Pair<FileBean, SubtitleItem?>?>(null)
+    }
 
     /**
      * 是否开启图片瀑布流模式
@@ -143,6 +158,29 @@ fun FileScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         isNotificationEnabled = context.isNotificationEnabled()
+    }
+
+    // 外部存储权限：字幕导出到共享存储
+    // /Subtitles/所需。检测点：① 进入时自动检测，未授权即引导授权；
+    // ② 「字幕自动加载」打开时 dispatchAndLaunch 选择播放器前置检测（onNeedStoragePermission
+    // 回调）。API 30+「所有文件访问」特殊权限无系统弹窗、只能跳设置页；API 26-29 弹运行时权限框
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        // 结果不消费：各检测点均读实时授权状态（isExternalStorageManager / checkSelfPermission）
+    }
+    val requestStoragePermission = remember(context, storagePermissionLauncher, toastProvider) {
+        {
+            if (!context.requestExternalStoragePermission(storagePermissionLauncher)) {
+                toastProvider.showToast("请在系统设置中开启「所有文件访问」权限")
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        // 进入时自动检测：未授权即引导授权
+        if (!context.hasExternalStorageWriteAccess()) {
+            requestStoragePermission()
+        }
     }
 
     val isIgnoringBatteryOptimizations by fileViewModel.isIgnoringBatteryOptimizations.collectAsStateWithLifecycle()
@@ -288,6 +326,28 @@ fun FileScreen(
                     ForceOpenType.ARCHIVE -> clickHandler.handleZipClick(bean)
                     ForceOpenType.TORRENT -> clickHandler.handleTorrentClick(bean)
                 }
+            }
+        }
+    }
+
+    // 播放器选择器宿主：Dialog 承载收进 Host 内部，本层仅一行调用；
+    // onPick 以 setPackage 重入 dispatchAndLaunch（绕过默认值判定，防死循环）；
+    // 取链发生在分派内部、选定播放器之后（urlProvider），刷新态覆盖该取链区间
+    PlayerPickerHost(playerPicker) { pkg ->
+        pendingExternalPlay?.let { [fileBean, subtitle] ->
+            // 消费即清空：避免长期持有引用
+            pendingExternalPlay = null
+            scope.launch {
+                fileViewModel.setRefreshingStatus(true)
+                fileViewModel.externalPlayerLauncher.dispatchAndLaunch(
+                    urlProvider = { fileOpener.fetchExternalVideoUrl(fileBean) },
+                    mimeType = "video/*",
+                    videoName = fileBean.name,
+                    subtitle = subtitle,
+                    setPackage = pkg,
+                    onNeedStoragePermission = { requestStoragePermission() }
+                ) { }
+                fileViewModel.setRefreshingStatus(false)
             }
         }
     }
@@ -535,6 +595,34 @@ fun FileScreen(
             },
             onAria2Download = ::onMenuAria2Download,
             onForceOpen = { showForceOpenDialogBean = it },
+            onExternalPlay = { fileBean ->
+                // isVideo 守卫：文件夹/非视频误触时 Toast 拦截（菜单项已按 isVideo 渲染，此处双保险）
+                if (fileBean.isFolder || fileBean.isVideo != 1) {
+                    toastProvider.showToast("仅支持视频外部播放")
+                    return@FileItemActions
+                }
+                // 字幕匹配纯内存过滤、代价近零，点击时前置完成；取链延迟到分派内部
+                // （目标播放器确定后）——选择器先弹零请求、取消（scrim/返回）= 什么都不发生
+                val subtitle = findMatchingSubtitle(fileBean.name, extractSubtitles(fileBeanList))
+                pendingExternalPlay = fileBean to subtitle
+                scope.launch {
+                    fileViewModel.setRefreshingStatus(true)
+                    fileViewModel.externalPlayerLauncher.dispatchAndLaunch(
+                        urlProvider = { fileOpener.fetchExternalVideoUrl(fileBean) },
+                        mimeType = "video/*",
+                        videoName = fileBean.name,
+                        subtitle = subtitle,
+                        onNeedStoragePermission = { requestStoragePermission() }
+                    ) { list ->
+                        // 选择器先弹零请求：清刷新态 + 弹 Sheet（默认播放器路径无此回调，
+                        // 由 dispatch 返回后清理）
+                        fileViewModel.setRefreshingStatus(false)
+                        playerPicker.onShowSheet(list)
+                    }
+                    // 默认播放器路径：dispatch 内部阻塞取链，调起完成后清理
+                    fileViewModel.setRefreshingStatus(false)
+                }
+            },
             onLoadImage = { fileBean ->
                 fileViewModel.getImage(fileBean)
             })
@@ -553,7 +641,11 @@ fun FileScreen(
         imageLoader,
         clipboardManager,
         scope,
-        context
+        context,
+        // 新回调 onExternalPlay 捕获 fileOpener 与 fileBeanList（字幕匹配依赖当前列表）：
+        // 加入 key 保证实例变化时回调重建（新回调依赖的前置，非修复存量 bug）
+        fileOpener,
+        fileBeanList
     ) {
         fileContentActions()
     }

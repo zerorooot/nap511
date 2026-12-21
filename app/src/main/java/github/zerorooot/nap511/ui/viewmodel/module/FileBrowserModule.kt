@@ -106,8 +106,7 @@ class FileBrowserModule(
      * - 若当前存在生效的本地自定义排序（标星/时长），优先返回以供排序弹窗高亮回显
      * - 否则回退为当前模式的服务端真实排序规则
      *
-     * 本地序存放在 FileContentUiState 里，由 updateContentState 守卫随列表变化自动清空，
-     * 因此这里只读、不再手工维护生命周期。
+     * 本地序存放在 FileContentUiState 里，由 updateContentState 守卫随列表变化自动清空     * 因此这里只读、不再手工维护生命周期。
      */
     val currentOrderBean: OrderBean
         get() = stateHolder.currentContentState.localOrder ?: serverOrderBean
@@ -179,8 +178,7 @@ class FileBrowserModule(
      *
      * @param cid    目标目录 cid
      * @param sort   目标目录的排序上下文快照（来自 [github.zerorooot.nap511.data.local.cache.CacheEvent.RemoteRefreshRequired.sort]）。
-     *               为 null 时回退到「当前展示目录的 serverOrderBean + 全局 currentFcMix」，
-     *               与修复前的旧行为一致（冷目录兜底，不劣化）。
+     *               为 null 时回退到「当前展示目录的 serverOrderBean + 全局 currentFcMix」     *               与修复前的旧行为一致（冷目录兜底，不劣化）。
      *               注意：快照里的 [FilesBean.cid] 仅作日志校验，请求始终以入参 cid 为准。
      * @param force  true 时穿透「已有缓存即早退」的保护。用于并发多次 notify 的场景：
      *               A 的预拉先写回缓存后，B 的预拉不应被早退跳过，否则 B 携带的快照会丢失。
@@ -443,8 +441,7 @@ class FileBrowserModule(
      * 统一回源：删除不合格缓存后走网络首屏重建。
      *
      * 供「进场主路径命中旧流缓存」「触底 resumable 失配」「冷启动首帧无锚点」共用。
-     * 必须先 remove 再 getFiles：否则 getFiles 的缓存命中会再次命中旧缓存（其 displayable 不验流身份），
-     * 造成假回源、把用户刚改的 fcMix 覆盖回旧值的设置回退。
+     * 必须先 remove 再 getFiles：否则 getFiles 的缓存命中会再次命中旧缓存（其 displayable 不验流身份）     * 造成假回源、把用户刚改的 fcMix 覆盖回旧值的设置回退。
      * FileCacheManager.remove 同步等待物理删除且不广播 CacheEvent，也不触碰 scrollPositionStore 账本。
      */
     private suspend fun reentry(cid: String) {
@@ -741,8 +738,7 @@ class FileBrowserModule(
 
     /**
      * 在 IO 调度器下彻底清理指定文件列表对应的 Coil 内存与磁盘缓存
-     * 双键（fileId 缩略图 + pickCode 高清图）规则已下沉到 platform 扩展，全仓唯一实现，
-     * 此处只做委托，避免本模块与 mutator 各写一份。
+     * 双键（fileId 缩略图 + pickCode 高清图）规则已下沉到 platform 扩展，全仓唯一实现     * 此处只做委托，避免本模块与 mutator 各写一份。
      */
     suspend fun cleanFileListCoilCache(list: List<FileBean>) =
         coilCacheCleaner.cleanFileCaches(list)

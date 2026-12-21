@@ -24,8 +24,7 @@ import github.zerorooot.nap511.ui.model.FileItemUiModel
 
 /**
  * 统一管理文件条目展示名称的响应式状态：
- * Key 只用稳定的 fileBean.uniqueId。缩略图 URL 每次刷新都会重签名，
- * 一旦纳入 Key，加载失败写入的提示就会被同一次刷新重建的状态静默覆盖。
+ * Key 只用稳定的 fileBean.uniqueId。缩略图 URL 每次刷新都会重签名 * 一旦纳入 Key，加载失败写入的提示就会被同一次刷新重建的状态静默覆盖。
  * 真实文件名变化（重命名/同步）时，由 LaunchedEffect 显式重置。
  */
 @Composable
@@ -142,6 +141,7 @@ fun FileCellItem(
                     )
 
                     MenuItemAction.FORCE_OPEN -> itemActions.onForceOpen.invoke(fileBean)
+                    MenuItemAction.EXTERNAL_PLAY -> itemActions.onExternalPlay.invoke(fileBean)
                     else -> {}
                 }
             }
@@ -157,10 +157,10 @@ fun FileCellItem(
                     isPinned = pinned,
                     isStar = isStar,
                     isZip = (fileBean.fileIco == R.drawable.zip),
+                    isVideo = isVideo,
                     dispatchMenuClick
                 )
             }
         }
     )
 }
-

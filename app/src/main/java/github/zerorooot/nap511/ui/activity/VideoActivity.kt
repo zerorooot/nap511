@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
@@ -52,8 +53,12 @@ import javax.inject.Inject
 import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.dialog.CaptchaVideoContent
+import github.zerorooot.nap511.platform.ExternalPlayerLauncher
+import github.zerorooot.nap511.ui.player.PlayerPickerHost
+import github.zerorooot.nap511.ui.player.PlayerPickerHolder
 import github.zerorooot.nap511.ui.player.MyGSYVideoPlayer
 import github.zerorooot.nap511.util.ConfigKeyUtil
+import github.zerorooot.nap511.util.requestExternalStoragePermission
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.data.network.client.VideoErrorMapper
 import github.zerorooot.nap511.data.network.client.isHandledException
@@ -81,8 +86,24 @@ class VideoActivity : AppCompatActivity() {
     @Inject
     lateinit var toastProvider: ToastProvider
 
+    /** 第三方播放器调起器（扫描/分派/调起/字幕导出单点） */
+    @Inject
+    lateinit var externalPlayerLauncher: ExternalPlayerLauncher
+
+    /**
+     * 外部存储权限运行时请求结果回调（API 26-29 专用；API 30+ 走设置页无需回调）。
+     * 属性初始化器在 onCreate 前执行，满足注册须早于 STARTED 的约束；
+     * 结果不消费——分派前置检测读实时授权状态
+     */
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
     /** 视频播放业务逻辑与状态管理 ViewModel */
     private val viewModel: VideoViewModel by viewModels()
+
+    /** 播放器选择器状态持有者（非 Compose 宿主直接持有；Dialog 承载由 PlayerPickerHost 内部封装） */
+    private val playerPicker = PlayerPickerHolder()
 
     /** 自定义 GSY 视频播放器控件 */
     private lateinit var videoPlayer: MyGSYVideoPlayer
@@ -161,6 +182,13 @@ class VideoActivity : AppCompatActivity() {
                 setTextColor(0xFFE0E0E0.toInt())
                 setBackgroundResource(R.drawable.bg_star_inner_capsule)
             }
+        }
+
+        // 外部播放按钮：切集加载中置灰（沿用现有 isEnabled+alpha 模式）
+        val externalEnabled = !state.isLoadingEpisode
+        videoPlayer.findViewById<View>(R.id.btn_external_play)?.apply {
+            isEnabled = externalEnabled
+            alpha = if (externalEnabled) 1.0f else 0.3f
         }
     }
 
@@ -259,6 +287,9 @@ class VideoActivity : AppCompatActivity() {
         // ----------------------------------------------------
         videoPlayer.apply {
             setUp(address, false, null, headerMap, title)
+            // 音频焦点契约点 1：GSY 每实例字段默认 true，显式置 false，
+            // 外部播放器抢焦点时内置播放器仅暂停不释放；切集 setUp 与外部调起前另有两处重设
+            isReleaseWhenLossAudio = false
             titleTextView.visibility = View.VISIBLE
             titleTextView.isSelected = true // 开启文本跑马灯滚动效果
             seekRatio = 10f // 设置滑动手势快进/快退的灵敏比例
@@ -272,6 +303,10 @@ class VideoActivity : AppCompatActivity() {
             // 顶部返回按钮
             backButton.setOnClickListener {
                 performBack()
+            }
+            // 外部播放按钮：现算地址走 ExternalPlayerLauncher 单点分派
+            findViewById<View>(R.id.btn_external_play)?.setOnClickListener {
+                launchExternalPlayer()
             }
             // 加星按钮 (微胶囊按钮)
             findViewById<View>(R.id.btn_star)?.setOnClickListener {
@@ -326,6 +361,17 @@ class VideoActivity : AppCompatActivity() {
         // 8. 观察 ViewModel 状态与 UI 事件
         // ----------------------------------------------------
         observeViewModel()
+
+        // ----------------------------------------------------
+        // 9. 播放器选择器宿主（非 Compose 宿主：零尺寸 ComposeView 承载组合，
+        //    Sheet 窗口承载与清理由 PlayerPickerHost/ModalBottomSheet 内部封装，宿主仅一行调用）
+        // ----------------------------------------------------
+        findViewById<ComposeView>(R.id.player_picker_host).setContent {
+            PlayerPickerHost(playerPicker) { pkg ->
+                // 选择器选中 → 以 setPackage 重入分派（绕过默认值判定，防死循环）
+                launchExternalPlayer(setPackage = pkg)
+            }
+        }
     }
 
     /**
@@ -370,6 +416,9 @@ class VideoActivity : AppCompatActivity() {
                                     videoPlayer.hideAllDrawers()
                                 }
                                 videoPlayer.playNext(event.videoUrl, event.title)
+                                // 音频焦点契约点 3：切集经 playNext 内部 setUp 后重设
+                                // （幂等，重入再调无害）
+                                videoPlayer.isReleaseWhenLossAudio = false
                                 if (event.videoUrl.isEmpty()) {
                                     toastProvider.showToast("获取视频链接失败，视频可能被删除，请刷新重试！")
                                     viewModel.onEpisodeLoadError()
@@ -556,6 +605,45 @@ class VideoActivity : AppCompatActivity() {
     }
 
     /**
+     * 「外部播放」统一入口：走 ExternalPlayerLauncher 单点分派；取链延迟到目标播放器
+     * 确定后（选择器先弹零请求、取消 = 什么都不发生，见 dispatchAndLaunch 的 urlProvider）。
+     *
+     * @param setPackage 选择器重入选中的包名；null 走默认播放器分派
+     */
+    private fun launchExternalPlayer(setPackage: String? = null) {
+        val fileName = viewModel.uiState.value.videoInfo?.fileName.orEmpty()
+        lifecycleScope.launch {
+            externalPlayerLauncher.dispatchAndLaunch(
+                // 延迟取链：仍强制走解析 API 现取 CDN 直链（绕开
+                // videoLinkMode 与 m3u8 占位串：占位串走 115 主域敏感 API 端点，第三方
+                // 播放器请求模式易触发 115 风控；失败 Toast 收拢进 Launcher；
+                // 重入路径取链一份（原初始+重入双份）
+                urlProvider = { viewModel.fetchExternalVideoUrl() },
+                mimeType = "video/*",
+                videoName = fileName,
+                subtitle = viewModel.matchingSubtitle(fileName),
+                setPackage = setPackage,
+                // 音频焦点契约点 2：外部调起前重设，焦点丢失仅暂停不释放
+                preLaunch = { videoPlayer.isReleaseWhenLossAudio = false },
+                // 分派前置权限检测回调：「字幕自动加载」打开且未授权时中止分派并引导授权
+                onNeedStoragePermission = { requestStoragePermission() },
+                onShowSheet = { list -> playerPicker.onShowSheet(list) }
+            )
+        }
+    }
+
+    /**
+     * 引导授权外部存储权限：
+     * API 30+ 跳「所有文件访问」设置页（MANAGE_EXTERNAL_STORAGE 特殊权限无系统弹窗）；
+     * API 26-29 弹 WRITE_EXTERNAL_STORAGE 运行时权限框。字幕导出到共享存储 /Subtitles/ 所需
+     */
+    private fun requestStoragePermission() {
+        if (!requestExternalStoragePermission(storagePermissionLauncher)) {
+            toastProvider.showToast("请在系统设置中开启「所有文件访问」权限")
+        }
+    }
+
+    /**
      * 执行退出/返回操作，将当前播放进度保存至历史记录，并关闭当前 Activity
      */
     private fun performBack(toast: String = "", resultCode: Int = RESULT_OK) {
@@ -716,4 +804,3 @@ class VideoActivity : AppCompatActivity() {
         super.onDestroy()
     }
 }
-
