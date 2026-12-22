@@ -220,8 +220,10 @@ class ExternalPlayerLauncher @Inject constructor(
                 if (videoName.isNotEmpty()) {
                     putExtra("title", videoName)
                 }
-                if (srtFile != null) {
-                    // 通道 B：直接对 cacheDir 文件取 content:// URI 入 Intent（同步，调起前）。
+                // 通道 B：仅播放器注册了字幕 key 时执行（MX 2.5.1 不认 content://，key=null 整块跳过）
+                val subtitleKey = convention?.subtitleKey
+                if (srtFile != null && subtitleKey != null) {
+                    // 直接对 cacheDir 文件取 content:// URI 入 Intent（同步，调起前）。
                     // file_paths.xml 的 <cache-path> 已覆盖 cacheDir，零配置改动；
                     // 严禁传通道 A copyTo 外部目录的产物，会抛 IllegalArgumentException。
                     val contentUri = FileProvider.getUriForFile(
@@ -232,17 +234,15 @@ class ExternalPlayerLauncher @Inject constructor(
                     // 与顶层 Uri extra，不给 ParcelableArray 内嵌套的 Uri 授权——不显式 grant 则播放器
                     // acquireProvider 失败（Mpv∞ 日志「Failed to find provider info」→ 字幕打不开）
                     context.grantUriPermission(targetPackage, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    // MX/mpv 官方规范 subs 为 ParcelableArray of Uri，其余为单 Uri
-                    // （convention 为 null = 未适配兜底，正常不经 UI 到达，取通用 key 防御）
-                    val subtitleKey = convention?.subtitleKey ?: Intent.EXTRA_STREAM
-                    if (convention?.subtitleAsArray == true) {
+                    // mpv 官方规范 subs 为 ParcelableArray of Uri，其余为单 Uri
+                    if (convention.subtitleAsArray) {
                         putExtra(subtitleKey, arrayOf<Parcelable>(contentUri))
                     } else {
                         putExtra(subtitleKey, contentUri)
                     }
-                    // 字幕激活 key：随字幕 key 同发，播放器默认选中显示（MX/mpv 系
-                    // subs.enable；Mpv∞ 缺此 key 时字幕只挂轨不激活、不显示）
-                    convention?.subtitleEnableKey?.let { putExtra(it, arrayOf<Parcelable>(contentUri)) }
+                    // 字幕激活 key：随字幕 key 同发，播放器默认选中显示（mpv 系 subs.enable；
+                    // Mpv∞ 缺此 key 时字幕只挂轨不激活、不显示）
+                    convention.subtitleEnableKey?.let { putExtra(it, arrayOf<Parcelable>(contentUri)) }
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     XLog.i(
                         "ExternalPlayerLauncher: channel B subtitle key=$subtitleKey, " +
@@ -332,9 +332,9 @@ class ExternalPlayerLauncher @Inject constructor(
         val representativePackage: String,
         /** 向 Intent 附加 Cookie/UA（各播放器协议不同，以 lambda 封装） */
         val attachHeaders: (Intent, String, String) -> Unit,
-        /** 字幕 extra key（通道 B） */
-        val subtitleKey: String,
-        /** 字幕 URI 是否按 ParcelableArray 传递（MX/mpv 官方规范 subs 为数组；其余为单 Uri） */
+        /** 字幕 extra key（通道 B）；null = 该播放器不经 Intent 传字幕（如 MX 2.5.1 不认 content://） */
+        val subtitleKey: String? = null,
+        /** 字幕 URI 是否按 ParcelableArray 传递（mpv 官方规范 subs 为数组；其余为单 Uri） */
         val subtitleAsArray: Boolean = false,
         /** 字幕激活 extra key（随通道 B 同发，播放器默认选中显示，如 MX/mpv 系 subs.enable）；null=不发 */
         val subtitleEnableKey: String? = null,
@@ -354,13 +354,9 @@ class ExternalPlayerLauncher @Inject constructor(
                 displayName = "MX Player",
                 representativePackage = "com.mxtech.videoplayer.ad",
                 attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
-                // MX 官方 API：subs（ParcelableArray Uri[]）+ subs.enable（初始显示字幕）；
-                // 旧 "subtitles" 单 Uri key 非官方 API、被 MX 忽略
-                subtitleKey = "subs",
-                subtitleAsArray = true,
-                subtitleEnableKey = "subs.enable",
-                // MX 2.5.1 字幕加载器硬限制：subs 只认 file/http/https/smb，content:// 静默丢弃
-                // ；字幕须走通道 A 同名匹配，故在选择器提示开启开关
+                // MX 2.5.1 字幕加载器 scheme 硬白名单（null/file/http/https/smb），content:// 静默丢弃
+// 不配字幕 key → 通道 B 对 MX 完全跳过（不发 subs、
+                // 不取 content URI、不 grantUriPermission），字幕只能走通道 A 同名匹配
                 note = { _ ->
                     PickerNote("如需字幕，请在设置中开启「字幕存SD卡」", warning = false)
                 }
