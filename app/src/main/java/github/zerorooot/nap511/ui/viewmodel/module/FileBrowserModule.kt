@@ -136,18 +136,18 @@ class FileBrowserModule(
 
     /**
      * 启动预加载根目录缓存文件
+     * @return true 表示已登录并继续加载流程；false 表示未登录，由调用方决定跳转登录页。
+     * （未登录判定不再走 navigationEvent：loadCacheFile 常在无人订阅 SharedFlow 前就完成发射导致丢事件）
      */
-    suspend fun loadCacheFile() {
-        if (isInitialized) return
+    suspend fun loadCacheFile(): Boolean {
+        if (isInitialized) return true
         isInitialized = true
         stateHolder.setRefreshing(true)
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             // 优先校验登录状态
             if (UserSessionManager.cookie.isBlank()) {
                 stateHolder.setRefreshing(false)
-                // 未登录：静默发送跳转登录页事件
-                _navigationEvent.emit(NavEvent.NavigateToScreen(Route.Login))
-                return@withContext
+                return@withContext false
             }
 
             // 【首屏冷启动优化】：若首帧已直接从内存缓存注入了根目录 "0" 且数据不为空，无需重复覆盖重写 StateFlow 触发二次重组
@@ -159,15 +159,16 @@ class FileBrowserModule(
                 if (PagingCache.displayable(FileCacheManager.getDate("0"), "0")) {
                     XLog.d("FileBrowserModule.loadCacheFile: root files already populated from initial memory cache, items=${currentState.fileBeanList.size}")
                     stateHolder.setRefreshing(false)
-                    return@withContext
+                    return@withContext true
                 }
                 XLog.d("FileBrowserModule.loadCacheFile: root cache not displayable, reentry from network")
                 reentry("0")
-                return@withContext
+                return@withContext true
             }
 
             // FileCacheManager.loadAllCache() 已在 SplashScreenManager 加载阶段完成预加载
             getFiles("0")
+            true
         }
     }
 

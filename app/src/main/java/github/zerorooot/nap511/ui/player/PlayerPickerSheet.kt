@@ -141,7 +141,7 @@ private fun PlayerPickerSheet(
                         .fillMaxWidth()
                         .heightIn(max = 400.dp)
                 ) {
-                    items(players, key = { it.packageName }) { player ->
+                    items(players, key = { it.packageName }, contentType = { "player" }) { player ->
                         // 能力差异附注：知识源在 Launcher（pickerNoteFor），UI 仅渲染；
                         // warning=true = 红色警示 = 播不了（115 需 Cookie/UA 鉴权）→ 行禁用防误点
                         val note = ExternalPlayerLauncher.pickerNoteFor(player.packageName)

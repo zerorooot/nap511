@@ -36,6 +36,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -52,6 +54,8 @@ import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.util.getCoilCacheUrl
 import kotlin.text.ifEmpty
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 专辑封面组件
@@ -76,7 +80,16 @@ fun AlbumCover(
             val cacheKey = fileBean.fileId
             val context = LocalContext.current
             val imageLoader = context.imageLoader
-            val imageData = getCoilCacheUrl(imageLoader, cacheKey) ?: fileBean.photoThumb
+            // P0-1：本地缓存路径按曲目一次性在 IO 协程解析（produceState 键控 cacheKey），
+            // 杜绝播放进度等高频重组期间反复执行同步磁盘 I/O；解析完成前回退远端 URL，Coil 照常命中自身缓存。
+            val imageData by produceState(
+                initialValue = fileBean.photoThumb,
+                key1 = cacheKey
+            ) {
+                value = withContext(Dispatchers.IO) {
+                    getCoilCacheUrl(imageLoader, cacheKey) ?: fileBean.photoThumb
+                }
+            }
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(imageData)

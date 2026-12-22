@@ -60,3 +60,7 @@ app/src/main/res/drawable-nodpi/
 .gradle-home/
 .tmp-m3src/
 .compile1.log
+
+# 各模块 Gradle 构建产物（根目录的 /build 只匹配根目录，子模块需单独声明）
+**/build/
+.tmp-bmsrc/

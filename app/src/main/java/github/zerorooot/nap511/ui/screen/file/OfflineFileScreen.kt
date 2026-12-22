@@ -442,7 +442,8 @@ fun OfflineFileContent(
                         ) {
                             gridItemsIndexed(
                                 items = currentSubList,
-                                key = { _, item -> item.infoHash }
+                                key = { _, item -> item.infoHash },
+                                contentType = { _, _ -> "offline" },
                             ) { index, item ->
                                 OfflineCellItem(
                                     offlineTask = item,
@@ -467,7 +468,8 @@ fun OfflineFileContent(
                         ) {
                             itemsIndexed(
                                 items = currentSubList,
-                                key = { _, item -> item.infoHash }
+                                key = { _, item -> item.infoHash },
+                                contentType = { _, _ -> "offline" },
                             ) { index, item ->
                                 OfflineCellItem(
                                     offlineTask = item,

@@ -695,6 +695,9 @@ fun FileScreen(
         refreshing = refreshing,
         isLoadingFolder = contentState.isLoadingFolder,
         imageCache = fileViewModel.imageBeanCache[contentState.currentCid],
+        // 取只读快照而非活 SnapshotStateMap：FileListDataState 标注 @Immutable，
+        // 不应携带原地可变容器（账本写入频率低，快照代价可忽略）
+        localThumbPaths = fileViewModel.thumbLocalPathStore.snapshot(),
         paginationKey = contentState.source.paginationKey
     )
 

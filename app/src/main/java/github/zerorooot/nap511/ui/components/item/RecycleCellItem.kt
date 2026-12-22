@@ -31,6 +31,7 @@ fun RecycleCellItem(
                 iconRes = image,
                 thumbUrl = recycleBean.photoThumb,
                 cacheKey = recycleBean.id,
+                localThumbPath = recycleBean.localThumbPath,
                 contentDescription = "Recycle Thumbnail",
                 onLoadSuccess = {
                     XLog.d("RecycleCellItem [缩略图加载成功] index=$index, name=$name")

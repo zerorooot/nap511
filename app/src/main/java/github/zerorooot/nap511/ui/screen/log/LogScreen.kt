@@ -1,6 +1,5 @@
 package github.zerorooot.nap511.ui.screen.log
 
-import android.app.Application
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
@@ -47,7 +46,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import github.zerorooot.nap511.ui.theme.expressive.ExpressiveSemantic
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -60,14 +58,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import github.zerorooot.nap511.ui.viewmodel.LogViewModel
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -85,25 +78,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elvishew.xlog.XLog
-import github.zerorooot.nap511.R
-import github.zerorooot.nap511.ui.components.common.AppBarAction
-import github.zerorooot.nap511.ui.components.bar.AppTopBarLogScreen
-import github.zerorooot.nap511.ui.components.common.MenuItemAction
-import github.zerorooot.nap511.ui.components.bar.TopAppBarSearch
-import github.zerorooot.nap511.ui.components.bar.TopBarAction
 import github.zerorooot.nap511.platform.AndroidToastProvider
 import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.platform.ToastProvider
+import github.zerorooot.nap511.ui.components.bar.AppTopBarLogScreen
+import github.zerorooot.nap511.ui.components.bar.TopAppBarSearch
+import github.zerorooot.nap511.ui.components.bar.TopBarAction
+import github.zerorooot.nap511.ui.components.common.MenuItemAction
+import github.zerorooot.nap511.ui.theme.expressive.ExpressiveSemantic
+import github.zerorooot.nap511.ui.viewmodel.LogViewModel
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.LogSearchMatch
 import github.zerorooot.nap511.util.buildSearchHighlightedText
-import github.zerorooot.nap511.util.findSearchMatches
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import my.nanihadesuka.compose.LazyColumnScrollbar
 import my.nanihadesuka.compose.ScrollbarSettings
 import java.io.BufferedInputStream
@@ -112,8 +103,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 // ============================================================================
@@ -168,7 +157,10 @@ fun LogLevel.getCardContainerColor(isSearchActive: Boolean, isPaneSelected: Bool
         isSearchActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.35f)
         isPaneSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.25f)
         this == LogLevel.ERROR -> MaterialTheme.colorScheme.errorContainer.copy(alpha = if (isDark) 0.22f else 0.15f)
-        this == LogLevel.WARN -> (if (isDark) ExpressiveSemantic.logWarnContainerDark else ExpressiveSemantic.logWarnContainerLight).copy(alpha = if (isDark) 0.3f else 0.5f)
+        this == LogLevel.WARN -> (if (isDark) ExpressiveSemantic.logWarnContainerDark else ExpressiveSemantic.logWarnContainerLight).copy(
+            alpha = if (isDark) 0.3f else 0.5f
+        )
+
         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.3f)
     }
 }
@@ -184,7 +176,11 @@ fun LogLevel.getCardBorder(isSearchActive: Boolean, isPaneSelected: Boolean): Bo
             MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
         )
 
-        this == LogLevel.WARN -> BorderStroke(0.8.dp, ExpressiveSemantic.logAccentWarn.copy(alpha = 0.4f))
+        this == LogLevel.WARN -> BorderStroke(
+            0.8.dp,
+            ExpressiveSemantic.logAccentWarn.copy(alpha = 0.4f)
+        )
+
         else -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     }
 }
@@ -366,6 +362,7 @@ class LogFileManager(
 ) {
     // 统一使用 applicationContext，防止外部误传 Activity Context 导致内存泄漏
     private val appContext: Context = context.applicationContext ?: context
+
     /** 获取本地日志文件对象 */
     fun getLogFile(): File = File(appContext.cacheDir, "log")
 
@@ -407,7 +404,10 @@ class LogFileManager(
                 uri?.let {
                     resolver.openOutputStream(it)?.use { outputStream ->
                         outputStream.write(content.toByteArray())
-                        toastProvider.showToast("日志文件已保存至Downloads目录，文件名为：$fileName", true)
+                        toastProvider.showToast(
+                            "日志文件已保存至Downloads目录，文件名为：$fileName",
+                            true
+                        )
                         XLog.i("FileWrite File written to Downloads: $uri")
                     }
                 }
@@ -727,7 +727,8 @@ fun LogItemRow(
         currentMatchIndex
     ) {
         val msgStartInRaw =
-            if (logEntry.timestamp.isEmpty()) 0 else logEntry.raw.lastIndexOf(logEntry.message).coerceAtLeast(0)
+            if (logEntry.timestamp.isEmpty()) 0 else logEntry.raw.lastIndexOf(logEntry.message)
+                .coerceAtLeast(0)
         buildSearchHighlightedText(
             text = logEntry.message,
             searchQuery = searchQuery,
@@ -1005,9 +1006,11 @@ private fun LogListView(
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(items = filteredLogs, key = { _, item ->
-                    item.uuid
-                }) { index, item ->
+                itemsIndexed(
+                    items = filteredLogs,
+                    key = { _, item -> item.uuid },
+                    contentType = { _, _ -> "log" },
+                ) { index, item ->
                     LogItemRow(
                         logEntry = item,
                         logIndex = index,
@@ -1023,11 +1026,14 @@ private fun LogListView(
         }
     }
 
-    // 检测当前视口是否已位于列表底部
-    val isAtBottom by remember(filteredLogs.size) {
+    // 检测当前视口是否已位于列表底部。
+    // P2-11：改用 layoutInfo.totalItemsCount 判底，派生块不再依赖 filteredLogs 参数，
+    // 日志流式追加时不必以 size 为 key 重建 DerivedState（totalItemsCount 与列表项数恒等）
+    val isAtBottom by remember(lazyListState) {
         derivedStateOf {
-            val lastVisibleItem = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()
-            lastVisibleItem?.index == filteredLogs.lastIndex
+            val layoutInfo = lazyListState.layoutInfo
+            val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()
+            lastVisibleItem != null && lastVisibleItem.index == layoutInfo.totalItemsCount - 1
         }
     }
 
@@ -1048,8 +1054,12 @@ private fun LogListView(
     // 悬浮“回到底部”小按钮
     AnimatedVisibility(
         visible = !isAtBottom && filteredLogs.isNotEmpty(),
-        enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(), initialOffsetY = { it / 2 }),
-        exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(), targetOffsetY = { it / 2 }),
+        enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            initialOffsetY = { it / 2 }),
+        exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            targetOffsetY = { it / 2 }),
         modifier = Modifier
             .fillMaxSize()
             .padding(end = 16.dp, bottom = 16.dp)
@@ -1249,6 +1259,10 @@ fun LogScreen(
     val lazyListState = rememberLazyListState()
     val coroutine = rememberCoroutineScope()
 
+    // P2-10：actions 被 remember 缓存，直接捕获 uiState 会拿到过期快照（stale capture）；
+    // 经 rememberUpdatedState 中转，回调内始终读到最新列表
+    val currentUiState by rememberUpdatedState(uiState)
+
     val actions = remember(viewModel, onClick, toastProvider) {
         LogScreenActions(
             onSelectLevel = { viewModel.selectLevel(it) },
@@ -1263,14 +1277,17 @@ fun LogScreen(
             onAutoScrollChange = { viewModel.setAutoScrollEnabled(it) },
             onScrollToTop = {
                 coroutine.launch {
-                    if (uiState.filteredLogs.isNotEmpty()) lazyListState.animateScrollToItem(0)
+                    if (currentUiState.filteredLogs.isNotEmpty()) lazyListState.animateScrollToItem(
+                        0
+                    )
                 }
             },
             onScrollToBottom = {
                 viewModel.setAutoScrollEnabled(true)
                 coroutine.launch {
-                    if (uiState.filteredLogs.isNotEmpty()) {
-                        lazyListState.animateScrollToItem(uiState.filteredLogs.lastIndex)
+                    val logs = currentUiState.filteredLogs
+                    if (logs.isNotEmpty()) {
+                        lazyListState.animateScrollToItem(logs.lastIndex)
                     }
                 }
             },
@@ -1280,8 +1297,9 @@ fun LogScreen(
                 viewModel.refreshLogs()
                 viewModel.setAutoScrollEnabled(true)
                 coroutine.launch {
-                    if (uiState.filteredLogs.isNotEmpty()) {
-                        lazyListState.animateScrollToItem(uiState.filteredLogs.lastIndex)
+                    val logs = currentUiState.filteredLogs
+                    if (logs.isNotEmpty()) {
+                        lazyListState.animateScrollToItem(logs.lastIndex)
                     }
                 }
             },
@@ -1303,7 +1321,11 @@ fun LogScreen(
 // ============================================================================
 
 /** 将单条结构化日志格式化并复制到系统剪切板 */
-private fun copyLogToClipboard(clipboardManager: Clipboard, logEntry: LogEntry, toastProvider: ToastProvider) {
+private fun copyLogToClipboard(
+    clipboardManager: Clipboard,
+    logEntry: LogEntry,
+    toastProvider: ToastProvider
+) {
     val text = listOf(logEntry.tag, logEntry.timestamp, logEntry.message)
         .filter { it.isNotBlank() }
         .joinToString("\n")

@@ -478,7 +478,8 @@ fun TerminalContent(
                     ) {
                         items(
                             count = lines.size,
-                            key = { index -> lines[index].id }
+                            key = { index -> lines[index].id },
+                            contentType = { "line" },
                         ) { index ->
                             TerminalLineRow(line = lines[index])
                         }

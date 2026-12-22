@@ -391,7 +391,11 @@ fun DiscardVideosDialog(
                         )
                         .padding(8.dp)
                 ) {
-                    items(discardList) { video ->
+                    items(
+                        discardList,
+                        key = { it.fileId.ifEmpty { it.pickCode } },
+                        contentType = { "discard-video" },
+                    ) { video ->
                         Text(
                             text = "• ${video.name}",
                             style = MaterialTheme.typography.bodySmall,

@@ -42,6 +42,8 @@ fun FileCellItem(
     //删除会有动画
     modifier: Modifier,
     itemActions: FileItemActions,
+    // ViewModel 预解析的 Coil 本地缓存路径（null/空 = 无命中，回退远端 URL），组合期零磁盘 I/O
+    localThumbPath: String? = null,
 ) {
     val fileBean = uiModel.fileBean
     val image = fileBean.fileIco
@@ -74,6 +76,7 @@ fun FileCellItem(
                 iconRes = image,
                 thumbUrl = fileBean.photoThumb,
                 cacheKey = fileBean.fileId,
+                localThumbPath = localThumbPath,
                 isTop = pinned,
                 isStar = isStar,
                 isVideo = isVideo,

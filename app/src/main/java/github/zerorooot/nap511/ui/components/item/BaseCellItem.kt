@@ -42,11 +42,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.imageLoader
 import coil.request.ImageRequest
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.R
-import github.zerorooot.nap511.util.getCoilCacheUrl
 
 /**
  * 卡片底座共享视觉令牌：形状、容器色、内容色、边框、点击手势。
@@ -210,6 +208,9 @@ fun FileThumbnail(
     modifier: Modifier = Modifier,
     thumbUrl: String = "",
     cacheKey: String = "",
+    // ViewModel 在 IO 协程预解析的 Coil 本地缓存路径（null/空 = 无命中）。
+    // 组合期严禁直接调用 getCoilCacheUrl（同步磁盘 I/O），只允许读本参数。
+    localThumbPath: String? = null,
     isTop: Boolean = false,
     isStar: Boolean = false,
     isVideo: Boolean = false,
@@ -236,8 +237,8 @@ fun FileThumbnail(
             )
         } else {
             val context = LocalContext.current
-            val imageLoader = context.imageLoader
-            val imageData = getCoilCacheUrl(imageLoader, cacheKey) ?: thumbUrl
+            // 本地缓存路径由上层（ViewModel IO 批量预解析）注入；空串视同无命中回退远端 URL
+            val imageData = localThumbPath?.ifEmpty { null } ?: thumbUrl
 
             AsyncImage(
                 model = ImageRequest.Builder(context).data(imageData)

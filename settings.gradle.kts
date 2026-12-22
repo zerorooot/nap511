@@ -32,4 +32,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "nap511"
 include(":app")
+include(":baselineprofile")
  

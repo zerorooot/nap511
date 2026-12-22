@@ -24,6 +24,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.google.gson.Gson
 import github.zerorooot.nap511.data.model.AvatarBean
+import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.ui.navigation.NavEvent
 import github.zerorooot.nap511.ui.navigation.Route
 import github.zerorooot.nap511.ui.model.SettingUiState
@@ -36,6 +37,9 @@ import github.zerorooot.nap511.ui.viewmodel.AudioViewModel
 import github.zerorooot.nap511.ui.viewmodel.FileViewModel
 import github.zerorooot.nap511.ui.viewmodel.OfflineFileViewModel
 import kotlinx.coroutines.launch
+
+/** 头像 JSON 解析专用 Gson 单例（线程安全，构造较重，勿在派生块内重复新建） */
+private val avatarGson = Gson()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,7 +70,8 @@ fun MainScreen(
     val avatarBeanState = remember {
         derivedStateOf {
             try {
-                Gson().fromJson(avatarJsonState.value, AvatarBean::class.java) ?: AvatarBean()
+                // P2-8：Gson 实例较重且线程安全，提为顶层单例，避免每次派生重算都新建
+                avatarGson.fromJson(avatarJsonState.value, AvatarBean::class.java) ?: AvatarBean()
             } catch (_: Exception) {
                 AvatarBean()
             }
@@ -77,7 +82,9 @@ fun MainScreen(
     // 导航与路由管理 (Jetpack Navigation 3)
     // ==========================================
     // 1. 初始化 Nav3 返回栈，默认以 Route.MyFile（我的文件）为栈底起始路由
-    val backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.MyFile)
+    val backStack: NavBackStack<NavKey> = rememberNavBackStack(
+        if (UserSessionManager.cookie.isBlank()) Route.Login else Route.MyFile
+    )
 
     val currentRoute = backStack.lastOrNull() as? Route ?: Route.MyFile
 
@@ -144,18 +151,23 @@ fun MainScreen(
 
 
     LaunchedEffect(Unit) {
-        fileViewModel.loadCacheFile()
-        fileViewModel.handleOfflineTask()
-        fileViewModel.getRemainingSpace()
-        fileViewModel.handleDeepLink(intent)
-
-        fileViewModel.navigationEvent.collect { event ->
-            when (event) {
-                is NavEvent.NavigateToScreen -> {
-                    navigateTo(event.route)
+        // 订阅导航事件（Cookie 失效等运行期跳转），生命周期跟随本 Effect，退出组合自动取消
+        launch {
+            fileViewModel.navigationEvent.collect { event ->
+                when (event) {
+                    is NavEvent.NavigateToScreen -> navigateTo(event.route)
                 }
             }
         }
+
+        // 未登录判定改为返回值驱动：不依赖 SharedFlow 订阅时序，loadCacheFile 返回 false 时直接跳转登录页
+        if (!fileViewModel.loadCacheFile()) {
+            navigateTo(Route.Login)
+        }
+
+        fileViewModel.handleOfflineTask()
+        fileViewModel.getRemainingSpace()
+        fileViewModel.handleDeepLink(intent)
     }
 
     DisposableEffect(context) {

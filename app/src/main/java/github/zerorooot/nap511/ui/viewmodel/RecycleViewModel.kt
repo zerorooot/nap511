@@ -2,24 +2,23 @@ package github.zerorooot.nap511.ui.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
+import coil.imageLoader
 import com.elvishew.xlog.XLog
+import dagger.hilt.android.lifecycle.HiltViewModel
 import github.zerorooot.nap511.R
+import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.RecycleBean
 import github.zerorooot.nap511.data.model.RecycleInfo
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
-import github.zerorooot.nap511.data.repository.SettingsRepository
-import github.zerorooot.nap511.ui.screen.file.RecycleUiState
 import github.zerorooot.nap511.data.network.api.FileApi
+import github.zerorooot.nap511.data.repository.SettingsRepository
+import github.zerorooot.nap511.platform.ToastProvider
+import github.zerorooot.nap511.ui.screen.file.RecycleUiState
 import github.zerorooot.nap511.util.ConfigKeyUtil
-import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.util.formatFileSize
 import github.zerorooot.nap511.util.onFailureToastAndLog
-import github.zerorooot.nap511.platform.ToastProvider
+import github.zerorooot.nap511.util.resolveCoilCacheUrl
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,8 +26,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Locale
+import javax.inject.Inject
 
 @HiltViewModel
 class RecycleViewModel @Inject constructor(
@@ -69,7 +70,19 @@ class RecycleViewModel @Inject constructor(
                 _recycleInfo.value = fileApi.recycleList()
                 val recycleBeanList = _recycleInfo.value.recycleBeanList
                 if (recycleBeanList.isNotEmpty()) {
-                    _recycleFileList.value = recycleBeanList.map { formatRecycleBean(it) }
+                    // P0-1：本地缩略图缓存路径在 IO 协程批量预解析，组合期零磁盘 I/O
+                    val imageLoader = getApplication<Application>().imageLoader
+                    _recycleFileList.value = withContext(Dispatchers.IO) {
+                        recycleBeanList.map { bean ->
+                            val localThumbPath =
+                                if (bean.photoThumb.isNotEmpty() && bean.id.isNotEmpty()) {
+                                    imageLoader.resolveCoilCacheUrl(bean.id) ?: ""
+                                } else {
+                                    ""
+                                }
+                            formatRecycleBean(bean).copy(localThumbPath = localThumbPath)
+                        }
+                    }
                 }
 
             } catch (e: NullPointerException) {

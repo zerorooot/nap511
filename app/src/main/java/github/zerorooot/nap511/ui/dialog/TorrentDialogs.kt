@@ -180,7 +180,8 @@ private fun SelectTorrentFileDialog(
                     ) {
                         itemsIndexed(
                             items = torrentFileListWeb,
-                            key = { _, item -> item.hashCode() }
+                            key = { _, item -> item.path },
+                            contentType = { _, _ -> "torrent-file" },
                         ) { index, item ->
                             if (item.wanted != -1) {
                                 TorrentFileCellItem(

@@ -170,7 +170,8 @@ fun OpenSourceLicenseScreen(
             // 3. 第三方库卡片列表
             items(
                 items = AboutConstants.LIBRARIES,
-                key = { it.name }
+                key = { it.name },
+                contentType = { "library" },
             ) { library ->
                 LibraryCard(
                     library = library,

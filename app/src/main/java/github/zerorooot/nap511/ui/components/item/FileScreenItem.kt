@@ -76,6 +76,7 @@ fun FileStaggeredGridList(
             staggeredItems(
                 items = dataState.fileItemList,
                 key = { it.fileBean.uniqueId },
+                contentType = { "image" },
             ) { item ->
                 val imageBean = dataState.imageCache?.get(item.fileBean.pickCode)
                 ImageCellItem(
@@ -116,6 +117,7 @@ fun FileGridList(
             gridItems(
                 items = dataState.fileItemList,
                 key = { it.fileBean.uniqueId },
+                contentType = { "file" },
             ) { item ->
                 FileCellItem(
                     uiModel = item,
@@ -124,6 +126,7 @@ fun FileGridList(
                         fadeOutSpec = null
                     ),
                     itemActions = itemActions,
+                    localThumbPath = dataState.localThumbPaths[item.fileBean.fileId],
                 )
             }
         }
@@ -153,6 +156,7 @@ fun FileColumnList(
             items(
                 items = dataState.fileItemList,
                 key = { it.fileBean.uniqueId },
+                contentType = { "file" },
             ) { item ->
                 FileCellItem(
                     uiModel = item,
@@ -161,6 +165,7 @@ fun FileColumnList(
                         fadeOutSpec = null
                     ),
                     itemActions = itemActions,
+                    localThumbPath = dataState.localThumbPaths[item.fileBean.fileId],
                 )
             }
         }

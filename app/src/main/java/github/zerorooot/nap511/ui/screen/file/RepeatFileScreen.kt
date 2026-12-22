@@ -58,8 +58,9 @@ import github.zerorooot.nap511.ui.viewmodel.RepeatUiState
 import my.nanihadesuka.compose.LazyColumnScrollbar
 import my.nanihadesuka.compose.LazyVerticalGridScrollbar
 import my.nanihadesuka.compose.ScrollbarSettings
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.pow
@@ -185,7 +186,11 @@ fun RepeatFileContent(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        gridItems(uiState.fileList, key = { it.fileId }) { item ->
+                        gridItems(
+                            uiState.fileList,
+                            key = { it.fileId },
+                            contentType = { "repeat-file" },
+                        ) { item ->
                             RepeatFileCardItem(
                                 item = item,
                                 onPathClick = { actions.onPathClick(item.parentId) }
@@ -206,7 +211,11 @@ fun RepeatFileContent(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        items(uiState.fileList, key = { it.fileId }) { item ->
+                        items(
+                            uiState.fileList,
+                            key = { it.fileId },
+                            contentType = { "repeat-file" },
+                        ) { item ->
                             RepeatFileCardItem(
                                 item = item,
                                 onPathClick = { actions.onPathClick(item.parentId) }
@@ -479,10 +488,13 @@ fun formatBytes(bytes: Long): String {
     )
 }
 
+// P2-9 修正：改用线程安全且不可变的 DateTimeFormatter，不再依赖「仅主线程调用」的注释约束
+private val timestampFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
 // 工具函数：时间戳格式化
 private fun formatTimestamp(timestampStr: String): String {
     val time = timestampStr.toLongOrNull() ?: return timestampStr
-    val date = Date(time * 1000)
-    val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
-    return sdf.format(date)
+    return Instant.ofEpochSecond(time)
+        .atZone(ZoneId.systemDefault())
+        .format(timestampFormatter)
 }

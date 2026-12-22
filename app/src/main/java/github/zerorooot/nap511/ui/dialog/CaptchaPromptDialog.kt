@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,7 +33,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,12 +62,14 @@ fun CaptchaPromptDialog(
 
     var captchaData by remember { mutableStateOf<CaptchaChallengeData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
-    val selectedIndices = remember { mutableStateListOf<Int>() }
+    // 选择序列用不可变 List 承载（上限 4 项，需保留点击顺序）：
+    // 替代 mutableStateListOf，避免 SnapshotStateList 在列表作用域内被逐项观察
+    var selectedIndices by remember { mutableStateOf<List<Int>>(emptyList()) }
 
     // 加载或刷新验证码
     fun loadCaptcha() {
         isLoading = true
-        selectedIndices.clear()
+        selectedIndices = emptyList()
         coroutineScope.launch {
             captchaData = authManager.fetchCaptchaChallenge()
             isLoading = false
@@ -194,7 +193,7 @@ fun CaptchaPromptDialog(
                                     fontSize = 12.sp,
                                     color = Color.Red,
                                     modifier = Modifier
-                                        .clickable { selectedIndices.removeLastOrNull() }
+                                        .clickable { selectedIndices = selectedIndices.dropLast(1) }
                                         .padding(horizontal = 6.dp)
                                 )
                             }
@@ -209,42 +208,51 @@ fun CaptchaPromptDialog(
                         }
                     }
 
-                    // 4. 10 个候选汉字矩阵 (5列 x 2行)
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(5),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(110.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    // 4. 10 个候选汉字矩阵 (5列 x 2行)：小而有界的固定集合，
+                    // 直接用常规 Column/Row 承载，消除 LazyVerticalGrid 虚拟化与预取开销
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(data.candidateImages.size) { index ->
-                            val isSelected = selectedIndices.contains(index)
-                            Card(
-                                modifier = Modifier
-                                    .aspectRatio(1f)
-                                    .clickable(enabled = selectedIndices.size < 4 && !isSelected) {
-                                        selectedIndices.add(index)
-                                    },
-                                shape = MaterialTheme.shapes.extraSmall,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary else Color.LightGray
-                                ),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) ExpressiveSemantic.captchaSelected else Color.White
-                                )
+                        data.candidateImages.withIndex().chunked(5).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Image(
-                                        bitmap = data.candidateImages[index],
-                                        contentDescription = "Key $index",
-                                        modifier = Modifier.size(32.dp),
-                                        contentScale = ContentScale.Fit
-                                    )
+                                rowItems.forEach { rowItem ->
+                                    val index = rowItem.index
+                                    val bitmap = rowItem.value
+                                    val isSelected = selectedIndices.contains(index)
+                                    Card(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clickable(
+                                                enabled = selectedIndices.size < 4 && !isSelected
+                                            ) {
+                                                selectedIndices = selectedIndices + index
+                                            },
+                                        shape = MaterialTheme.shapes.extraSmall,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSelected) MaterialTheme.colorScheme.primary else Color.LightGray
+                                        ),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (isSelected) ExpressiveSemantic.captchaSelected else Color.White
+                                        )
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Image(
+                                                bitmap = bitmap,
+                                                contentDescription = "Key $index",
+                                                modifier = Modifier.size(32.dp),
+                                                contentScale = ContentScale.Fit
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

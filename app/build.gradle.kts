@@ -3,6 +3,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.baseline.profile)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
@@ -182,6 +183,8 @@ dependencies {
     }
 //    implementation(libs.gsyvideoplayer.arm64)
     implementation(libs.core.splashscreen)
+    // Baseline Profile 在低版本 API（<31）上的安装器：确保生成的 profile 被 ART 消费
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
     implementation(libs.retrofit)
@@ -233,4 +236,6 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
+    // Baseline Profile：:baselineprofile 模块生成的 profile 自动打包进 release 构建
+    baselineProfile(project(":baselineprofile"))
 }

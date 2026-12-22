@@ -152,8 +152,9 @@ fun BatchRenameDialog(
                             LazyColumn(modifier = Modifier.fillMaxWidth(), state = listState) {
                                 items(
                                     items = previewItems,
-                                    key = { (file, _) -> file.fileId }
-                                ) { (file, newName) ->
+                                    key = { [file, _] -> file.fileId },
+                                    contentType = { "rename-preview" },
+                                ) { [file, newName] ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()

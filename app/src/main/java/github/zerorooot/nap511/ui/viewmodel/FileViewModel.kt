@@ -6,6 +6,8 @@ import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import coil.imageLoader
+import github.zerorooot.nap511.data.local.cache.CacheEvent
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.LocationBean
@@ -41,10 +43,12 @@ import github.zerorooot.nap511.ui.viewmodel.store.FileUiStateHolder
 import github.zerorooot.nap511.ui.viewmodel.store.ImageCacheStore
 import github.zerorooot.nap511.ui.viewmodel.store.PagingStateStore
 import github.zerorooot.nap511.ui.viewmodel.store.ScrollPositionStore
+import github.zerorooot.nap511.ui.viewmodel.store.ThumbLocalPathStore
 import github.zerorooot.nap511.ui.viewmodel.store.TorrentCacheStore
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.LazyScrollState
 import github.zerorooot.nap511.util.copy
+import github.zerorooot.nap511.util.resolveCoilCacheUrl
 import github.zerorooot.nap511.worker.UnzipQueueManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,6 +56,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
@@ -123,6 +128,9 @@ class FileViewModel @Inject constructor(
     val pagingStateStore = PagingStateStore()
     val imageCacheStore = ImageCacheStore()
     val torrentCacheStore = TorrentCacheStore()
+
+    /** 缩略图本地缓存路径账本：IO 批量预解析，组合期零磁盘 I/O（FileThumbnail 只读表） */
+    val thumbLocalPathStore = ThumbLocalPathStore()
 
     // ==================== 2. 状态流与事件流向外暴露 (100% 保持 UI 观察兼容) ====================
 
@@ -256,8 +264,20 @@ class FileViewModel @Inject constructor(
         // 集中监听缓存事件（长轮询任务随 ViewModel 作用域取消）
         viewModelScope.launch {
             FileCacheManager.cacheEvents.collect { event ->
+                // Coil 缓存被全量清理时，已解析的本地路径全部失效，清空账本等待列表刷新后重解析
+                if (event is CacheEvent.AllCleared) {
+                    thumbLocalPathStore.clear()
+                }
                 syncModule.handleCacheEvent(event)
             }
+        }
+
+        // 列表数据变化时在 IO 协程上批量预解析缩略图本地缓存路径（P0-1：组合期零磁盘 I/O）
+        viewModelScope.launch {
+            contentState
+                .map { it.fileBeanList }
+                .distinctUntilChanged()
+                .collect { resolveThumbLocalPaths(it) }
         }
 
         // 监听设置变化（排序、置顶变动）
@@ -265,6 +285,40 @@ class FileViewModel @Inject constructor(
             settingUiStateFlow.collect { settings ->
                 browserModule.onSettingsChanged(settings.keepFoldersOnTop)
             }
+        }
+    }
+
+    // ==================== 5.5 缩略图本地缓存路径批量预解析 (P0-1) ====================
+
+    /** 解析协程句柄：列表快速连续变化时取消上一轮未完成的解析，避免重叠查盘 */
+    private var resolveThumbJob: Job? = null
+
+    /**
+     * 在 IO 协程上批量解析列表项缩略图的 Coil 本地缓存路径，写入 [thumbLocalPathStore]。
+     *
+     * 解析范围 = 「有缩略图」的全部条目，分两档：
+     * - 未解析过的 key：首次解析，命中写绝对路径，未命中写空串占位；
+     * - 已解析过的 key：重跑解析——一方面补录浏览期间新落盘的缓存（Coil 下载后
+     *   账本原先永远发现不了），另一方面借 getCoilCacheUrl 内部的 setLastModified
+     *   持续续期，防止高频浏览目录的缩略图被启动时的 cleanExpiredCoilDiskCache（7 天阈值）误清。
+     *
+     * 同一时刻仅一个解析协程（[resolveThumbJob] 前轮取消），组合期依旧零磁盘 I/O。
+     */
+    private fun resolveThumbLocalPaths(list: List<FileBean>) {
+        val targetKeys = list.asSequence()
+            .filter { it.photoThumb.isNotEmpty() && it.fileId.isNotEmpty() }
+            .map { it.fileId }
+            .distinct()
+            .toList()
+        if (targetKeys.isEmpty()) return
+
+        resolveThumbJob?.cancel()
+        resolveThumbJob = viewModelScope.launch {
+            val imageLoader = context.imageLoader
+            val entries = targetKeys.associateWith { key ->
+                imageLoader.resolveCoilCacheUrl(key) ?: ""
+            }
+            thumbLocalPathStore.putAll(entries)
         }
     }
 
@@ -303,7 +357,8 @@ class FileViewModel @Inject constructor(
     fun closeDialog() = stateHolder.closeDialog()
 
     // 浏览与选择操作
-    fun loadCacheFile() = viewModelScope.launch { browserModule.loadCacheFile() }
+    // 挂起并透传返回值：false 表示未登录，由调用方（MainScreen）直接跳转登录页
+    suspend fun loadCacheFile(): Boolean = browserModule.loadCacheFile()
     fun updateFileCache(cid: String) = viewModelScope.launch { browserModule.updateFileCache(cid) }
 
     // ==================== 统一导航调度实现 (实现 FileNavigator) ====================

@@ -2,7 +2,6 @@ package github.zerorooot.nap511.terminal.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,18 +22,23 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -257,34 +261,119 @@ fun Modifier.repeatingClickable(
     repeatIntervalMillis: Long = 50L,
     onPressedChange: ((Boolean) -> Unit)? = null,
     onClick: () -> Unit
-): Modifier = composed {
-    if (!enabled) return@composed this
+): Modifier = this then RepeatingClickableElement(
+    enabled = enabled,
+    initialDelayMillis = initialDelayMillis,
+    repeatIntervalMillis = repeatIntervalMillis,
+    onPressedChange = onPressedChange,
+    onClick = onClick
+)
 
-    val currentOnClick by rememberUpdatedState(onClick)
-    val currentOnPressedChange by rememberUpdatedState(onPressedChange)
-    val coroutineScope = rememberCoroutineScope()
+/**
+ * [repeatingClickable] 的 ModifierNodeElement：替代旧版 composed 实现，
+ * 消除每个按键实例的子组合（subcomposition）开销，节点随 Modifier 链复用。
+ */
+private data class RepeatingClickableElement(
+    val enabled: Boolean,
+    val initialDelayMillis: Long,
+    val repeatIntervalMillis: Long,
+    val onPressedChange: ((Boolean) -> Unit)?,
+    val onClick: () -> Unit
+) : ModifierNodeElement<RepeatingClickableNode>() {
 
-    this.pointerInput(initialDelayMillis, repeatIntervalMillis) {
-        detectTapGestures(
-            onPress = {
-                currentOnPressedChange?.invoke(true)
-                currentOnClick()
+    override fun create(): RepeatingClickableNode =
+        // 注意：首次组合只走 create() 不走 update()，回调必须在构造时同步初始化，
+        // 否则 onClick 永远停留在默认空 lambda（点击无效的根因）
+        RepeatingClickableNode(
+            enabled = enabled,
+            onPressedChange = onPressedChange,
+            onClick = onClick,
+            initialDelayMillis = initialDelayMillis,
+            repeatIntervalMillis = repeatIntervalMillis
+        )
 
-                val repeatJob = coroutineScope.launch {
-                    delay(initialDelayMillis.milliseconds)
-                    while (isActive) {
-                        currentOnClick()
-                        delay(repeatIntervalMillis.milliseconds)
+    override fun update(node: RepeatingClickableNode) {
+        node.enabled = enabled
+        node.onPressedChange = onPressedChange
+        node.onClick = onClick
+        // 对齐旧 composed 版行为：按压期间 enabled 变 false 时旧版会随 modifier 移除而 detach 节点停连发，
+        // 新版节点仍在链上，需显式收尾（否则连发会持续到抬起）
+        if (!enabled) node.stopRepeat()
+    }
+}
+
+/**
+ * 连按节点：按下瞬间触发一次，静默期后按间隔循环连发，抬起/取消/离屏时停止。
+ *
+ * 行为对齐 detectTapGestures(onPress = ...) 版本：
+ * - 按下即触发（零延迟），不等待 touchSlop；
+ * - 连发期间手指移动不中断（tryAwaitRelease 语义）；
+ * - 抬起、手势取消或节点回收时统一收尾（取消连发 + onPressedChange(false)）。
+ *
+ * 使用约束：
+ * - 本节点不消费指针事件（与 detectTapGestures 不同）：当前附件栏处于不可滚动容器内无影响；
+ *   若将来移入可滚动/可拖拽容器，按压可能与父级手势冲突，届时需改为消费 down 事件。
+ * - 多指触摸时第二根手指按下会重启连发循环（与旧版 detectTapGestures 行为一致，非回归）。
+ */
+private class RepeatingClickableNode(
+    var enabled: Boolean,
+    var onPressedChange: ((Boolean) -> Unit)?,
+    var onClick: () -> Unit,
+    private val initialDelayMillis: Long,
+    private val repeatIntervalMillis: Long
+    // 注：本版本 PointerInputModifierNode 并不继承 Modifier.Node（审计清单 5c 有误），
+    // 显式组合 Modifier.Node 以获取 coroutineScope / onReset / onDetach 生命周期
+) : PointerInputModifierNode, Modifier.Node() {
+
+    private var repeatJob: Job? = null
+    private var pressed = false
+
+    override fun onPointerEvent(
+        pointerEvent: PointerEvent,
+        pass: PointerEventPass,
+        bounds: IntSize
+    ) {
+        if (!enabled) return
+        // Compose 1.13：事件相位枚举已更名为 PointerEventType（Press/Release 对应旧版 Down/Up；
+        // 取消事件同样以 Release 相位下发且 change.pressed 为 false，统一在 Release 分支收尾）
+        when (pointerEvent.type) {
+            PointerEventType.Press ->
+                if (pointerEvent.changes.any { it.changedToDownIgnoreConsumed() }) {
+                    onPressedChange?.invoke(true)
+                    onClick()
+                    pressed = true
+                    repeatJob?.cancel()
+                    repeatJob = coroutineScope.launch {
+                        delay(initialDelayMillis.milliseconds)
+                        while (isActive) {
+                            onClick()
+                            delay(repeatIntervalMillis.milliseconds)
+                        }
                     }
                 }
 
-                try {
-                    tryAwaitRelease()
-                } finally {
-                    repeatJob.cancel()
-                    currentOnPressedChange?.invoke(false)
+            PointerEventType.Release ->
+                if (pressed && pointerEvent.changes.any { it.changedToUpIgnoreConsumed() }) {
+                    stopRepeat()
                 }
-            }
-        )
+
+            else -> Unit
+        }
+    }
+
+    override fun onReset() = stopRepeat()
+
+    override fun onDetach() = stopRepeat()
+
+    override fun onCancelPointerInput() = stopRepeat()
+
+    /** 停止连发并复位按下状态（element.update 在 enabled 转 false 时也会调用） */
+    fun stopRepeat() {
+        repeatJob?.cancel()
+        repeatJob = null
+        if (pressed) {
+            pressed = false
+            onPressedChange?.invoke(false)
+        }
     }
 }

@@ -218,6 +218,11 @@ data class FileListDataState(
     val isLoadingFolder: Boolean = false,
     val imageCache: Map<String, ImageBean>? = null,
     /**
+     * 缩略图本地缓存路径表（fileId → 本地绝对路径）：由 FileViewModel 在 IO 协程批量预解析，
+     * 组合期只读表零磁盘 I/O。空串表示已解析但无缓存，调用方需将空串视同无命中。
+     */
+    val localThumbPaths: Map<String, String> = emptyMap(),
+    /**
      * 当前列表对应的数据源唯一分页键（如 folder:0, search:0:keyword, filter:0:1）
      * 明确由上层 contentState.source 提供，不设默认值以杜绝传参疏漏     * 用于驱动视图树感知模式切换，安全重置快速滚动条与列表容器
      */

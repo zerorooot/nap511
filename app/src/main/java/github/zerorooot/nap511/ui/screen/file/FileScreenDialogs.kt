@@ -80,8 +80,10 @@ fun CreateDialogs(
             // 文件排序
             val orderBean = fileViewModel.currentOrderBean
             val currentFcMix = fileViewModel.currentFilesBeanFcMix
-            val showStarOrder =
-                fileViewModel.contentState.collectAsStateWithLifecycle().value.source is FileListSource.Star
+            // P2-12 修正：快照读而非订阅——StateFlow.value 不是 Compose State，
+            // 组合期读取不产生订阅；仅在本对话框分支组合时判定一次，
+            // CreateDialogs 宿主不再因 contentState 变化（翻页/勾选/刷新）而重组
+            val showStarOrder = fileViewModel.contentState.value.source is FileListSource.Star
             FileOrderDialog(
                 selectOrderBean = orderBean,
                 initialFcMix = currentFcMix,

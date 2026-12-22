@@ -245,7 +245,8 @@ fun UnzipScreen(
                             ) {
                                 itemsIndexed(
                                     items = zipBeanList.list,
-                                    key = { index, item -> "${index}_${item.fileName}" }
+                                    key = { index, item -> "${index}_${item.fileName}" },
+                                    contentType = { _, _ -> "zip-entry" },
                                 ) { _, item ->
                                     UnzipFileListItem(
                                         item = item,

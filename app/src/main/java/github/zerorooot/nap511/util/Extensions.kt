@@ -146,6 +146,16 @@ fun getCoilCacheUrl(imageLoader: ImageLoader, key: String): String? {
 }
 
 /**
+ * [getCoilCacheUrl] 的挂起版本：内部统一切换至 IO 调度器执行磁盘查询。
+ *
+ * 供 ViewModel 批量预解析缩略图本地缓存路径使用，杜绝在 Compose 组合期执行同步磁盘 I/O。
+ */
+suspend fun ImageLoader.resolveCoilCacheUrl(key: String): String? =
+    withContext(Dispatchers.IO) {
+        getCoilCacheUrl(this@resolveCoilCacheUrl, key)
+    }
+
+/**
  *
  */
 @OptIn(ExperimentalCoilApi::class)

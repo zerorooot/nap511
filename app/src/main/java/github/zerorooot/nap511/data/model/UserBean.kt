@@ -75,5 +75,7 @@ data class RecycleBean(
     val isFolder: Boolean = false,
     val modifiedTimeString: String = "",
     val fileSizeString: String = "",
-    val fileIco: Int = R.drawable.other
+    val fileIco: Int = R.drawable.other,
+    /** ViewModel 在 IO 协程预解析的 Coil 本地缓存路径（空 = 无命中），组合期零磁盘 I/O */
+    val localThumbPath: String = ""
 )

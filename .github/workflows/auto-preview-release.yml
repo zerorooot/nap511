@@ -5,12 +5,14 @@ on:
     branches: [ "main" ]
     paths:
       - 'app/**'
+      - 'baselineprofile/**'
       - 'build.gradle.kts'
       - 'build.gradle'
       - 'settings.gradle.kts'
       - 'settings.gradle'
       - 'gradle.properties'
       - 'gradle/**'
+      - 'gradle/libs.versions.toml'
       - '.github/workflows/generate-apk-release.yml.back'
 
 jobs:

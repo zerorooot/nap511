@@ -182,7 +182,8 @@ fun RecycleContent(
                     ) {
                         gridItemsIndexed(
                             items = uiState.recycleFileList,
-                            key = { _, item -> item.hashCode() }
+                            key = { _, item -> item.id.ifEmpty { item.fileName } },
+                            contentType = { _, _ -> "recycle" },
                         ) { index, item ->
                             RecycleCellItem(
                                 recycleBean = item,
@@ -209,7 +210,8 @@ fun RecycleContent(
                     ) {
                         itemsIndexed(
                             items = uiState.recycleFileList,
-                            key = { _, item -> item.hashCode() }
+                            key = { _, item -> item.id.ifEmpty { item.fileName } },
+                            contentType = { _, _ -> "recycle" },
                         ) { index, item ->
                             RecycleCellItem(
                                 recycleBean = item,
