@@ -164,6 +164,8 @@ class DataStoreSettingsRepository @Inject constructor(
                     ?: default.hideBatteryBanner,
                 automaticSubtitle = pref[booleanPreferencesKey(ConfigKeyUtil.AUTOMATIC_SUBTITLE)]
                     ?: default.automaticSubtitle,
+                exportSubtitleToSd = pref[booleanPreferencesKey(ConfigKeyUtil.EXPORT_SUBTITLE_TO_SD)]
+                    ?: default.exportSubtitleToSd,
                 // 循环模式同为 String 存储，沿用 themeMode 的映射写法；缺 key 时回落「不循环」
                 videoRepeatMode = pref[stringPreferencesKey(ConfigKeyUtil.VIDEO_REPEAT_MODE)]
                     ?: default.videoRepeatMode,

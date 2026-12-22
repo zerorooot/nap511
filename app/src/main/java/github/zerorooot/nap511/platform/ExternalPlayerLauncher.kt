@@ -27,13 +27,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 已安装播放器条目（scanPlayers 返回值）。
- * icon 为 null 时选择器兜底显示应用名首字母。
+ * 播放器选择器条目（scanPlayers 返回值）。
+ * installed=false = 我们已适配但用户未安装：展示系名+包名、🚫 置灰、不可点。
+ * icon 为 null 时选择器兜底显示应用名首字母（未安装条目显示 🚫）。
  */
 data class InstalledPlayer(
     val packageName: String,
     val appName: String,
-    val icon: Drawable?
+    val icon: Drawable?,
+    val installed: Boolean = true
 )
 
 /**
@@ -65,10 +67,14 @@ class ExternalPlayerLauncher @Inject constructor(
     private val exportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * 扫描已安装的可调起播放器（公开能力：dispatchAndLaunch 内部分派与设置页选择器共用）。
+     * 扫描可调起播放器（公开能力：dispatchAndLaunch 内部分派与设置页选择器共用）。
      * queryIntentActivities 是 Binder IPC，固定在 IO 线程调用；过滤自身包名并按 packageName 去重。
-     * **仅返回已适配应用**（MX 系 / VLC / mpv 系，判定见 [isAdapted]）：未适配播放器只有
+     * **仅返回已适配应用**（注册表 ADAPTED_PLAYERS，判定见 [isAdapted]）：未适配播放器只有
      * 通用键、绝大多数不读取，列出只会造成「能选中却播不了」的误导，故不普遍列出。
+     *
+     * 返回两部分：① 已安装的已适配应用（可点）；② 已适配但用户未安装的代表条目（installed=false     * 展示「系名 (包名)」、🚫 置灰不可点），让用户一眼看清「我们只支持这些、哪些还没装」
+     * 。已安装条目在前，未安装代表按注册表顺序追加；某系已装任一包
+     * 则不再追加该系未安装代表（避免「装了 MX 又显示未装 MX」的矛盾）。
      */
     suspend fun scanPlayers(mimeType: String): List<InstalledPlayer> =
         withContext(Dispatchers.IO) {
@@ -77,7 +83,7 @@ class ExternalPlayerLauncher @Inject constructor(
                 type = mimeType
                 addCategory(Intent.CATEGORY_DEFAULT)
             }
-            pm.queryIntentActivities(queryIntent, 0)
+            val installed = pm.queryIntentActivities(queryIntent, 0)
                 .asSequence()
                 .filter { it.activityInfo.packageName != context.packageName }
                 // 仅保留已适配应用（与 conventionFor 同源）：未适配的不进选择器/默认分派
@@ -91,6 +97,19 @@ class ExternalPlayerLauncher @Inject constructor(
                     )
                 }
                 .toList()
+            // 未安装代表：某系已装则跳过（用 conventionFor 判断已装包是否属于该系）
+            val installedPackages = installed.map { it.packageName }.toSet()
+            val missing = ADAPTED_PLAYERS
+                .filterNot { convention -> installedPackages.any { packageName -> convention.matches(packageName) } }
+                .map { convention ->
+                    InstalledPlayer(
+                        packageName = convention.representativePackage,
+                        appName = "${convention.displayName} (${convention.representativePackage})",
+                        icon = null,
+                        installed = false
+                    )
+                }
+            installed + missing
         }
 
     /**
@@ -108,8 +127,9 @@ class ExternalPlayerLauncher @Inject constructor(
      *                   null 时走默认播放器分派
      * @param preLaunch 入口层播放器实例状态重设钩子；有 GSY 实例在播的入口必须传入。
      *                  Launcher 不持播放器实例知识；钩子幂等，重入再调无害
-     * @param onNeedStoragePermission 主线程回调（内部已切 Main）：「字幕自动加载」打开且外部存储
-     *                  写权限未授予时，中止本次分派并回调由入口层引导授权     *                  选择播放器前检测）。权限判定知识单点在本方法，入口层只提供授权引导 UI
+     * @param onNeedStoragePermission 主线程回调（内部已切 Main）：「字幕存SD卡」（通道 A）
+     *                  打开且外部存储写权限未授予时，中止本次分派并回调由入口层引导授权；
+     *                  通道 B（Intent content URI）无需权限、不触发本回调
      * @param onShowSheet 主线程回调（内部已切 Main），调用方无需切线程
      */
     suspend fun dispatchAndLaunch(
@@ -124,13 +144,13 @@ class ExternalPlayerLauncher @Inject constructor(
     ) {
         preLaunch?.invoke()
         val settings = settingsRepository.settingUiStateFlow.value
-        // 分派前置检测：「字幕自动加载」打开时字幕需落盘共享存储
-        // /Subtitles/（通道 A），写入需外部存储写权限（API 30+「所有文件访问」，26-29
-        // WRITE_EXTERNAL_STORAGE）。选择播放器前检测：未授权 → 回调入口层引导授权并中止
-        // 本次分派（授权后重试）
-        if (settings.automaticSubtitle && !context.hasExternalStorageWriteAccess()) {
+        // 分派前置检测：仅「字幕存SD卡」（通道 A）需落盘共享存储
+        // /Subtitles/，写入需外部存储写权限（API 30+「所有文件访问」，26-29
+        // WRITE_EXTERNAL_STORAGE）；通道 B（Intent content URI 传字幕）无需权限。
+        // 选择播放器前检测：导出开关打开且未授权 → 回调入口层引导授权并中止本次分派（授权后重试）
+        if (settings.automaticSubtitle && settings.exportSubtitleToSd && !context.hasExternalStorageWriteAccess()) {
             XLog.w(
-                "ExternalPlayerLauncher: storage permission missing (automaticSubtitle=on), " +
+                "ExternalPlayerLauncher: storage permission missing (exportSubtitleToSd=on), " +
                         "abort dispatch to request permission"
             )
             withContext(Dispatchers.Main) { onNeedStoragePermission() }
@@ -161,7 +181,7 @@ class ExternalPlayerLauncher @Inject constructor(
         }
         XLog.i(
             "ExternalPlayerLauncher: target=$targetPackage, " +
-                    "subtitleExport=${settings.automaticSubtitle}"
+                    "automaticSubtitle=${settings.automaticSubtitle}, exportToSd=${settings.exportSubtitleToSd}"
         )
 
         // 延迟取链：目标播放器确定后才取链——选择器先弹时零网络
@@ -207,7 +227,12 @@ class ExternalPlayerLauncher @Inject constructor(
                     val contentUri = FileProvider.getUriForFile(
                         context, "${context.packageName}.fileprovider", srtFile
                     )
-                    // mpv 系 subs 按官方规范为 ParcelableArray of Uri，其余为单 Uri
+                    // 显式授读权限给目标包：provider 为 exported=false、
+                    // 全靠 URI 授权开门，而 Intent 的 FLAG_GRANT_READ_URI_PERMISSION 只覆盖 data URI
+                    // 与顶层 Uri extra，不给 ParcelableArray 内嵌套的 Uri 授权——不显式 grant 则播放器
+                    // acquireProvider 失败（Mpv∞ 日志「Failed to find provider info」→ 字幕打不开）
+                    context.grantUriPermission(targetPackage, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    // MX/mpv 官方规范 subs 为 ParcelableArray of Uri，其余为单 Uri
                     // （convention 为 null = 未适配兜底，正常不经 UI 到达，取通用 key 防御）
                     val subtitleKey = convention?.subtitleKey ?: Intent.EXTRA_STREAM
                     if (convention?.subtitleAsArray == true) {
@@ -215,6 +240,9 @@ class ExternalPlayerLauncher @Inject constructor(
                     } else {
                         putExtra(subtitleKey, contentUri)
                     }
+                    // 字幕激活 key：随字幕 key 同发，播放器默认选中显示（MX/mpv 系
+                    // subs.enable；Mpv∞ 缺此 key 时字幕只挂轨不激活、不显示）
+                    convention?.subtitleEnableKey?.let { putExtra(it, arrayOf<Parcelable>(contentUri)) }
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     XLog.i(
                         "ExternalPlayerLauncher: channel B subtitle key=$subtitleKey, " +
@@ -239,11 +267,10 @@ class ExternalPlayerLauncher @Inject constructor(
             return
         }
 
-        // 通道 A：调起成功后异步 copyTo 外部目录（不占调起路径）；导出失败静默不影响调起。
-        // 注：播放器是否真正消费通道 B 的 URI 不可探测，故导出成功即提示手动加载
-        // （恢复；bExported 去冗条件与导出块
-        // 进入条件恒等价、属死代码，已移除）
-        if (srtFile != null) {
+        // 通道 A（默认关，「字幕存SD卡」开关 opt-in）：调起成功后异步 copyTo 外部目录；
+        // 导出失败静默不影响调起。开关关闭（默认）时字幕仅经通道 B（Intent content URI）
+        // 直传，不落盘共享存储、无需权限。
+        if (srtFile != null && settings.exportSubtitleToSd) {
             exportScope.launch {
                 val exported = exportSubtitle(srtFile, videoName)
                 if (exported == null) {
@@ -299,12 +326,18 @@ class ExternalPlayerLauncher @Inject constructor(
     private data class PlayerConvention(
         /** 包名匹配：命中即适用本约定（按注册表顺序取首个命中） */
         val matches: (String) -> Boolean,
+        /** 系名（未安装时展示，如「MX Player」） */
+        val displayName: String,
+        /** 代表包名（未安装时展示「系名 (包名)」；mpv 系取 Mpv∞ 作代表） */
+        val representativePackage: String,
         /** 向 Intent 附加 Cookie/UA（各播放器协议不同，以 lambda 封装） */
         val attachHeaders: (Intent, String, String) -> Unit,
         /** 字幕 extra key（通道 B） */
         val subtitleKey: String,
-        /** 字幕 URI 是否按 ParcelableArray 传递（mpv-android 官方规范 subs 为数组；其余为单 Uri） */
+        /** 字幕 URI 是否按 ParcelableArray 传递（MX/mpv 官方规范 subs 为数组；其余为单 Uri） */
         val subtitleAsArray: Boolean = false,
+        /** 字幕激活 extra key（随通道 B 同发，播放器默认选中显示，如 MX/mpv 系 subs.enable）；null=不发 */
+        val subtitleEnableKey: String? = null,
         /** 选择器条目能力差异附注（包名的函数，兼容 mpv 官方/衍生版差异）；缺省无附注 */
         val note: (String) -> PickerNote? = { null }
     )
@@ -318,11 +351,24 @@ class ExternalPlayerLauncher @Inject constructor(
         private val ADAPTED_PLAYERS = listOf(
             PlayerConvention(
                 matches = { it.startsWith("com.mxtech.") },
+                displayName = "MX Player",
+                representativePackage = "com.mxtech.videoplayer.ad",
                 attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
-                subtitleKey = "subtitles"
+                // MX 官方 API：subs（ParcelableArray Uri[]）+ subs.enable（初始显示字幕）；
+                // 旧 "subtitles" 单 Uri key 非官方 API、被 MX 忽略
+                subtitleKey = "subs",
+                subtitleAsArray = true,
+                subtitleEnableKey = "subs.enable",
+                // MX 2.5.1 字幕加载器硬限制：subs 只认 file/http/https/smb，content:// 静默丢弃
+                // ；字幕须走通道 A 同名匹配，故在选择器提示开启开关
+                note = { _ ->
+                    PickerNote("如需字幕，请在设置中开启「字幕存SD卡」", warning = false)
+                }
             ),
             PlayerConvention(
                 matches = { it == "org.videolan.vlc" },
+                displayName = "VLC",
+                representativePackage = "org.videolan.vlc",
                 attachHeaders = { intent, cookie, ua -> attachVlcHeaders(intent, cookie, ua) },
                 subtitleKey = "org.videolan.vlc.extra.SUBTITLE",
                 // VLC 不读取任何 headers extra（见 attachVlcHeaders），
@@ -338,12 +384,16 @@ class ExternalPlayerLauncher @Inject constructor(
             // 衍生版名义上兼容 MX "headers" 扁平数组协议，实测部分（如 Mpv∞）并不读取
             // headers；115 直链需 Cookie/UA 才能播，
             // 不读 headers 的衍生版过不了鉴权；官方版 Intent 规范无 headers extra（该 extra 被忽略，见本条 note）；
-            // 字幕按 mpv-android 官方 Intent 规范 "subs"（ParcelableArray of Uri），全系一致
+            // 字幕按 mpv-android 官方 Intent 规范 "subs"（ParcelableArray of Uri）+ "subs.enable"
+            //（默认选中的字幕；Mpv∞ 缺此 key 时字幕只挂轨不激活，须同发），全系一致
             PlayerConvention(
                 matches = { it.contains("mpv") },
+                displayName = "mpv 系播放器",
+                representativePackage = "app.infinity.mpvz",
                 attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
                 subtitleKey = "subs",
                 subtitleAsArray = true,
+                subtitleEnableKey = "subs.enable",
                 note = { pkg ->
                     when (pkg) {
                         "is.xyz.mpv" -> PickerNote(
@@ -369,16 +419,22 @@ class ExternalPlayerLauncher @Inject constructor(
             // 字幕 key 无公开约定，EXTRA_STREAM 兜底（不生效则通道 A 手动加载保底）
             PlayerConvention(
                 matches = { it == "com.reex.player" },
+                displayName = "Reex",
+                representativePackage = "com.reex.player",
                 attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
                 subtitleKey = Intent.EXTRA_STREAM
             ),
             PlayerConvention(
                 matches = { it == "com.stellar.player" },
+                displayName = "恒星播放器",
+                representativePackage = "com.stellar.player",
                 attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
                 subtitleKey = Intent.EXTRA_STREAM
             ),
             PlayerConvention(
                 matches = { it == "com.newin.nplayer.pro" },
+                displayName = "nPlayer",
+                representativePackage = "com.newin.nplayer.pro",
                 attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
                 subtitleKey = Intent.EXTRA_STREAM
             )

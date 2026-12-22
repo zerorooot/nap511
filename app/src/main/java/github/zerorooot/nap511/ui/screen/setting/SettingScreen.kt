@@ -95,8 +95,8 @@ data class SettingActions(
     val onResetConfig: () -> Unit,
     val onRestartApp: () -> Unit,
     val onClearFileCache: () -> Unit = {},
-    // 「字幕自动加载」开关的存储权限门控：启用需外部存储写权限（字幕导出到
-    // /Subtitles/），未授权阻止启用并引导授权。默认 { true } / {} = 无门控，仅预览使用
+    // 「字幕存SD卡」开关的存储权限门控：启用需外部存储写权限（通道 A
+    // 写共享存储 /Subtitles/），未授权阻止启用并引导授权。默认 { true } / {} = 无门控，仅预览使用
     val hasStoragePermission: () -> Boolean = { true },
     val onRequestStoragePermission: () -> Unit = {}
 )
@@ -314,7 +314,7 @@ fun SettingScreen(
                     toastProvider.showToast("重启中...")
                 }
             },
-            // 「字幕自动加载」开关门控：启用需外部存储写权限，未授权阻止启用
+            // 「字幕存SD卡」开关门控：启用需外部存储写权限，未授权阻止启用
             // 并引导授权（API 30+ 跳「所有文件访问」设置页；26-29 弹运行时权限框）
             hasStoragePermission = { context.hasExternalStorageWriteAccess() },
             onRequestStoragePermission = {
