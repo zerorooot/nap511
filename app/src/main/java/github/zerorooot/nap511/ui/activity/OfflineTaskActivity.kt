@@ -25,10 +25,10 @@ import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import github.zerorooot.nap511.R
-import github.zerorooot.nap511.platform.PlatformConstants
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.data.repository.SettingsRepository
 import github.zerorooot.nap511.util.ConfigKeyUtil
+import github.zerorooot.nap511.util.PlatformConstants
 import github.zerorooot.nap511.util.handleText
 import github.zerorooot.nap511.worker.OfflineTaskWorker
 import kotlinx.coroutines.NonCancellable

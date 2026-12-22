@@ -71,6 +71,11 @@ class ExternalPlayerLauncher @Inject constructor(
     /**
      * 扫描可调起播放器（公开能力：dispatchAndLaunch 内部分派与设置页选择器共用）。
      * queryIntentActivities 是 Binder IPC，固定在 IO 线程调用；过滤自身包名并按 packageName 去重。
+     * **查询 Intent 必须与真实调起 Intent 同构（setDataAndType，带假想 https URI）**：按官方
+     * data test 规则，只带 type 的 Intent 仅命中「声明 mimeType 且不含任何 URI 格式」的 filter；
+     * rex（xyz.mpv.rex）等 filter 混合声明 scheme+mimeType 的播放器会被 type-only 查询漏掉
+     * （实测坐实：type-only 查询不见 rex，带 https data 即命中，且纯 mimeType filter 的播放器
+     * 如 Mpv∞ 对 URI+type Intent 依然命中——带 data 查询是超集，不丢现有播放器）。
      * **仅返回已适配应用**（注册表 ADAPTED_PLAYERS，判定见 [isAdapted]）：未适配播放器只有
      * 通用键、绝大多数不读取，列出只会造成「能选中却播不了」的误导，故不普遍列出。
      *
@@ -82,7 +87,9 @@ class ExternalPlayerLauncher @Inject constructor(
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
             val queryIntent = Intent(Intent.ACTION_VIEW).apply {
-                type = mimeType
+                // 与调起 Intent 同构：假想 https URI + mimeType（见方法 KDoc 的 data test 说明）。
+                // 假 URI 仅用于扫描匹配、不发起任何网络请求；host 取 example.com（RFC 2606 保留域）
+                setDataAndType(SCAN_SAMPLE_URI.toUri(), mimeType)
                 addCategory(Intent.CATEGORY_DEFAULT)
             }
             val installed = pm.queryIntentActivities(queryIntent, 0)
@@ -121,23 +128,32 @@ class ExternalPlayerLauncher @Inject constructor(
      *                    才调用——选择器先弹时零网络请求、取消（scrim/返回）= 什么都不发生；
      *                    取链紧贴调起，115 签名直链不陈旧；
      *                    返回 null/空 → Toast + 中止（失败提示收拢在本方法）
-     * @param mimeType 媒体 MIME 类型（扫描与分派共用；视频传 video 通配类型，音乐未来传音频通配类型）
-     * @param videoName 视频文件名（通道 A 字幕落盘命名用，仅 subtitle != null 时消费）
+     * @param mimeType 媒体 MIME 类型（扫描与分派共用；视频传 video 通配类型，音乐传音频通配类型）
+     * @param mediaName 媒体文件名（通道 A 字幕落盘命名用，仅 subtitle != null 时消费）
      * @param subtitle 开关打开时需导出的字幕项（两入口各自匹配后传入）；null 静默跳过
      * @param setPackage 选择器选中的包名：非 null 时直接 launch 该包、**绕过默认值判定**
      *                   （Sheet 重入路径，防 defaultPlayerPackage 未安装时再次弹 Sheet 死循环）；
      *                   null 时走默认播放器分派
      * @param preLaunch 入口层播放器实例状态重设钩子；有 GSY 实例在播的入口必须传入。
      *                  Launcher 不持播放器实例知识；钩子幂等，重入再调无害
+     * @param onBeforeStart 调起前一刻钩子：目标播放器已确定、取链成功、字幕前置下载
+     *                      完成之后、Intent 组装/startActivity 之前回调。音频入口经它
+     *                      让位内置播放器（暂停 + 停通知）——放在此刻保证「取消
+     *                      选择器/取链失败」路径零副作用（用户取消 = 音乐继续播）。
+     *                      与 preLaunch 的分工：preLaunch 在分派最前执行（视频重设 GSY
+     *                      标志位，需尽早生效）；onBeforeStart 在调起前执行（有状态变更
+     *                      的让位动作）。Launcher 不持播放器实例知识，钩子幂等语义由
+     *                      入口自保。视频路径不传（默认 null），零影响
      * @param onShowSheet 主线程回调（内部已切 Main），调用方无需切线程
      */
     suspend fun dispatchAndLaunch(
         urlProvider: suspend () -> String?,
         mimeType: String,
-        videoName: String = "",
+        mediaName: String = "",
         subtitle: SubtitleItem? = null,
         setPackage: String? = null,
         preLaunch: (() -> Unit)? = null,
+        onBeforeStart: (() -> Unit)? = null,
         onShowSheet: (List<InstalledPlayer>) -> Unit
     ) {
         preLaunch?.invoke()
@@ -145,7 +161,7 @@ class ExternalPlayerLauncher @Inject constructor(
         val players = scanPlayers(mimeType)
         XLog.i(
             "ExternalPlayerLauncher: dispatch start, mimeType=$mimeType, " +
-                    "setPackage=$setPackage, videoName=$videoName, subtitle=${subtitle?.name}"
+                    "setPackage=$setPackage, mediaName=$mediaName, subtitle=${subtitle?.name}"
         )
         XLog.i(
             "ExternalPlayerLauncher: scan found ${players.size} players: " +
@@ -179,18 +195,25 @@ class ExternalPlayerLauncher @Inject constructor(
         val url = urlProvider()
         if (url.isNullOrBlank()) {
             XLog.w("ExternalPlayerLauncher: urlProvider returned blank, pkg=$targetPackage")
-            toastProvider.showToast("获取视频播放信息失败")
+            toastProvider.showToast(
+                if (mimeType.startsWith("audio")) "获取音频播放信息失败" else "获取视频播放信息失败"
+            )
             return
         }
         XLog.i("ExternalPlayerLauncher: url resolved, pkg=$targetPackage, url=$url")
 
-        // 共用前置（仅「字幕自动加载」打开且有字幕时执行一次，两通道消费同一返回值）：
+        // 共用前置（有字幕即执行一次，两通道消费同一返回值）：
+        // 是否传字幕由入口层决定——手动选择的字幕恒传（不受「字幕自动加载」开关约束）；
+        // 文件名匹配的字幕由入口层按开关把关（关时入口传 null）。
         // 下载/转码失败时仓库层已 catch 兜底返回 null（CancellationException 照抛）；
         // **失败仅跳过字幕，绝不中止调起**——不可写 ?: return，那会拦下 startActivity。
-        val srtFile = if (settings.automaticSubtitle && subtitle != null) {
+        val srtFile = if (subtitle != null) {
             subtitleRepository.downloadAndPrepareSubtitle(context.cacheDir, subtitle)
         } else null
         XLog.i("ExternalPlayerLauncher: srtFile=${srtFile?.absolutePath ?: "null (skip subtitle)"}")
+
+        // 调起前钩子：目标已确定、取链成功、字幕前置完成（音频入口在此让位内置播放器）
+        onBeforeStart?.invoke()
 
         val convention = conventionFor(targetPackage)
         try {
@@ -205,8 +228,8 @@ class ExternalPlayerLauncher @Inject constructor(
                 attachAuthHeaders(convention)
                 // 播放器标题：不传时 MX 等播放器以 URL 末段作标题（115 直链尾段为 pickCode 串，
                 // 显示异常）；MX 官方 API 与社区均认 "title" extra
-                if (videoName.isNotEmpty()) {
-                    putExtra("title", videoName)
+                if (mediaName.isNotEmpty()) {
+                    putExtra("title", mediaName)
                 }
                 // 通道 B：仅播放器注册了字幕 key 时执行（MX 2.5.1 不认 content://，key=null 整块跳过）
                 val subtitleKey = convention?.subtitleKey
@@ -259,12 +282,12 @@ class ExternalPlayerLauncher @Inject constructor(
         // 成功/失败均 Toast 告知用户，导出失败不影响调起。
         if (srtFile != null && settings.exportSubtitleToSd) {
             exportScope.launch {
-                val exported = exportSubtitle(srtFile, videoName)
+                val exported = exportSubtitle(srtFile, mediaName)
                 if (exported) {
-                    XLog.i("ExternalPlayerLauncher: subtitle exported to $subtitleDownloadDir, video=$videoName")
+                    XLog.i("ExternalPlayerLauncher: subtitle exported to $subtitleDownloadDir, media=$mediaName")
                     toastProvider.showToast("字幕已保存到 $subtitleDownloadDir ")
                 } else {
-                    XLog.w("ExternalPlayerLauncher: subtitle export failed, video=$videoName")
+                    XLog.w("ExternalPlayerLauncher: subtitle export failed, media=$mediaName")
                     toastProvider.showToast("字幕保存失败")
                 }
             }
@@ -282,9 +305,9 @@ class ExternalPlayerLauncher @Inject constructor(
      *
      * 私有实现细节，非公开能力：导出仅由 launch 流程调用。
      */
-    private fun exportSubtitle(srtFile: File, videoName: String): Boolean {
+    private fun exportSubtitle(srtFile: File, mediaName: String): Boolean {
         // 共用前置返回的是转码后 SRT，扩展名一律 .srt——不用 item.ext，ASS 源会误标 .ass
-        val fileName = "$videoName.srt"
+        val fileName = "$mediaName.srt"
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -347,6 +370,14 @@ class ExternalPlayerLauncher @Inject constructor(
 
     companion object {
         /**
+         * 扫描查询用假想 URI：仅用于让查询 Intent 与真实调起 Intent 同构（data+type），
+         * 使「scheme+mimeType 混合声明」filter 的播放器（如 rex）可被 queryIntentActivities 命中；
+         * 不发起任何网络请求。host 用 example.com（RFC 2606 保留文档域），路径 .mp4 后缀
+         * 顺带兼容带 *.mp4 路径通配的 filter。改动需与 manifest <queries> 的 scheme 声明联动。
+         */
+        private const val SCAN_SAMPLE_URI = "https://example.com/media.mp4"
+
+        /**
          * 已适配播放器约定注册表：**新增播放器只在这里加一条**。
          * 顺序敏感：取首个命中（更具体的规则排前面）。新增播放器时匹配/headers/字幕/附注
          * 四块知识在此一处填齐，选择器列表、默认分派、headers 附加、附注全部自动跟随。
@@ -400,43 +431,18 @@ class ExternalPlayerLauncher @Inject constructor(
                             "官方版不支持经 Intent 传请求头，115 直链需 Cookie 鉴权故无法播放；建议改用 mpvKt/mpvEx 等修改版",
                             warning = true
                         )
-                        // Mpv∞（app.infinity.mpvz）：播放链路对 rmvb 等老容器支持缺失
-                        // （mp4/mkv 等主流容器正常）；亦不读 headers（115 直链需 Cookie/UA）
                         "app.infinity.mpvz" -> PickerNote(
-                            "rmvb 等老容器可能不支持，mp4/mkv 等主流容器可正常播放",
+                            "rmvb 等老容器可能不支持；音频模式不渲染字幕",
                             warning = false
                         )
 
                         else -> PickerNote(
-                            "按 MX 传参协议附带 Cookie/UA 请求头（修改版约定）",
+                            "",
                             warning = false
                         )
                     }
                 }
             ),
-            // MX headers 事实标准系：Reex / 恒星播放器 / nPlayer 均按 MX 扁平数组协议传 headers；
-            // 字幕 key 无公开约定，EXTRA_STREAM 兜底（不生效则通道 A 手动加载保底）
-            PlayerConvention(
-                matches = { it == "com.reex.player" },
-                displayName = "Reex",
-                representativePackage = "com.reex.player",
-                attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
-                subtitleKey = Intent.EXTRA_STREAM
-            ),
-            PlayerConvention(
-                matches = { it == "com.stellar.player" },
-                displayName = "恒星播放器",
-                representativePackage = "com.stellar.player",
-                attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
-                subtitleKey = Intent.EXTRA_STREAM
-            ),
-            PlayerConvention(
-                matches = { it == "com.newin.nplayer.pro" },
-                displayName = "nPlayer",
-                representativePackage = "com.newin.nplayer.pro",
-                attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
-                subtitleKey = Intent.EXTRA_STREAM
-            )
         )
 
         /** 包名 → 约定；未适配返回 null（scanPlayers 过滤与 pickerNoteFor 共用） */

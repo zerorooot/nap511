@@ -119,7 +119,7 @@ private fun PlayerPickerSheet(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
             Text(
-                text = "外链播放需要 Cookie/UA 请求头，仅列出已单独适配的播放器；🚫 表示尚未安装",
+                text = "外链播放需要单独适配 Cookie/UA 请求头，仅列出已适配的播放器",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp)
@@ -145,7 +145,7 @@ private fun PlayerPickerSheet(
                         // 能力差异附注：知识源在 Launcher（pickerNoteFor），UI 仅渲染；
                         // warning=true = 红色警示 = 播不了（115 需 Cookie/UA 鉴权）→ 行禁用防误点
                         val note = ExternalPlayerLauncher.pickerNoteFor(player.packageName)
-                        // 未安装（🚫）与 warning=true（播不了）均不可点
+                        // 未安装与 warning=true（播不了）均不可点
                         val disabled = !player.installed || note?.warning == true
                         Row(
                             modifier = Modifier
@@ -193,7 +193,7 @@ private fun PlayerPickerSheet(
     }
 }
 
-/** 应用图标；未安装显示 🚫；icon 为 null 或位图转换失败时兜底显示应用名首字母圆形占位 */
+/** 应用图标；未安装显示 应用名首字；icon 为 null 或位图转换失败时兜底显示应用名首字母圆形占位 */
 @Composable
 private fun PlayerIcon(player: InstalledPlayer) {
     if (!player.installed) {
@@ -204,7 +204,7 @@ private fun PlayerIcon(player: InstalledPlayer) {
                 .background(MaterialTheme.colorScheme.errorContainer),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "🚫", style = MaterialTheme.typography.titleMedium)
+            Text(text = player.appName.take(1), style = MaterialTheme.typography.titleMedium)
         }
         return
     }

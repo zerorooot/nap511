@@ -24,12 +24,12 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import github.zerorooot.nap511.MainActivity
 import github.zerorooot.nap511.R
-import github.zerorooot.nap511.platform.PlatformConstants
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.data.repository.FileRepository
 import github.zerorooot.nap511.data.repository.SettingsRepository
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
+import github.zerorooot.nap511.util.PlatformConstants
 import java.util.StringJoiner
 
 @HiltWorker

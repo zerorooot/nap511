@@ -170,9 +170,9 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
         PreferenceItem(
             title = "默认播放软件",
             summary = if (uiState.defaultPlayerPackage.isEmpty()) {
-                "默认第三方播放器，当前未设置，点击选择"
+                "首选的第三方播放器，当前未设置，点击选择（视频/音频外部播放共用）"
             } else {
-                "当前：${uiState.defaultPlayerPackage}"
+                "当前：${uiState.defaultPlayerPackage}（视频/音频外部播放共用）"
             },
             onClick = { onActionClick("PickDefaultPlayer") },
             trailing = if (uiState.defaultPlayerPackage.isNotEmpty()) {

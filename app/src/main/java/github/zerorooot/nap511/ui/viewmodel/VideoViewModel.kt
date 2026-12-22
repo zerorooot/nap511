@@ -401,7 +401,7 @@ class VideoViewModel @Inject constructor(
         }
 
         // 首播自适应：若已有 API 先验有效尺寸，结合 userRotate 发送自适应请求
-        val (visualWidth, visualHeight) = initialVideoInfo.getVisualDimensions()
+        val [visualWidth, visualHeight] = initialVideoInfo.getVisualDimensions()
         if (visualWidth > 0 && visualHeight > 0) {
             emitOrientationRequestIfNeed(visualWidth, visualHeight)
         }
@@ -522,7 +522,7 @@ class VideoViewModel @Inject constructor(
                 )
 
                 // 切集自适应：若通过 API 获取到了有效先验尺寸，派发自适应事件
-                val (visualWidth, visualHeight) = video.getVisualDimensions()
+                val [visualWidth, visualHeight] = video.getVisualDimensions()
                 if (visualWidth > 0 && visualHeight > 0) {
                     emitOrientationRequestIfNeed(visualWidth, visualHeight)
                 }
@@ -624,19 +624,19 @@ class VideoViewModel @Inject constructor(
      */
     fun undoDiscard() {
         val lastRecord = discardRecords.removeLastOrNull() ?: return
-        val (restoredVideo, originalIndex) = lastRecord
+        val (video, originalIndex) = lastRecord
 
         // 关键补齐：撤回等于确认保留该视频，立即向 115 补发云端历史同步
         viewModelScope.launch {
             fileRepository.updateVideoHistory(
-                pickCode = restoredVideo.pickCode,
-                currentDuration = restoredVideo.currentDuration,
-                name = restoredVideo.name
+                pickCode = video.pickCode,
+                currentDuration = video.currentDuration,
+                name = video.name
             )
         }
 
         val insertIndex = originalIndex.coerceIn(0, videoList.size)
-        videoList.add(insertIndex, restoredVideo)
+        videoList.add(insertIndex, video)
 
         // 查找当前正在播放视频在新列表中的最新索引（若 fileBeanIndex == -1 表示出于停播状态）
         val currentPlayingPickCode =
@@ -664,7 +664,7 @@ class VideoViewModel @Inject constructor(
         viewModelScope.launch {
             _uiEvent.emit(VideoUiEvent.EpisodeListUpdated)
         }
-        toastProvider.showToast("已撤回：${restoredVideo.name}")
+        toastProvider.showToast("已撤回：${video.name}")
     }
 
     /**
@@ -812,7 +812,7 @@ class VideoViewModel @Inject constructor(
         val discardJson = Gson().toJson(discardedVideoList)
 
         // 计算差分星标列表，仅携带与进入播放页前状态不同的操作记录
-        val starList = starChanges.map { (fid, isStar) ->
+        val starList = starChanges.map { [fid, isStar] ->
             VideoStarAction(fid = fid, star = isStar)
         }
         val starJson = Gson().toJson(starList)
@@ -998,6 +998,13 @@ class VideoViewModel @Inject constructor(
     /** 供 VideoActivity 自动挂载复用：当前集目录 + 文件名双重收敛 */
     fun matchingSubtitle(videoFileName: String): SubtitleItem? =
         findMatchingSubtitle(videoFileName, localSubtitlesInCurrentDirectory())
+
+    /** 外部播放字幕：当前选中字幕优先（字幕面板手动选择或自动挂载，恒对应当前集，
+     *  切集经 resetForNewMedia 清空）——手动选择的字幕恒传；文件名匹配仅在
+     *  「字幕自动加载」打开时回退（与本页自动挂载门 launchVideoParams.videoAttribute.automaticSubtitle 同源） */
+    fun externalSubtitle(videoFileName: String): SubtitleItem? =
+        _uiState.value.selectedSubtitle
+            ?: matchingSubtitle(videoFileName).takeIf { launchVideoParams.videoAttribute.automaticSubtitle }
 
     /**
      * 保存并上传当前字幕至当前视频所在的 115 目录

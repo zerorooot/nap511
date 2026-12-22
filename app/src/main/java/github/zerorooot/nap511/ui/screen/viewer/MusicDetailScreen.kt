@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +44,8 @@ import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.SubtitleSourceType
 import github.zerorooot.nap511.ui.model.SubtitleUiState
 import github.zerorooot.nap511.ui.components.bar.BaseTopAppBar
+import github.zerorooot.nap511.ui.player.PlayerPickerHost
+import github.zerorooot.nap511.ui.player.rememberPlayerPicker
 import github.zerorooot.nap511.ui.screen.viewer.music.AlbumCover
 import github.zerorooot.nap511.ui.screen.viewer.music.FullLyricsView
 import github.zerorooot.nap511.ui.screen.viewer.music.MusicInfo
@@ -85,6 +88,7 @@ data class MusicDetailActions(
     val onLyricClick: (SubtitleEntry) -> Unit,
     val onToggleFullLyrics: (Boolean) -> Unit,
     val onOpenSubtitleSheet: () -> Unit,
+    val onExternalPlay: () -> Unit = {},
     val onBack: () -> Unit
 )
 
@@ -121,6 +125,15 @@ fun MusicDetailContent(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = actions.onExternalPlay,
+                        // 加载守卫：取链/准备中点外部播放，内置 onPrepared 会抢跑 start
+                        // 造成双声道并发（与 VideoActivity btn_external_play 的
+                        // isLoadingEpisode 禁用同口径）
+                        enabled = !playbackState.isLoading
+                    ) {
+                        Icon(Icons.Outlined.PlayCircle, contentDescription = "外部播放")
+                    }
                     IconButton(onClick = actions.onOpenSubtitleSheet) {
                         Icon(
                             Icons.Default.Subtitles,
@@ -189,6 +202,9 @@ fun MusicDetailScreen(
     val subtitleState = audioViewModel.uiState.subtitle
     val fileBean = playbackState.currentMusic ?: return
 
+    // 播放器选择器：与 FileScreen 同款模式——Sheet 选定播放器后经 setPackage 重入分派
+    val playerPicker = rememberPlayerPicker()
+
     // 控制字幕选择 BottomSheet 显隐
     var showSubtitleSheet by remember { mutableStateOf(false) }
     // 控制是否在封面位置展开全屏歌词列表
@@ -218,6 +234,7 @@ fun MusicDetailScreen(
             onLyricClick = { audioViewModel.seekToSubtitleEntry(it) },
             onToggleFullLyrics = { showFullLyrics = it },
             onOpenSubtitleSheet = { showSubtitleSheet = true },
+            onExternalPlay = { audioViewModel.launchExternalPlayer { playerPicker.onShowSheet(it) } },
             onBack = onBack
         )
     }
@@ -229,6 +246,11 @@ fun MusicDetailScreen(
         showFullLyrics = showFullLyrics,
         actions = actions
     )
+
+    // 播放器选择器宿主（重入路径 setPackage 非空不会触发 onShowSheet，空回调安全）
+    PlayerPickerHost(playerPicker) { pkg ->
+        audioViewModel.launchExternalPlayer(setPackage = pkg) { }
+    }
 
     // 字幕/歌词设置底部弹窗
     if (showSubtitleSheet) {

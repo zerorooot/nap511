@@ -73,7 +73,7 @@ enum class MenuItemAction(
     FORCE_OPEN("强行打开", Icons.AutoMirrored.Outlined.OpenInNew),
     ARIA2_DOWNLOAD("Aria2下载", Icons.Outlined.Download),
     DELETE_FILE("删除文件", Icons.Outlined.Delete, isDestructive = true),
-    // 仅视频文件渲染：调起已安装的第三方播放器播放
+    // 仅视频/音频文件渲染：调起已安装的第三方播放器播放
     EXTERNAL_PLAY("外部播放", Icons.Outlined.PlayCircle),
 
     // 回收站菜单项
@@ -181,6 +181,7 @@ fun FileMoreMenu(
     isStar: Boolean = false,
     isZip: Boolean = false,
     isVideo: Boolean = false,
+    isAudio: Boolean = false,
     onClick: (MenuItemAction, Int) -> Unit
 ) {
     val listOf = listOfNotNull(
@@ -188,7 +189,7 @@ fun FileMoreMenu(
         MenuItemAction.RENAME_FILE,
         MenuItemAction.FILE_INFO,
         MenuItemAction.FORCE_OPEN,
-        if (isVideo) MenuItemAction.EXTERNAL_PLAY else null,
+        if (isVideo || isAudio) MenuItemAction.EXTERNAL_PLAY else null,
         if (isZip) MenuItemAction.UNZIP_FILE else null,
         if (isPinned) MenuItemAction.UN_TOP_FILE else MenuItemAction.TOP_FILE,
         if (isStar) MenuItemAction.UN_STAR_FILE else MenuItemAction.STAR_FILE,

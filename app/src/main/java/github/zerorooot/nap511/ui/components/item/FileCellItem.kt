@@ -158,6 +158,7 @@ fun FileCellItem(
                     isStar = isStar,
                     isZip = (fileBean.fileIco == R.drawable.zip),
                     isVideo = isVideo,
+                    isAudio = isAudio,
                     dispatchMenuClick
                 )
             }

@@ -62,7 +62,6 @@ import github.zerorooot.nap511.ui.model.SettingUiState
 import github.zerorooot.nap511.ui.navigation.FileOpener
 import github.zerorooot.nap511.ui.navigation.Route
 import github.zerorooot.nap511.ui.navigation.extractSubtitles
-import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
 import github.zerorooot.nap511.ui.player.PlayerPickerHost
 import github.zerorooot.nap511.ui.player.rememberPlayerPicker
 import github.zerorooot.nap511.ui.system.SystemBarsVisibility
@@ -305,6 +304,44 @@ fun FileScreen(
         }
     }
 
+    // 外部播放分派（文件菜单「外部播放」与播放器选择器重入共用）。
+    // 落位约束（勿移动）：Kotlin 本地函数不提升——下方 PlayerPickerHost 的 onPick
+    // 委托引用本函数，声明点之前引用会 unresolved reference；而函数体引用 scope，
+    // 又不能早于 scope。故必须置于 scope 之后、PlayerPickerHost 之前。
+    // 同名符号说明：本函数为 FileScreen 文件菜单入口（视频+音频）；
+    // AudioViewModel.launchExternalPlayer 为音频入口（MusicDetailScreen）、
+    // VideoActivity.launchExternalVideo 为视频播放页入口。三者媒体范围交叉，
+    // 勿望文生义。
+    fun launchExternal(fileBean: FileBean, subtitle: SubtitleItem?, setPackage: String?) {
+        val isVideo = fileBean.isVideo == 1
+        scope.launch {
+            fileViewModel.setRefreshingStatus(true)
+            fileViewModel.externalPlayerLauncher.dispatchAndLaunch(
+                // 视频强制解析 API 取 CDN 直链（既有口径）；音频走 music API（AudioViewModel 单点）
+                urlProvider = {
+                    if (isVideo) fileOpener.fetchExternalVideoUrl(fileBean)
+                    else audioViewModel.fetchExternalAudioUrl(fileBean)
+                },
+                mimeType = if (isVideo) "video/*" else "audio/*",
+                mediaName = fileBean.name,
+                subtitle = subtitle,
+                setPackage = setPackage,
+                // 让位钩子无条件传入（幂等：未在播时零副作用）：
+                // ① 音频外部播放——内置音频可能经底部迷你条在播；
+                // ② 视频外部播放 vs 内置音频——堵既有双声道并发缺口。
+                // 视频自身播放器重设仍在 VideoActivity preLaunch，不受影响
+                onBeforeStart = { audioViewModel.yieldForExternalPlay() },
+            ) { list ->
+                // 选择器先弹零请求：清刷新态 + 弹 Sheet（默认播放器路径无此回调，
+                // 由 dispatch 返回后清理）
+                fileViewModel.setRefreshingStatus(false)
+                playerPicker.onShowSheet(list)
+            }
+            // 默认播放器路径：dispatch 内部阻塞取链，调起完成后清理
+            fileViewModel.setRefreshingStatus(false)
+        }
+    }
+
     // 播放器选择器宿主：Dialog 承载收进 Host 内部，本层仅一行调用；
     // onPick 以 setPackage 重入 dispatchAndLaunch（绕过默认值判定，防死循环）；
     // 取链发生在分派内部、选定播放器之后（urlProvider），刷新态覆盖该取链区间
@@ -312,17 +349,7 @@ fun FileScreen(
         pendingExternalPlay?.let { [fileBean, subtitle] ->
             // 消费即清空：避免长期持有引用
             pendingExternalPlay = null
-            scope.launch {
-                fileViewModel.setRefreshingStatus(true)
-                fileViewModel.externalPlayerLauncher.dispatchAndLaunch(
-                    urlProvider = { fileOpener.fetchExternalVideoUrl(fileBean) },
-                    mimeType = "video/*",
-                    videoName = fileBean.name,
-                    subtitle = subtitle,
-                    setPackage = pkg,
-                ) { }
-                fileViewModel.setRefreshingStatus(false)
-            }
+            launchExternal(fileBean, subtitle, pkg)
         }
     }
 
@@ -570,31 +597,26 @@ fun FileScreen(
             onAria2Download = ::onMenuAria2Download,
             onForceOpen = { showForceOpenDialogBean = it },
             onExternalPlay = { fileBean ->
-                // isVideo 守卫：文件夹/非视频误触时 Toast 拦截（菜单项已按 isVideo 渲染，此处双保险）
-                if (fileBean.isFolder || fileBean.isVideo != 1) {
-                    toastProvider.showToast("仅支持视频外部播放")
+                // 守卫放宽为视频或音频（菜单项已按 isVideo||isAudio 渲染，此处双保险）
+                val isAudio = fileBean.fileIco == R.drawable.mp3   // 与 FileCellItem/FileOpener 音频判定同源
+                if (fileBean.isFolder || (fileBean.isVideo != 1 && !isAudio)) {
+                    toastProvider.showToast("仅支持视频/音频外部播放")
                     return@FileItemActions
                 }
-                // 字幕匹配纯内存过滤、代价近零，点击时前置完成；取链延迟到分派内部
-                // （目标播放器确定后）——选择器先弹零请求、取消（scrim/返回）= 什么都不发生
-                val subtitle = findMatchingSubtitle(fileBean.name, extractSubtitles(fileBeanList))
-                pendingExternalPlay = fileBean to subtitle
-                scope.launch {
-                    fileViewModel.setRefreshingStatus(true)
-                    fileViewModel.externalPlayerLauncher.dispatchAndLaunch(
-                        urlProvider = { fileOpener.fetchExternalVideoUrl(fileBean) },
-                        mimeType = "video/*",
-                        videoName = fileBean.name,
-                        subtitle = subtitle,
-                    ) { list ->
-                        // 选择器先弹零请求：清刷新态 + 弹 Sheet（默认播放器路径无此回调，
-                        // 由 dispatch 返回后清理）
-                        fileViewModel.setRefreshingStatus(false)
-                        playerPicker.onShowSheet(list)
-                    }
-                    // 默认播放器路径：dispatch 内部阻塞取链，调起完成后清理
-                    fileViewModel.setRefreshingStatus(false)
+                // 加载守卫（不限文件类型）：内置轨道加载中（onPrepared 将抢跑 start，
+                // 让位钩子/pause 拦不住）时任何外部调起都会双声道并发——含「音频加载中
+                // 点视频外部播放」。MusicDetail 同款场景由按钮禁用承载，FileScreen 菜单
+                // 无禁用态，点击时拦截
+                if (audioViewModel.isLoading) {
+                    toastProvider.showToast("音频正在加载，请稍候再试外部播放")
+                    return@FileItemActions
                 }
+                // 字幕：规则单一事实源 audioViewModel.externalSubtitleFor（当前曲目 →
+                // 手动选择优先 → 留存匹配回退；非当前曲目 → 当前列表文件名匹配）；纯内存
+                // 过滤代价近零，点击时前置完成；取链延迟到分派内部（目标播放器确定后）
+                val subtitle = audioViewModel.externalSubtitleFor(fileBean, extractSubtitles(fileBeanList))
+                pendingExternalPlay = fileBean to subtitle
+                launchExternal(fileBean, subtitle, setPackage = null)
             },
             onLoadImage = { fileBean ->
                 fileViewModel.getImage(fileBean)

@@ -6,40 +6,39 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elvishew.xlog.XLog
 import com.shuyu.gsyvideoplayer.listener.GSYMediaPlayerListener
 import com.shuyu.gsyvideoplayer.player.PlayerFactory
+import dagger.hilt.android.lifecycle.HiltViewModel
+import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.SubtitleItem
-import github.zerorooot.nap511.ui.model.SubtitleUiState
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
-import github.zerorooot.nap511.ui.player.AudioGSYManager
+import github.zerorooot.nap511.data.model.uniqueId
+import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.data.repository.FileRepository
 import github.zerorooot.nap511.data.repository.SubtitleRepository
-import github.zerorooot.nap511.service.AudioService
 import github.zerorooot.nap511.platform.AudioEvent
 import github.zerorooot.nap511.platform.AudioEventBus
-import github.zerorooot.nap511.data.local.cache.FileCacheManager
+import github.zerorooot.nap511.platform.ExternalPlayerLauncher
+import github.zerorooot.nap511.platform.InstalledPlayer
+import github.zerorooot.nap511.platform.ToastProvider
+import github.zerorooot.nap511.service.AudioService
+import github.zerorooot.nap511.ui.model.SubtitleUiState
 import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
 import github.zerorooot.nap511.ui.navigation.inDirectory
-import github.zerorooot.nap511.data.network.client.UserSessionManager
+import github.zerorooot.nap511.ui.player.AudioGSYManager
+import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.subtitle.SubtitleDelegate
 import github.zerorooot.nap511.util.subtitle.SubtitleEntry
-import github.zerorooot.nap511.platform.ToastProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import github.zerorooot.nap511.data.model.uniqueId
-import github.zerorooot.nap511.util.ConfigKeyUtil
 import tv.danmaku.ijk.media.exo2.Exo2PlayerManager
 import java.io.File
+import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
 data class AudioPlaybackUiState(
@@ -68,6 +67,7 @@ class AudioViewModel @Inject constructor(
     val fileRepository: FileRepository,
     val subtitleRepository: SubtitleRepository,
     private val toastProvider: ToastProvider,
+    private val externalPlayerLauncher: ExternalPlayerLauncher,
 ) : AndroidViewModel(application) {
 
     var positionAfterAt: Boolean = false
@@ -100,6 +100,14 @@ class AudioViewModel @Inject constructor(
 
     private var progressJob: Job? = null
     private var playJob: Job? = null
+
+    /** 当前曲目文件名匹配的字幕/歌词（playAudio 切歌时计算；外部播放导出用；stop 清空）。
+     *  读写全在 AudioViewModel 内部（playAudio/stop/launchExternalPlayer），完全私有——
+     *  外部播放经 launchExternalPlayer 封装，字段无需对外暴露。
+     *  不用 currentLocalSubtitles.firstOrNull() 替代：该列表会被 loadSubtitles 覆写
+     *  （SubtitleDelegate.kt:62），firstOrNull 不再保证是文件名匹配项。 */
+    private var matchedSubtitle: SubtitleItem? = null
+
     private val videoManger: AudioGSYManager = AudioGSYManager.instance()
 
     val durationMs: Long
@@ -258,14 +266,9 @@ class AudioViewModel @Inject constructor(
         }
         // 自动加载字幕候选（目录收敛：仅当前歌曲所在目录的字幕参与匹配与编号）
         val localInDir = localSubtitles.inDirectory(fileBean.categoryId)
-        subtitleDelegate.updateLocalSubtitles(
-            listOfNotNull(
-                findMatchingSubtitle(
-                    fileBean.name,
-                    localInDir
-                )
-            )
-        )
+        val matched = findMatchingSubtitle(fileBean.name, localInDir)
+        matchedSubtitle = matched
+        subtitleDelegate.updateLocalSubtitles(listOfNotNull(matched))
 
         playJob = viewModelScope.launch {
             try {
@@ -285,17 +288,14 @@ class AudioViewModel @Inject constructor(
                         null            // overrideExtension (传 null 走自动媒体推断，切勿传 fileBean.name)
                     )
 
-                    // 自动匹配并加载同名本地字幕（与视频播放逻辑完全对齐；目录收敛复用 localInDir）
-                    if (automaticSubtitle && localInDir.isNotEmpty()) {
-                        val matched = findMatchingSubtitle(fileBean.name, localInDir)
-                        if (matched != null) {
-                            val targetFileId = fileBean.fileId
-                            XLog.i("AudioViewModel: 自动匹配到同名字幕: ${matched.name}，开始自动下载挂载")
-                            selectSubtitle(context.cacheDir, matched) { srtFile ->
-                                if (srtFile != null && currentMusic?.fileId == targetFileId) {
-                                    XLog.i("AudioViewModel: 自动加载字幕成功: ${matched.simpleName}")
-                                    toastProvider.showToast("自动加载字幕: ${matched.simpleName}")
-                                }
+                    // 自动匹配并加载同名本地字幕（与视频播放逻辑完全对齐；matched 为切歌分支留存的同名匹配字幕）
+                    if (automaticSubtitle && matched != null) {
+                        val targetFileId = fileBean.fileId
+                        XLog.i("AudioViewModel: 自动匹配到同名字幕: ${matched.name}，开始自动下载挂载")
+                        selectSubtitle(context.cacheDir, matched) { srtFile ->
+                            if (srtFile != null && currentMusic?.fileId == targetFileId) {
+                                XLog.i("AudioViewModel: 自动加载字幕成功: ${matched.simpleName}")
+                                toastProvider.showToast("自动加载字幕: ${matched.simpleName}")
                             }
                         }
                     }
@@ -313,6 +313,98 @@ class AudioViewModel @Inject constructor(
             }
         }
     }
+
+    // --- 外部播放（第三方播放器）：取链 / 让位 / 分派封装 / 字幕规则 ---
+
+    /**
+     * 外部播放取链：115 音乐 API 直链（与内置 playAudio 的 fileRepository.music 同源）。
+     * 失败返 null——Toast 收拢进 Launcher，不在此重复；
+     * CancellationException 原样上抛（页面离开的协程取消不是业务失败）。
+     */
+    suspend fun fetchExternalAudioUrl(fileBean: FileBean): String? = try {
+        fileRepository.music(fileBean.pickCode).ifBlank { null }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        XLog.w("AudioViewModel: fetchExternalAudioUrl failed, pickCode=${fileBean.pickCode}, err=${e.message}")
+        null
+    }
+
+    /**
+     * 外部播放让位钩子（两入口 onBeforeStart 共用）：暂停内置播放器并停掉前台
+     * 服务通知（外部播放期间通知栏无 nap511 通知）。幂等，重入安全。
+     * 只停服务不动播放器：发 ACTION_STOP（AudioService 仅 stopForeground+stopSelf，
+     * 播放器状态与进度保留；不用会清播放状态丢进度的 stop()）。返回后点播放经
+     * togglePlayPause/onPrepared 的 startAudioService 自动重建服务。
+     * 无条件停：不以「有曲目」代理「服务可能在跑」——切歌取链失败路径
+     * currentMusic 置 null 但服务未停（见 playAudio 失败分支），带条件门会致
+     * 外部播放期间通知滞留；服务未跑时 ACTION_STOP 瞬时拉起即停（该分支先于
+     * startForeground 即 stopSelf，不闪现通知），无害。
+     * 无条件 pause：不以 UI 态 isPlaying 代理「manager 实际在播」——
+     * isPlaying 经 AudioEventBus.SyncState 异步收敛，存在「manager 在播但
+     * isPlaying=false」的毫秒级窗口，带守卫会漏 pause 致双声道；
+     * GSYVideoBaseManager.pause() 有 null 守卫（GSYVideoBaseManager.java:694-698），
+     * VM 层 pause() 非播放态无副作用。
+     * stopAudioService 经 runCatching 包裹：targetSdk=37，用户在取链窗口（1–3s）
+     * 内切后台时本钩子延迟在后台触发，startService 可能受后台策略限制抛异常——
+     * 而 onBeforeStart 位于 dispatchAndLaunch 的 try 块外，未捕获异常会直接崩溃。
+     * pause 是防双声道的功能关键，停通知尽力而为：失败仅通知栏滞留旧态。
+     * 只 pause 不 cancel playJob：加载中被调起的抢跑由入口 isLoading 守卫拦截。
+     */
+    fun yieldForExternalPlay() {
+        // 无条件 pause + 停服务：理由见 KDoc「无条件停」/「无条件 pause」段
+        pause()
+        runCatching { stopAudioService() }
+    }
+
+    /**
+     * 「外部播放」统一入口（MusicDetailScreen 顶栏按钮 / 选择器重入共用）：
+     * 走 ExternalPlayerLauncher 单点分派。取链延迟到目标播放器确定后；
+     * 字幕 = 手动选择优先、无选择回退文件名匹配。
+     * 分派挂 viewModelScope（activity 级 VM）：用户在分派窗口内导航离开
+     * MusicDetail，分派仍会完成并调起外部播放器（内置音频已让位暂停）。
+     *
+     * 同名符号说明：VideoActivity.launchExternalVideo 为视频播放页入口
+     * （既有，仅视频）；本函数为音频外部播放入口（MusicDetailScreen）；
+     * FileScreen 的 launchExternal 为文件菜单入口（视频+音频）。
+     * 三者媒体范围交叉，勿望文生义。
+     */
+    fun launchExternalPlayer(
+        setPackage: String? = null,
+        onShowSheet: (List<InstalledPlayer>) -> Unit
+    ) {
+        // 点击时固化曲目与字幕：若留到协程内读取，点击与协程体执行之间切歌会
+        // 造成旧曲链接配新曲字幕的错配
+        val music = currentMusic ?: return
+        val subtitle = externalSubtitleFor(music)
+        viewModelScope.launch {
+            externalPlayerLauncher.dispatchAndLaunch(
+                urlProvider = { fetchExternalAudioUrl(music) },
+                mimeType = "audio/*",
+                mediaName = music.name,
+                subtitle = subtitle,
+                setPackage = setPackage,
+                onBeforeStart = { yieldForExternalPlay() },
+                onShowSheet = onShowSheet
+            )
+        }
+    }
+
+    // 字幕优先级规则单一事实源：当前曲目 →
+    // 手动选择优先（selected = 字幕面板手动选择或自动挂载，恒对应当前曲目，
+    // 切歌经 removeSubtitle 清空），无选择回退切歌留存匹配；非当前曲目 →
+    // candidates 内文件名匹配。MusicDetail 入口只传当前曲目（candidates 缺省空）；
+    // FileScreen 入口传当前列表作 candidates。
+    // 开关语义：手动选择的字幕恒传（不受「字幕自动加载」开关约束）；文件名匹配的
+    // 字幕受开关（automaticSubtitle，MainScreen 同步）把关——关时匹配返 null 不传
+    fun externalSubtitleFor(
+        fileBean: FileBean,
+        candidates: List<SubtitleItem> = emptyList()
+    ): SubtitleItem? =
+        if (currentMusic?.uniqueId == fileBean.uniqueId)
+            uiState.subtitle.selectedSubtitle ?: matchedSubtitle.takeIf { automaticSubtitle }
+        else
+            findMatchingSubtitle(fileBean.name, candidates).takeIf { automaticSubtitle }
 
     fun pause() {
         videoManger.pause()
@@ -356,6 +448,7 @@ class AudioViewModel @Inject constructor(
         playJob?.cancel()
         stopProgressTracker()
         removeSubtitle()
+        matchedSubtitle = null
         updatePlayback {
             copy(
                 currentMusic = null,

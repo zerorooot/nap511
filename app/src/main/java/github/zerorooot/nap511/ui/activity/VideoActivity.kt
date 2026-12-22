@@ -285,7 +285,7 @@ class VideoActivity : AppCompatActivity() {
             }
             // 外部播放按钮：现算地址走 ExternalPlayerLauncher 单点分派
             findViewById<View>(R.id.btn_external_play)?.setOnClickListener {
-                launchExternalPlayer()
+                launchExternalVideo()
             }
             // 加星按钮 (微胶囊按钮)
             findViewById<View>(R.id.btn_star)?.setOnClickListener {
@@ -348,7 +348,7 @@ class VideoActivity : AppCompatActivity() {
         findViewById<ComposeView>(R.id.player_picker_host).setContent {
             PlayerPickerHost(playerPicker) { pkg ->
                 // 选择器选中 → 以 setPackage 重入分派（绕过默认值判定，防死循环）
-                launchExternalPlayer(setPackage = pkg)
+                launchExternalVideo(setPackage = pkg)
             }
         }
 
@@ -555,7 +555,7 @@ class VideoActivity : AppCompatActivity() {
      *
      * @param setPackage 选择器重入选中的包名；null 走默认播放器分派
      */
-    private fun launchExternalPlayer(setPackage: String? = null) {
+    private fun launchExternalVideo(setPackage: String? = null) {
         val fileName = viewModel.uiState.value.videoInfo?.fileName.orEmpty()
         lifecycleScope.launch {
             externalPlayerLauncher.dispatchAndLaunch(
@@ -565,8 +565,8 @@ class VideoActivity : AppCompatActivity() {
                 // 重入路径取链一份（原初始+重入双份）
                 urlProvider = { viewModel.fetchExternalVideoUrl() },
                 mimeType = "video/*",
-                videoName = fileName,
-                subtitle = viewModel.matchingSubtitle(fileName),
+                mediaName = fileName,
+                subtitle = viewModel.externalSubtitle(fileName),
                 setPackage = setPackage,
                 // 音频焦点契约点 2：外部调起前重设，焦点丢失仅暂停不释放
                 preLaunch = { videoPlayer.isReleaseWhenLossAudio = false },
