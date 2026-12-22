@@ -165,10 +165,12 @@ class ExternalPlayerLauncher @Inject constructor(
             "ExternalPlayerLauncher: scan found ${players.size} players: " +
                     players.joinToString { it.packageName }
         )
-        // setPackage 重入路径绕过默认值判定；默认值为空或未安装时回落选择器
+        // setPackage 重入路径绕过默认值判定；默认值为空或未安装时回落选择器。
+        // 必须过滤 installed=false 的未安装代表条目：否则已卸载的默认
+        // 包名会在代表条目里命中 → 不回落选择器 → startActivity 抛异常 Toast「调起失败」卡住
         val targetPackage = setPackage
             ?: settings.defaultPlayerPackage.takeIf { pkg ->
-                players.any { it.packageName == pkg }
+                players.any { it.installed && it.packageName == pkg }
             }
         if (targetPackage == null) {
             // 扫描为空时回调空列表，由选择器内部渲染空态（权威口径，不 Toast 报错）
