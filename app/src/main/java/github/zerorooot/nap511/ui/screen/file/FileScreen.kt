@@ -159,7 +159,7 @@ fun FileScreen(
         isNotificationEnabled = context.isNotificationEnabled()
     }
 
-    // 外部存储权限：字幕导出到共享存储 /Subtitles/所需。
+    // 外部存储权限：字幕导出到共享存储 /Subtitles/（通道 A）所需。
     // 本界面仅承载分派前置检测回调（检测点 ②）：「字幕自动加载」打开且未授权时，
     // dispatchAndLaunch 经 onNeedStoragePermission 回调至此引导授权。「启用开关」检测
     // （检测点 ①，未授权阻止启用）在设置页 SettingScreen。API 30+「所有文件访问」特殊

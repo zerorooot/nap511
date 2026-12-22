@@ -572,7 +572,7 @@ class VideoActivity : AppCompatActivity() {
             externalPlayerLauncher.dispatchAndLaunch(
                 // 延迟取链：仍强制走解析 API 现取 CDN 直链（绕开
                 // videoLinkMode 与 m3u8 占位串：占位串走 115 主域敏感 API 端点，第三方
-                // 播放器请求模式易触发 115 风控；失败 Toast 收拢进 Launcher；
+                // 播放器请求模式易触发 115 风控）；失败 Toast 收拢进 Launcher；
                 // 重入路径取链一份（原初始+重入双份）
                 urlProvider = { viewModel.fetchExternalVideoUrl() },
                 mimeType = "video/*",
@@ -589,7 +589,7 @@ class VideoActivity : AppCompatActivity() {
     }
 
     /**
-     * 引导授权外部存储权限：
+     * 引导授权外部存储权限（dispatchAndLaunch 分派前置检测回调）：
      * API 30+ 跳「所有文件访问」设置页（MANAGE_EXTERNAL_STORAGE 特殊权限无系统弹窗）；
      * API 26-29 弹 WRITE_EXTERNAL_STORAGE 运行时权限框。字幕导出到共享存储 /Subtitles/ 所需
      */

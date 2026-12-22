@@ -95,7 +95,7 @@ data class SettingActions(
     val onResetConfig: () -> Unit,
     val onRestartApp: () -> Unit,
     val onClearFileCache: () -> Unit = {},
-    // 「字幕存SD卡」开关的存储权限门控：启用需外部存储写权限（通道 A
+    // 「字幕存内存卡」开关的存储权限门控：启用需外部存储写权限（通道 A
     // 写共享存储 /Subtitles/），未授权阻止启用并引导授权。默认 { true } / {} = 无门控，仅预览使用
     val hasStoragePermission: () -> Boolean = { true },
     val onRequestStoragePermission: () -> Unit = {}
@@ -186,7 +186,7 @@ fun SettingScreen(
     }
 
     // 外部存储权限运行时请求 Launcher（API 26-29 专用；API 30+ 走「所有文件访问」设置页
-    // 无需回调）。供「字幕自动加载」开关门控引导授权；
+    // 无需回调）。供「字幕自动加载」开关门控引导授权（通道 A）；
     // 结果不消费——门控读实时授权状态
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -314,7 +314,7 @@ fun SettingScreen(
                     toastProvider.showToast("重启中...")
                 }
             },
-            // 「字幕存SD卡」开关门控：启用需外部存储写权限，未授权阻止启用
+            // 「字幕存内存卡」开关门控：启用需外部存储写权限，未授权阻止启用
             // 并引导授权（API 30+ 跳「所有文件访问」设置页；26-29 弹运行时权限框）
             hasStoragePermission = { context.hasExternalStorageWriteAccess() },
             onRequestStoragePermission = {

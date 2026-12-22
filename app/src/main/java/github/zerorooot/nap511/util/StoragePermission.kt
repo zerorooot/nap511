@@ -16,7 +16,7 @@ import androidx.core.net.toUri
 import github.zerorooot.nap511.platform.ToastProvider
 
 /**
- * 外部存储写权限。
+ * 外部存储写权限（字幕导出到共享存储 /Subtitles/ 用，通道 A）。
  *
  * 参考通知权限「检测 → 引导授权」模式（[github.zerorooot.nap511.util.isNotificationEnabled]）：
  * - 检测：[Context.hasExternalStorageWriteAccess]，各检测点实时读取、不缓存状态；

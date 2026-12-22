@@ -119,7 +119,7 @@ private fun PlayerPickerSheet(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
             Text(
-                text = "播放 115 需 Cookie/UA 请求头，仅列出已单独适配的播放器；🚫 表示尚未安装",
+                text = "外链播放需要 Cookie/UA 请求头，仅列出已单独适配的播放器；🚫 表示尚未安装",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp)

@@ -106,7 +106,7 @@ data class SettingUiState(
 
     /** 自动加载字幕 Automatic subtitle */
     @SerializedName(ConfigKeyUtil.AUTOMATIC_SUBTITLE) val automaticSubtitle: Boolean = false,
-    /** 字幕存SD卡（通道 A，默认关）：调起第三方播放器时把字幕额外导出到共享目录 /Subtitles/ 供手动加载；需「所有文件访问」权限 */
+    /** 字幕存内存卡（通道 A，默认关）：调起第三方播放器时把字幕额外导出到共享目录 /Subtitles/ 供手动加载；需「所有文件访问」权限 */
     @SerializedName(ConfigKeyUtil.EXPORT_SUBTITLE_TO_SD) val exportSubtitleToSd: Boolean = false,
     /**
      * 视频循环模式：播完暂停 / 自动连播 / 列表循环 / 单集循环

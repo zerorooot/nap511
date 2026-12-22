@@ -286,7 +286,7 @@ class FileOpener(
      */
     /**
      * @param forceApi true 时绕开 videoLinkMode 设置强制走解析 API 取 CDN 直链
-     *                 
+     *                 （外部播放专用：m3u8 占位串走 115 主域敏感端点易触发风控）
      */
     private suspend fun resolveVideoUrl(
         fileBean: FileBean,
@@ -319,8 +319,8 @@ class FileOpener(
         }
 
     /**
-     * 外部播放取链前置：强制走解析 API 现取 CDN 直链（绕开 videoLinkMode 与 m3u8 占位串     * 降 115 风控触发。供 dispatchAndLaunch 的 urlProvider 延迟回调
-* 取链紧贴调起、直链不陈旧；
+     * 外部播放取链前置：强制走解析 API 现取 CDN 直链（绕开 videoLinkMode 与 m3u8 占位串     * 降 115 风控触发）。供 dispatchAndLaunch 的 urlProvider 延迟回调：
+     * 取链紧贴调起、直链不陈旧；
      * 失败返回 null——Toast 收拢进 Launcher，不在此重复；CancellationException 由
      * resolveVideoUrl 原样上抛（页面离开的协程取消不是业务失败）。
      *

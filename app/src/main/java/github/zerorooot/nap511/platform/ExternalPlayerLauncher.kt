@@ -42,7 +42,7 @@ data class InstalledPlayer(
  * 选择器条目能力差异附注（PlayerPickerSheet 第二行渲染）。
  * 知识源在 [ExternalPlayerLauncher.pickerNoteFor] 同处，UI 仅渲染、不持包名判定。
  * warning=true 表示可能导致播放失败的能力缺口（醒目色渲染，且选择器该行禁用不可点
- * ——红色警示 = 播不了，。
+ * ——红色警示 = 播不了）。
  */
 data class PickerNote(val text: String, val warning: Boolean)
 
@@ -72,8 +72,8 @@ class ExternalPlayerLauncher @Inject constructor(
      * **仅返回已适配应用**（注册表 ADAPTED_PLAYERS，判定见 [isAdapted]）：未适配播放器只有
      * 通用键、绝大多数不读取，列出只会造成「能选中却播不了」的误导，故不普遍列出。
      *
-     * 返回两部分：① 已安装的已适配应用（可点）；② 已适配但用户未安装的代表条目（installed=false     * 展示「系名 (包名)」、🚫 置灰不可点），让用户一眼看清「我们只支持这些、哪些还没装」
-     * 。已安装条目在前，未安装代表按注册表顺序追加；某系已装任一包
+     * 返回两部分：① 已安装的已适配应用（可点）；② 已适配但用户未安装的代表条目（installed=false     * 展示「系名 (包名)」、🚫 置灰不可点），让用户一眼看清「我们只支持这些、哪些还没装」。
+     * 已安装条目在前，未安装代表按注册表顺序追加；某系已装任一包
      * 则不再追加该系未安装代表（避免「装了 MX 又显示未装 MX」的矛盾）。
      */
     suspend fun scanPlayers(mimeType: String): List<InstalledPlayer> =
@@ -121,13 +121,13 @@ class ExternalPlayerLauncher @Inject constructor(
      *                    返回 null/空 → Toast + 中止（失败提示收拢在本方法）
      * @param mimeType 媒体 MIME 类型（扫描与分派共用；视频传 video 通配类型，音乐未来传音频通配类型）
      * @param videoName 视频文件名（通道 A 字幕落盘命名用，仅 subtitle != null 时消费）
-     * @param subtitle 开关打开时需导出的字幕项；null 静默跳过
+     * @param subtitle 开关打开时需导出的字幕项（两入口各自匹配后传入）；null 静默跳过
      * @param setPackage 选择器选中的包名：非 null 时直接 launch 该包、**绕过默认值判定**
      *                   （Sheet 重入路径，防 defaultPlayerPackage 未安装时再次弹 Sheet 死循环）；
      *                   null 时走默认播放器分派
      * @param preLaunch 入口层播放器实例状态重设钩子；有 GSY 实例在播的入口必须传入。
      *                  Launcher 不持播放器实例知识；钩子幂等，重入再调无害
-     * @param onNeedStoragePermission 主线程回调（内部已切 Main）：「字幕存SD卡」（通道 A）
+     * @param onNeedStoragePermission 主线程回调（内部已切 Main）：「字幕存内存卡」（通道 A）
      *                  打开且外部存储写权限未授予时，中止本次分派并回调由入口层引导授权；
      *                  通道 B（Intent content URI）无需权限、不触发本回调
      * @param onShowSheet 主线程回调（内部已切 Main），调用方无需切线程
@@ -144,7 +144,7 @@ class ExternalPlayerLauncher @Inject constructor(
     ) {
         preLaunch?.invoke()
         val settings = settingsRepository.settingUiStateFlow.value
-        // 分派前置检测：仅「字幕存SD卡」（通道 A）需落盘共享存储
+        // 分派前置检测：仅「字幕存内存卡」（通道 A）需落盘共享存储
         // /Subtitles/，写入需外部存储写权限（API 30+「所有文件访问」，26-29
         // WRITE_EXTERNAL_STORAGE）；通道 B（Intent content URI 传字幕）无需权限。
         // 选择播放器前检测：导出开关打开且未授权 → 回调入口层引导授权并中止本次分派（授权后重试）
@@ -218,7 +218,7 @@ class ExternalPlayerLauncher @Inject constructor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 attachAuthHeaders(convention)
                 // 播放器标题：不传时 MX 等播放器以 URL 末段作标题（115 直链尾段为 pickCode 串，
-                // ；MX 官方 API 与社区均认 "title" extra
+                // 显示异常）；MX 官方 API 与社区均认 "title" extra
                 if (videoName.isNotEmpty()) {
                     putExtra("title", videoName)
                 }
@@ -269,7 +269,7 @@ class ExternalPlayerLauncher @Inject constructor(
             return
         }
 
-        // 通道 A（默认关，「字幕存SD卡」开关 opt-in）：调起成功后异步 copyTo 外部目录；
+        // 通道 A（默认关，「字幕存内存卡」开关 opt-in）：调起成功后异步 copyTo 外部目录；
         // 导出失败静默不影响调起。开关关闭（默认）时字幕仅经通道 B（Intent content URI）
         // 直传，不落盘共享存储、无需权限。
         if (srtFile != null && settings.exportSubtitleToSd) {
@@ -288,8 +288,9 @@ class ExternalPlayerLauncher @Inject constructor(
     /**
      * 通道 A 专属落盘：下载/转码在共用前置已完成，此处仅 copyTo；任何失败静默记日志，绝不向上抛出。
      *
-     * 落盘位置唯一：共享存储 /storage/emulated/0/Subtitles/     * 只导出到该目录，失败不兜底）。历史三级优先已删除：MediaStore RELATIVE_PATH
-     * 仅标准目录（Download/Documents）可用；应用专属目录兜底路径隐蔽     * 用户无法在文件管理器直接找到。
+     * 落盘位置唯一：共享存储 /storage/emulated/0/Subtitles/，只导出到该目录，失败不兜底。
+     * 历史三级优先已删除：MediaStore RELATIVE_PATH 限制仅标准目录（Download/Documents）
+     * 可用；应用专属目录兜底路径隐蔽，用户无法在文件管理器直接找到。
      *
      * 前提：外部存储写权限已授予——dispatchAndLaunch 分派前置检测保证（「字幕自动加载」
      * 打开时选择播放器前检测、缺失即引导授权）。API 30+ File API 直写共享目录需
@@ -356,11 +357,11 @@ class ExternalPlayerLauncher @Inject constructor(
                 displayName = "MX Player",
                 representativePackage = "com.mxtech.videoplayer.ad",
                 attachHeaders = { intent, cookie, ua -> attachMxHeaders(intent, cookie, ua) },
-                // MX 2.5.1 字幕加载器 scheme 硬白名单（null/file/http/https/smb），content:// 静默丢弃
-// 不配字幕 key → 通道 B 对 MX 完全跳过（不发 subs、
-                // 不取 content URI、不 grantUriPermission），字幕只能走通道 A 同名匹配
+                // MX 2.5.1 字幕加载器 scheme 硬白名单（null/file/http/https/smb），content:// 静默丢弃：
+                // 不配字幕 key → 通道 B 对 MX 完全跳过（不发 subs、不取 content URI、
+                // 不 grantUriPermission），字幕只能走通道 A 同名匹配
                 note = { _ ->
-                    PickerNote("如需字幕，请在设置中开启「字幕存SD卡」", warning = false)
+                    PickerNote("如需字幕，请在设置中开启「字幕存内存卡」", warning = false)
                 }
             ),
             PlayerConvention(
@@ -369,9 +370,10 @@ class ExternalPlayerLauncher @Inject constructor(
                 representativePackage = "org.videolan.vlc",
                 attachHeaders = { intent, cookie, ua -> attachVlcHeaders(intent, cookie, ua) },
                 subtitleKey = "org.videolan.vlc.extra.SUBTITLE",
-                // VLC 不读取任何 headers extra（见 attachVlcHeaders），
-                // 无 Cookie 的 GET 被 115 CDN（AliyunOSS）403 拒绝 → Intent 调起无法播放 115 直链。
-                //                 note = { _ ->
+                // VLC 不读取任何 headers extra（见 attachVlcHeaders），无 Cookie 的 GET 被
+                // 115 CDN（AliyunOSS）403 拒绝 → Intent 调起无法播放 115 直链。
+                // 保留条目，选择器红色警示
+                note = { _ ->
                     PickerNote(
                         "VLC 不支持经 Intent 传请求头，115 直链需 Cookie 鉴权故无法播放",
                         warning = true
@@ -380,8 +382,8 @@ class ExternalPlayerLauncher @Inject constructor(
             ),
             // mpv 系（官方 is.xyz.mpv 与 mpvKt/mpvEx/Mpv∞ 等衍生版，包名均含 "mpv"）：
             // 衍生版名义上兼容 MX "headers" 扁平数组协议，实测部分（如 Mpv∞）并不读取
-            // headers；115 直链需 Cookie/UA 才能播，
-            // 不读 headers 的衍生版过不了鉴权；官方版 Intent 规范无 headers extra（该 extra 被忽略，见本条 note）；
+            // headers；115 直链需 Cookie/UA 才能播，不读 headers 的衍生版过不了鉴权；
+            // 官方版 Intent 规范无 headers extra（该 extra 被忽略，见本条 note）；
             // 字幕按 mpv-android 官方 Intent 规范 "subs"（ParcelableArray of Uri）+ "subs.enable"
             //（默认选中的字幕；Mpv∞ 缺此 key 时字幕只挂轨不激活，须同发），全系一致
             PlayerConvention(
@@ -398,8 +400,8 @@ class ExternalPlayerLauncher @Inject constructor(
                             "官方版不支持经 Intent 传请求头，115 直链需 Cookie 鉴权故无法播放；建议改用 mpvKt/mpvEx 等修改版",
                             warning = true
                         )
-                        // Mpv∞（app.infinity.mpvz）：—播放链路对 rmvb
-                        // 等老容器支持缺失（mp4/mkv 等主流容器正常）；亦不读 headers
+                        // Mpv∞（app.infinity.mpvz）：播放链路对 rmvb 等老容器支持缺失
+                        // （mp4/mkv 等主流容器正常）；亦不读 headers（115 直链需 Cookie/UA）
                         "app.infinity.mpvz" -> PickerNote(
                             "rmvb 等老容器可能不支持，mp4/mkv 等主流容器可正常播放",
                             warning = false
@@ -412,8 +414,7 @@ class ExternalPlayerLauncher @Inject constructor(
                     }
                 }
             ),
-            // MX headers 事实标准系：
-            // Reex / 恒星播放器 / nPlayer 均按 MX 扁平数组协议传 headers；
+            // MX headers 事实标准系：Reex / 恒星播放器 / nPlayer 均按 MX 扁平数组协议传 headers；
             // 字幕 key 无公开约定，EXTRA_STREAM 兜底（不生效则通道 A 手动加载保底）
             PlayerConvention(
                 matches = { it == "com.reex.player" },
@@ -462,10 +463,10 @@ class ExternalPlayerLauncher @Inject constructor(
         }
 
         /**
-         * VLC headers 附加（**防御性保留，**）：—
+         * VLC headers 附加——
          * ① VLC 3.x 最新 tag 与 master 源码检索：无任何读取 HTTP headers extra 的代码
          * （社区文章所称 "org.videolan.vlc.extra.HEADERS" Bundle / "extra_headers" HashMap 均为杜撰且互相矛盾）；
-         * ②  3.0.22-rc1 日志：GET 仅带 VLC 自身 UA、无 Cookie → AliyunOSS 403 → VLC 自动退出。
+         * ② VLC 3.0.22-rc1 日志：GET 仅带 VLC 自身 UA、无 Cookie → AliyunOSS 403 → VLC 自动退出。
          * 保留附加仅为假想修改版兜底；选择器已向用户红色警示。
          */
         private fun attachVlcHeaders(intent: Intent, cookie: String, userAgent: String) {
@@ -481,7 +482,7 @@ class ExternalPlayerLauncher @Inject constructor(
 
     /**
      * 按约定附加 Cookie/UA：115 直链需 Cookie 鉴权。
-     * MX 系与 MX 标准系 key 为社区反馈/非官方文档；VLC key 
+     * MX 系与 MX 标准系 key 为社区反馈/非官方文档；VLC key 从未存在
      * （attachVlcHeaders 仅防御性保留）。固定格式不做运行时探测。
      * convention 为 null（未适配播放器，选择器已过滤、正常不经 UI 到达）时附加通用键
      * （其唯一携带通道），不识别的播放器会忽略 extra，由用户在播放器内手动配置。
