@@ -1,5 +1,6 @@
 package github.zerorooot.nap511.ui.components.item
 
+import android.os.Environment
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HighlightOff
@@ -151,11 +152,7 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
     uiState: SettingUiState,
     onSaveConfig: (String, Any) -> Unit,
     repeatModeArray: Array<String>,
-    onActionClick: (String) -> Unit = {},
-    // 「字幕存内存卡」开关的存储权限门控：启用需外部存储写权限
-    //（通道 A 写共享存储 /Subtitles/），未授权阻止启用并引导授权。默认 { true } / {} = 无门控（预览/旧行为），SettingScreen 注入真实实现
-    hasStoragePermission: () -> Boolean = { true },
-    onRequestStoragePermission: () -> Unit = {}
+    onActionClick: (String) -> Unit = {}
 ) {
     item { PreferenceCategoryHeader("视频与音频") }
     item {
@@ -166,6 +163,28 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
             entries = repeatModeArray,
             entryValues = repeatModeArray,
             onValueSave = { onSaveConfig(ConfigKeyUtil.VIDEO_REPEAT_MODE, it) }
+        )
+    }
+    item {
+        // 默认第三方播放器：未设置显示「未设置，点击选择」，点击经 "PickDefaultPlayer" 分支扫描弹选择器
+        PreferenceItem(
+            title = "默认播放软件",
+            summary = if (uiState.defaultPlayerPackage.isEmpty()) {
+                "默认第三方播放器，当前未设置，点击选择"
+            } else {
+                "当前：${uiState.defaultPlayerPackage}"
+            },
+            onClick = { onActionClick("PickDefaultPlayer") },
+            trailing = if (uiState.defaultPlayerPackage.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onActionClick("ClearDefaultPlayer") }) {
+                        Icon(
+                            Icons.Outlined.HighlightOff,
+                            contentDescription = "清除默认播放器"
+                        )
+                    }
+                }
+            } else null
         )
     }
     item {
@@ -206,51 +225,18 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
             title = "字幕自动加载",
             summary = "播放视频或音频时自动加载同目录下的同名字幕（如果字幕存在）；调起第三方播放器时下载字幕并经 Intent 传递（content URI）",
             checked = uiState.automaticSubtitle,
-            // 通道 B（Intent content URI）无需存储权限，不再门控；
-            // SD 卡导出（通道 A）的权限门控移至下方「字幕存内存卡」开关
             onCheckedChange = { onSaveConfig(ConfigKeyUtil.AUTOMATIC_SUBTITLE, it) }
         )
     }
-    // 通道 A 子开关：仅「字幕自动加载」打开时有意义（字幕先经该开关下载、再导出），
-    // 关闭时隐藏，避免无效开关与无谓的权限引导；通道 A 默认关
-    if (uiState.automaticSubtitle) {
-        item {
-            SwitchPreferenceItem(
-                title = "字幕存内存卡",
-                summary = "调起第三方播放器时，将字幕额外导出到共享目录 /Subtitles/ 供播放器手动加载（需「所有文件访问」权限）；供无法经 Intent 读取字幕的播放器使用",
-                checked = uiState.exportSubtitleToSd,
-                // 启用需外部存储写权限（通道 A 写共享存储 /Subtitles/）：未授权阻止启用
-                // 并引导授权；关闭无权限要求，照常保存
-                onCheckedChange = { enabled ->
-                    if (enabled && !hasStoragePermission()) {
-                        onRequestStoragePermission()
-                    } else {
-                        onSaveConfig(ConfigKeyUtil.EXPORT_SUBTITLE_TO_SD, enabled)
-                    }
-                }
-            )
-        }
-    }
+    // 字幕下载保存子开关：仅「字幕自动加载」打开时有意义（字幕先经该开关下载、再导出），
+    // 关闭时隐藏，避免无效开关；默认关
     item {
-        // 默认第三方播放器：未设置显示「未设置，点击选择」，点击经 "PickDefaultPlayer" 分支扫描弹选择器
-        PreferenceItem(
-            title = "默认播放软件",
-            summary = if (uiState.defaultPlayerPackage.isEmpty()) {
-                "未设置，点击选择"
-            } else {
-                "当前：${uiState.defaultPlayerPackage}"
-            },
-            onClick = { onActionClick("PickDefaultPlayer") },
-            trailing = if (uiState.defaultPlayerPackage.isNotEmpty()) {
-                {
-                    IconButton(onClick = { onActionClick("ClearDefaultPlayer") }) {
-                        Icon(
-                            Icons.Outlined.HighlightOff,
-                            contentDescription = "清除默认播放器"
-                        )
-                    }
-                }
-            } else null
+        SwitchPreferenceItem(
+            title = "字幕下载保存",
+            summary = "调起第三方播放器时，将字幕额外导出到 ${Environment.DIRECTORY_DOWNLOADS}/Subtitles 目录，供无法经 Intent 读取字幕的播放器使用",
+            checked = uiState.exportSubtitleToSd,
+            enabled = uiState.automaticSubtitle,
+            onCheckedChange = { onSaveConfig(ConfigKeyUtil.EXPORT_SUBTITLE_TO_SD, it) }
         )
     }
     item {
@@ -565,9 +551,7 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
     uiState = uiState,
     onSaveConfig = actions.onSaveConfig,
     repeatModeArray = repeatModeArray,
-    onActionClick = actions.onActionClick,
-    hasStoragePermission = actions.hasStoragePermission,
-    onRequestStoragePermission = actions.onRequestStoragePermission
+    onActionClick = actions.onActionClick
 )
 
 fun LazyListScope.expandedScreenPreferenceItems(

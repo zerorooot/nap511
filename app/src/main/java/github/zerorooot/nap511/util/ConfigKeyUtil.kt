@@ -194,9 +194,8 @@ class ConfigKeyUtil {
         const val AUTOMATIC_SUBTITLE = "automaticSubtitle"
 
         /**
-         * 字幕存内存卡（通道 A）：调起第三方播放器时把字幕额外导出到共享目录
-         * /Subtitles/ 供播放器手动加载，需「所有文件访问」权限。默认关闭——字幕经
-         * Intent 直传播放器（通道 B，content URI），无需任何权限
+         * 字幕下载保存：导出字幕到 Download/Subtitles（MediaStore，无需权限）。
+         * 默认关闭——字幕经 Intent 直传播放器（content URI），无需任何权限
          */
         const val EXPORT_SUBTITLE_TO_SD = "exportSubtitleToSd"
 

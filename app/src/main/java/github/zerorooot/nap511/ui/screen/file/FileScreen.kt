@@ -71,7 +71,6 @@ import github.zerorooot.nap511.ui.viewmodel.FileViewModel
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.asScrollState
 import github.zerorooot.nap511.util.copy
-import github.zerorooot.nap511.util.guideStoragePermission
 import github.zerorooot.nap511.util.isNotificationEnabled
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -157,20 +156,6 @@ fun FileScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         isNotificationEnabled = context.isNotificationEnabled()
-    }
-
-    // 外部存储权限：字幕导出到共享存储 /Subtitles/（通道 A）所需。
-    // 本界面仅承载分派前置检测回调（检测点 ②）：「字幕自动加载」打开且未授权时，
-    // dispatchAndLaunch 经 onNeedStoragePermission 回调至此引导授权。「启用开关」检测
-    // （检测点 ①，未授权阻止启用）在设置页 SettingScreen。API 30+「所有文件访问」特殊
-    // 权限无系统弹窗、只能跳设置页；API 26-29 弹运行时权限框
-    val storagePermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) {
-        // 结果不消费：各检测点均读实时授权状态（isExternalStorageManager / checkSelfPermission）
-    }
-    val requestStoragePermission = remember(context, storagePermissionLauncher, toastProvider) {
-        { context.guideStoragePermission(toastProvider, storagePermissionLauncher) }
     }
 
     val isIgnoringBatteryOptimizations by fileViewModel.isIgnoringBatteryOptimizations.collectAsStateWithLifecycle()
@@ -335,7 +320,6 @@ fun FileScreen(
                     videoName = fileBean.name,
                     subtitle = subtitle,
                     setPackage = pkg,
-                    onNeedStoragePermission = { requestStoragePermission() }
                 ) { }
                 fileViewModel.setRefreshingStatus(false)
             }
@@ -602,7 +586,6 @@ fun FileScreen(
                         mimeType = "video/*",
                         videoName = fileBean.name,
                         subtitle = subtitle,
-                        onNeedStoragePermission = { requestStoragePermission() }
                     ) { list ->
                         // 选择器先弹零请求：清刷新态 + 弹 Sheet（默认播放器路径无此回调，
                         // 由 dispatch 返回后清理）

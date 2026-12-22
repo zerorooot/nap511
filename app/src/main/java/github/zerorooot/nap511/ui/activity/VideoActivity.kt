@@ -13,7 +13,6 @@ import android.view.WindowManager
 import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.platform.ComposeView
@@ -48,7 +47,6 @@ import github.zerorooot.nap511.ui.player.PlayerPickerHost
 import github.zerorooot.nap511.ui.player.PlayerPickerHolder
 import github.zerorooot.nap511.ui.player.MyGSYVideoPlayer
 import github.zerorooot.nap511.util.ConfigKeyUtil
-import github.zerorooot.nap511.util.guideStoragePermission
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.data.network.client.VideoErrorMapper
 import github.zerorooot.nap511.data.network.client.isHandledException
@@ -79,15 +77,6 @@ class VideoActivity : AppCompatActivity() {
     /** 第三方播放器调起器（扫描/分派/调起/字幕导出单点） */
     @Inject
     lateinit var externalPlayerLauncher: ExternalPlayerLauncher
-
-    /**
-     * 外部存储权限运行时请求结果回调（API 26-29 专用；API 30+ 走设置页无需回调）。
-     * 属性初始化器在 onCreate 前执行，满足注册须早于 STARTED 的约束；
-     * 结果不消费——分派前置检测读实时授权状态
-     */
-    private val storagePermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
 
     /** 视频播放业务逻辑与状态管理 ViewModel */
     private val viewModel: VideoViewModel by viewModels()
@@ -581,20 +570,9 @@ class VideoActivity : AppCompatActivity() {
                 setPackage = setPackage,
                 // 音频焦点契约点 2：外部调起前重设，焦点丢失仅暂停不释放
                 preLaunch = { videoPlayer.isReleaseWhenLossAudio = false },
-                // 分派前置权限检测回调：「字幕自动加载」打开且未授权时中止分派并引导授权
-                onNeedStoragePermission = { requestStoragePermission() },
                 onShowSheet = { list -> playerPicker.onShowSheet(list) }
             )
         }
-    }
-
-    /**
-     * 引导授权外部存储权限（dispatchAndLaunch 分派前置检测回调）：
-     * API 30+ 跳「所有文件访问」设置页（MANAGE_EXTERNAL_STORAGE 特殊权限无系统弹窗）；
-     * API 26-29 弹 WRITE_EXTERNAL_STORAGE 运行时权限框。字幕导出到共享存储 /Subtitles/ 所需
-     */
-    private fun requestStoragePermission() {
-        guideStoragePermission(toastProvider, storagePermissionLauncher)
     }
 
     /**

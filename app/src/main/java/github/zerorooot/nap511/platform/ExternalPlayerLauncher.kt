@@ -1,11 +1,14 @@
 package github.zerorooot.nap511.platform
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Parcelable
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.elvishew.xlog.XLog
@@ -15,7 +18,6 @@ import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.data.repository.SettingsRepository
 import github.zerorooot.nap511.data.repository.SubtitleRepository
 import github.zerorooot.nap511.util.ConfigKeyUtil
-import github.zerorooot.nap511.util.hasExternalStorageWriteAccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -127,9 +129,6 @@ class ExternalPlayerLauncher @Inject constructor(
      *                   null 时走默认播放器分派
      * @param preLaunch 入口层播放器实例状态重设钩子；有 GSY 实例在播的入口必须传入。
      *                  Launcher 不持播放器实例知识；钩子幂等，重入再调无害
-     * @param onNeedStoragePermission 主线程回调（内部已切 Main）：「字幕存内存卡」（通道 A）
-     *                  打开且外部存储写权限未授予时，中止本次分派并回调由入口层引导授权；
-     *                  通道 B（Intent content URI）无需权限、不触发本回调
      * @param onShowSheet 主线程回调（内部已切 Main），调用方无需切线程
      */
     suspend fun dispatchAndLaunch(
@@ -139,23 +138,10 @@ class ExternalPlayerLauncher @Inject constructor(
         subtitle: SubtitleItem? = null,
         setPackage: String? = null,
         preLaunch: (() -> Unit)? = null,
-        onNeedStoragePermission: () -> Unit,
         onShowSheet: (List<InstalledPlayer>) -> Unit
     ) {
         preLaunch?.invoke()
         val settings = settingsRepository.settingUiStateFlow.value
-        // 分派前置检测：仅「字幕存内存卡」（通道 A）需落盘共享存储
-        // /Subtitles/，写入需外部存储写权限（API 30+「所有文件访问」，26-29
-        // WRITE_EXTERNAL_STORAGE）；通道 B（Intent content URI 传字幕）无需权限。
-        // 选择播放器前检测：导出开关打开且未授权 → 回调入口层引导授权并中止本次分派（授权后重试）
-        if (settings.automaticSubtitle && settings.exportSubtitleToSd && !context.hasExternalStorageWriteAccess()) {
-            XLog.w(
-                "ExternalPlayerLauncher: storage permission missing (exportSubtitleToSd=on), " +
-                        "abort dispatch to request permission"
-            )
-            withContext(Dispatchers.Main) { onNeedStoragePermission() }
-            return
-        }
         val players = scanPlayers(mimeType)
         XLog.i(
             "ExternalPlayerLauncher: dispatch start, mimeType=$mimeType, " +
@@ -269,51 +255,65 @@ class ExternalPlayerLauncher @Inject constructor(
             return
         }
 
-        // 通道 A（默认关，「字幕存内存卡」开关 opt-in）：调起成功后异步 copyTo 外部目录；
-        // 导出失败静默不影响调起。开关关闭（默认）时字幕仅经通道 B（Intent content URI）
-        // 直传，不落盘共享存储、无需权限。
+        // 字幕导出（默认关，「字幕下载保存」开关 opt-in）：调起成功后异步写入公共 Download/Subtitles；
+        // 成功/失败均 Toast 告知用户，导出失败不影响调起。
         if (srtFile != null && settings.exportSubtitleToSd) {
             exportScope.launch {
                 val exported = exportSubtitle(srtFile, videoName)
-                if (exported == null) {
-                    XLog.w("ExternalPlayerLauncher: subtitle export failed, video=$videoName")
+                if (exported) {
+                    XLog.i("ExternalPlayerLauncher: subtitle exported to $subtitleDownloadDir, video=$videoName")
+                    toastProvider.showToast("字幕已保存到 $subtitleDownloadDir ")
                 } else {
-                    XLog.i("ExternalPlayerLauncher: subtitle exported to $exported")
-                    toastProvider.showToast("字幕已导出到 $exported，请在播放器内手动加载")
+                    XLog.w("ExternalPlayerLauncher: subtitle export failed, video=$videoName")
+                    toastProvider.showToast("字幕保存失败")
                 }
             }
         }
     }
 
+    /** 字幕导出目标：公共下载目录下的 Subtitles 子目录，用户可在文件管理器直接找到 */
+    private val subtitleDownloadDir = "${Environment.DIRECTORY_DOWNLOADS}/Subtitles"
+
     /**
-     * 通道 A 专属落盘：下载/转码在共用前置已完成，此处仅 copyTo；任何失败静默记日志，绝不向上抛出。
+     * 字幕落盘：下载/转码在共用前置已完成，此处仅写入公共 Download/Subtitles。
+     * API 29+ 用 MediaStore.Downloads（免权限）；API 26-28 用 File API 直写。
      *
-     * 落盘位置唯一：共享存储 /storage/emulated/0/Subtitles/，只导出到该目录，失败不兜底。
-     * 历史三级优先已删除：MediaStore RELATIVE_PATH 限制仅标准目录（Download/Documents）
-     * 可用；应用专属目录兜底路径隐蔽，用户无法在文件管理器直接找到。
+     * @return 是否成功
      *
-     * 前提：外部存储写权限已授予——dispatchAndLaunch 分派前置检测保证（「字幕自动加载」
-     * 打开时选择播放器前检测、缺失即引导授权）。API 30+ File API 直写共享目录需
-     * 「所有文件访问」权限，未授予抛 EPERM。
-     *
-     * @return 落盘位置描述（用于 Toast 告知用户），失败返回 null
-     *
-     * 私有实现细节，非公开能力：导出仅由 launch 流程调用（单一调用方）     * 防止后续误当独立功能复用。
+     * 私有实现细节，非公开能力：导出仅由 launch 流程调用。
      */
-    private fun exportSubtitle(srtFile: File, videoName: String): String? {
-        // 共用前置返回的是转码后 SRT（ASS/SSA→SRT，ready_<id>.srt），扩展名一律 .srt——
-        // 不用 item.ext，ASS 源会误标 .ass
+    private fun exportSubtitle(srtFile: File, videoName: String): Boolean {
+        // 共用前置返回的是转码后 SRT，扩展名一律 .srt——不用 item.ext，ASS 源会误标 .ass
         val fileName = "$videoName.srt"
-        val target = File(Environment.getExternalStorageDirectory(), "Subtitles/$fileName")
         return try {
-            target.parentFile?.mkdirs()
-            srtFile.copyTo(target, overwrite = true)
-            XLog.i("ExternalPlayerLauncher: subtitle exported: ${target.absolutePath}")
-            target.absolutePath
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/x-subrip")
+                    put(MediaStore.Downloads.RELATIVE_PATH, subtitleDownloadDir)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return false
+                try {
+                    context.contentResolver.openOutputStream(uri).use { out ->
+                        if (out == null) return false
+                        srtFile.inputStream().use { it.copyTo(out) }
+                    }
+                } finally {
+                    // 写完必须清除 IS_PENDING，否则文件在文件管理器中不可见
+                    val pending = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                    context.contentResolver.update(uri, pending, null, null)
+                }
+            } else {
+                val target = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Subtitles/$fileName")
+                target.parentFile?.mkdirs()
+                srtFile.copyTo(target, overwrite = true)
+            }
+            true
         } catch (e: Exception) {
-            // 前置检测已保证授权，失败属异常场景（如会话中途权限被撤销）：静默记日志不影响调起
-            XLog.w("ExternalPlayerLauncher: export to Subtitles failed: ${e.message}")
-            null
+            XLog.w("ExternalPlayerLauncher: export subtitle failed: ${e.message}")
+            false
         }
     }
 
@@ -361,7 +361,7 @@ class ExternalPlayerLauncher @Inject constructor(
                 // 不配字幕 key → 通道 B 对 MX 完全跳过（不发 subs、不取 content URI、
                 // 不 grantUriPermission），字幕只能走通道 A 同名匹配
                 note = { _ ->
-                    PickerNote("如需字幕，请在设置中开启「字幕存内存卡」", warning = false)
+                    PickerNote("如需字幕，请在设置中开启「字幕下载保存」", warning = false)
                 }
             ),
             PlayerConvention(
