@@ -6,7 +6,6 @@ import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import coil.imageLoader
 import github.zerorooot.nap511.data.local.cache.CacheEvent
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.FileBean
@@ -27,6 +26,7 @@ import github.zerorooot.nap511.platform.AndroidServiceBridge
 import github.zerorooot.nap511.platform.AppStringProvider
 import github.zerorooot.nap511.platform.ExternalPlayerLauncher
 import github.zerorooot.nap511.platform.FileNavigator
+import github.zerorooot.nap511.platform.ThumbnailPathResolver
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.platform.parseDeepLink
 import github.zerorooot.nap511.ui.model.FileContentUiState
@@ -48,7 +48,6 @@ import github.zerorooot.nap511.ui.viewmodel.store.TorrentCacheStore
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.LazyScrollState
 import github.zerorooot.nap511.util.copy
-import github.zerorooot.nap511.util.resolveCoilCacheUrl
 import github.zerorooot.nap511.worker.UnzipQueueManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,6 +80,7 @@ class FileViewModel @Inject constructor(
     private val toastProvider: ToastProvider,
     val stringProvider: AppStringProvider,
     private val unzipQueueManager: UnzipQueueManager,
+    private val thumbnailPathResolver: ThumbnailPathResolver,
     // 构造注入并暴露：FileScreen 经 fileViewModel 取用（外部播放分派）
     val externalPlayerLauncher: ExternalPlayerLauncher,
 ) : AndroidViewModel(application), FileNavigator {
@@ -314,11 +314,7 @@ class FileViewModel @Inject constructor(
 
         resolveThumbJob?.cancel()
         resolveThumbJob = viewModelScope.launch {
-            val imageLoader = context.imageLoader
-            val entries = targetKeys.associateWith { key ->
-                imageLoader.resolveCoilCacheUrl(key) ?: ""
-            }
-            thumbLocalPathStore.putAll(entries)
+            thumbLocalPathStore.putAll(thumbnailPathResolver.resolveAll(targetKeys))
         }
     }
 
@@ -347,10 +343,6 @@ class FileViewModel @Inject constructor(
         )
     }
 
-    fun setListLocationAndClickCache(index: Int, state: LazyScrollState) {
-        val fileBean = fileBeanList.getOrNull(index) ?: return
-        setListLocationAndClickCache(fileBean, state)
-    }
 
     // 状态与弹窗控制
     fun setRefreshingStatus(status: Boolean) = stateHolder.setRefreshing(status)
@@ -467,14 +459,12 @@ class FileViewModel @Inject constructor(
     }
 
     fun select(fileBean: FileBean) = browserModule.select(fileBean)
-    fun select(index: Int) = browserModule.select(index)
     fun selectToUp() = browserModule.selectToUp()
     fun selectToDown() = browserModule.selectToDown()
     fun selectReverse() = browserModule.selectReverse()
     fun toggleSelectAll() = browserModule.toggleSelectAll()
     fun clearSelection() = browserModule.clearSelection()
     fun startMultiSelect(fileBean: FileBean) = browserModule.startMultiSelect(fileBean)
-    fun startMultiSelect(index: Int) = browserModule.startMultiSelect(index)
     fun recoverFromLongPress() = browserModule.recoverFromLongPress()
 
     // 文件操作（增删改移）
@@ -491,9 +481,6 @@ class FileViewModel @Inject constructor(
     fun starMultiple() = viewModelScope.launch { mutatorModule.starMultiple() }
     fun topMultiple() = viewModelScope.launch { mutatorModule.topMultiple() }
 
-    fun deleteOrphansAndExpiredFile() = viewModelScope.launch {
-        syncModule.deleteOrphansAndExpiredFile()
-    }
 
     fun cut(targetBean: FileBean? = null) = mutatorModule.cut(targetBean)
     fun cancelCut() = mutatorModule.cancelCut()

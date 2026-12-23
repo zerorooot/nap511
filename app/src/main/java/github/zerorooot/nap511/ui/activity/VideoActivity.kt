@@ -624,6 +624,11 @@ class VideoActivity : AppCompatActivity() {
             }
 
             // 尝试获取底层 ExoPlayer 实例及其错误对象
+            // 排查记录：Exo2PlayerManager.getMediaPlayer() 返回的是
+            // IjkExo2MediaPlayer（ijk 的 IMediaPlayer，并非 ExoPlayer 子类），真正的 ExoPlayer
+            // 在其 protected 字段 mInternalPlayer 中且无公开 getter，因此下面的 as? ExoPlayer
+            // 恒为 null，isHandledException 实际不会命中。如需拿 PlaybackException 详情
+            // （message/cause 链，排查解析类错误的关键）需反射读取 mInternalPlayer。
             val playerManager = videoPlayer.gsyVideoManager.player as? Exo2PlayerManager
             val exoPlayer = playerManager?.mediaPlayer as? ExoPlayer
             val exoError = exoPlayer?.playerError

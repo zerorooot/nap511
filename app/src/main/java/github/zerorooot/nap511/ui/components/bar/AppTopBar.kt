@@ -473,13 +473,13 @@ fun TopAppBarSearch(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onCloseSearch: () -> Unit,
-    matchCount: Int,
-    currentMatchIndex: Int,
-    onPrevMatch: () -> Unit,
-    onNextMatch: () -> Unit,
+    matchCount: Int? = null,               // null：过滤模式，隐藏命中计数与上/下箭头
+    currentMatchIndex: Int = 0,
+    onPrevMatch: () -> Unit = {},
+    onNextMatch: () -> Unit = {},
     modifier: Modifier = Modifier,
     placeholderText: String = "搜索...",
-    focusRequester: FocusRequester
+    focusRequester: FocusRequester? = null // null：不绑定焦点
 ) {
     BaseTopAppBar(
         modifier = modifier,
@@ -497,7 +497,7 @@ fun TopAppBarSearch(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focusRequester)
+                    .let { m -> focusRequester?.let { m.focusRequester(it) } ?: m }
             )
         },
         navigationIcon = {
@@ -506,24 +506,26 @@ fun TopAppBarSearch(
             }
         },
         actions = {
-            val countText = if (matchCount == 0) "0/0" else "${currentMatchIndex + 1}/$matchCount"
-            Text(
-                text = countText,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-            IconButton(
-                onClick = onPrevMatch,
-                enabled = matchCount > 0
-            ) {
-                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "上一个")
-            }
-            IconButton(
-                onClick = onNextMatch,
-                enabled = matchCount > 0
-            ) {
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "下一个")
+            matchCount?.let { count ->
+                val countText = if (count == 0) "0/0" else "${currentMatchIndex + 1}/$count"
+                Text(
+                    text = countText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                IconButton(
+                    onClick = onPrevMatch,
+                    enabled = count > 0
+                ) {
+                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "上一个")
+                }
+                IconButton(
+                    onClick = onNextMatch,
+                    enabled = count > 0
+                ) {
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "下一个")
+                }
             }
         }
     )

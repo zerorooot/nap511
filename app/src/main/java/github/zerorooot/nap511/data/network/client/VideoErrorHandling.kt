@@ -170,6 +170,18 @@ object VideoErrorMapper {
         ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE to "视频数据读取出错",
 
         // 解析错误 (文件格式问题)
+        //
+        // 排查记录（"播放失败 播放列表文件已损坏"）：
+        // 个别 FLV 文件在 115 只有 HLS 转码流（直链/解析两种模式最终都落到
+        // 115.com/api/video/m3u8/{pickCode}.m3u8），而 115 转码侧存在缺陷——转码产出的
+        // 媒体播放列表含负值 #EXTINF（实测 #EXTINF:-4.307178）。media3 的 HLS 解析器用正则
+        // "#EXTINF:([\d\.]+)" 匹配时长、不接受负号，直接抛 PlaylistParsingException，
+        // 即下面的 ERROR_CODE_PARSING_MANIFEST_MALFORMED。
+        // 这类文件在 115 网页端可正常播放（自家播放器容错），属 115 资源侧限制；
+        // 已评估并决定不做 app 侧改写播放列表的兜底（不为 115 的脏数据擦屁股），
+        // 受影响文件可引导用户走外部播放器。
+        // 另注：VideoErrorInterceptor 按 Content-Type 检测错误响应，对"媒体类
+        // Content-Type + 非法内容"（如本例）是盲区，不会触发网络错误日志。
         ERROR_CODE_PARSING_CONTAINER_MALFORMED to "视频文件已损坏",
         ERROR_CODE_PARSING_MANIFEST_MALFORMED to "播放列表文件已损坏",
         ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED to "不支持该视频文件格式",

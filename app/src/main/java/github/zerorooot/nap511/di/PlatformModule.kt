@@ -3,7 +3,8 @@ package github.zerorooot.nap511.di
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import com.elvishew.xlog.XLog
+import coil.ImageLoader
+import coil.imageLoader
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -14,6 +15,8 @@ import github.zerorooot.nap511.data.repository.settingDataStore
 import github.zerorooot.nap511.platform.AndroidAppStringProvider
 import github.zerorooot.nap511.platform.AndroidToastProvider
 import github.zerorooot.nap511.platform.AppStringProvider
+import github.zerorooot.nap511.platform.CoilThumbnailPathResolver
+import github.zerorooot.nap511.platform.ThumbnailPathResolver
 import github.zerorooot.nap511.platform.ToastProvider
 import javax.inject.Singleton
 
@@ -34,11 +37,21 @@ abstract class PlatformModule {
     @Singleton
     abstract fun bindStringProvider(impl: AndroidAppStringProvider): AppStringProvider
 
+    @Binds
+    @Singleton
+    abstract fun bindThumbnailPathResolver(impl: CoilThumbnailPathResolver): ThumbnailPathResolver
+
     companion object {
         @Provides
         @Singleton
         fun provideSettingsDataStore(@ApplicationContext context: Context): DataStore<Preferences> {
             return context.settingDataStore
         }
+
+        /** 暴露 Coil 全局 ImageLoader 单例（NapApplication 定制工厂产物），供依赖注入使用 */
+        @Provides
+        @Singleton
+        fun provideImageLoader(@ApplicationContext context: Context): ImageLoader =
+            context.imageLoader
     }
 }

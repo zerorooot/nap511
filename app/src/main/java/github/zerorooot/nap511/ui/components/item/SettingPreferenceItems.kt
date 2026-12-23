@@ -6,401 +6,479 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HighlightOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.ui.model.SettingUiState
 import github.zerorooot.nap511.ui.screen.setting.SettingActions
 import github.zerorooot.nap511.util.ConfigKeyUtil
 
 /**
+ * 单条设置项定义：
+ * - title/summary 用于搜索匹配（所见即所搜：动态 summary 按当前展示文本参与匹配）；
+ * - content 为渲染 lambda，回传 title/summary，避免文案双写。
+ */
+class SettingEntry(
+    val title: String,
+    val summary: String = "",
+    val content: @Composable (title: String, summary: String) -> Unit
+)
+
+/**
+ * 匹配规则唯一实现：忽略大小写子串匹配；空 query 恒命中。
+ * 契约：query 由调用方（SettingContent 防抖块）预先 trim，此处不再重复处理。
+ * internal 便于单元测试（构造 SettingEntry 不执行 composable lambda，纯 JVM 可测）。
+ */
+internal fun SettingEntry.matches(query: String): Boolean =
+    query.isBlank() ||
+        title.contains(query, ignoreCase = true) ||
+        summary.contains(query, ignoreCase = true)
+
+/**
+ * 设置分组统一渲染入口（过滤逻辑唯一收敛点）：
+ * - query 非空时按 title/summary 过滤；整组无命中则连分组标题一起隐藏；
+ * - item 以 entry.title 为 key（7 组共 49 个条目 title 全部唯一）：
+ *   过滤导致条目位移时，条目内部 remember 状态（如 EditTextPreferenceItem.showDialog）
+ *   跟随条目本身，不会串位到相邻条目；
+ * - @return 本组是否发射了设置项，供调用方聚合「全部无命中」空态。
+ */
+fun LazyListScope.settingCategory(
+    query: String,
+    header: String,
+    entries: List<SettingEntry>
+): Boolean {
+    val visible = entries.filter { it.matches(query) }
+    if (visible.isEmpty()) return false
+    item { PreferenceCategoryHeader(header) }
+    visible.forEach { entry ->
+        item(key = entry.title) { entry.content(entry.title, entry.summary) }
+    }
+    return true
+}
+
+/**
  * 账号与安全 设置项分组
  */
 fun LazyListScope.accountSecurityPreferenceItems(
     uiState: SettingUiState,
-    onSaveConfig: (String, Any) -> Unit,
-    onActionClick: (String) -> Unit
-) {
-    item { PreferenceCategoryHeader("账号与凭据") }
-//    item {
-//        EditTextPreferenceItem(
-//            title = "用户 ID",
-//            summary = uiState.uid,
-//            value = uiState.uid,
-//            enabled = false,
-//            onValueSave = {}
-//        )
-//    }
-    item {
-        EditTextPreferenceItem(
-            title = "账号 Cookie",
-            summary = "点击修改登录凭证",
-            value = uiState.cookie,
-            onValueSave = {
-                UserSessionManager.updateCookie(it)
-                onSaveConfig(ConfigKeyUtil.COOKIE, it)
-            }
-        )
-    }
-    item {
-        EditTextPreferenceItem(
-            title = "安全操作密钥",
-            summary = "清空回收站时输入的数字密码",
-            value = uiState.password,
-            isNumber = true,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.PASSWORD, it) }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "应用登录页面",
-            summary = "进入应用登录页面，重新登录",
-            onClick = { onActionClick("Login") }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "网页Web页面",
-            summary = "进入网页版115客户端",
-            onClick = { onActionClick("Web") }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "生成同步口令",
-            summary = "生成局域网同步二维码与口令",
-            onClick = { onActionClick("GenerateSyncQr") }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "扫码同步导入",
-            summary = "扫描另一台 nap511 客户端的同步码",
-            onClick = { onActionClick("ScanSyncQr") }
-        )
-    }
-}
+    actions: SettingActions,
+    query: String = ""
+) = settingCategory(
+    query = query,
+    header = "账号与凭据",
+    entries = listOf(
+        SettingEntry("账号 Cookie", "点击修改登录凭证") { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.cookie,
+                onValueSave = {
+                    UserSessionManager.updateCookie(it)
+                    actions.onSaveConfig(ConfigKeyUtil.COOKIE, it)
+                }
+            )
+        },
+        SettingEntry("安全操作密钥", "清空回收站时输入的数字密码") { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.password,
+                isNumber = true,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.PASSWORD, it) }
+            )
+        },
+        SettingEntry("应用登录页面", "进入应用登录页面，重新登录") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("Login") }
+            )
+        },
+        SettingEntry("网页Web页面", "进入网页版115客户端") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("Web") }
+            )
+        },
+        SettingEntry("生成同步口令", "生成局域网同步二维码与口令") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("GenerateSyncQr") }
+            )
+        },
+        SettingEntry("扫码同步导入", "扫描另一台 nap511 客户端的同步码") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("ScanSyncQr") }
+            )
+        }
+    )
+)
 
 /**
  * 下载与 Aria2 设置项分组
  */
 fun LazyListScope.downloadAria2PreferenceItems(
     uiState: SettingUiState,
-    onSaveConfig: (String, Any) -> Unit,
-    onActionClick: (String) -> Unit
-) {
-    item { PreferenceCategoryHeader("Aria2 与离线配置") }
-    item {
-        EditTextPreferenceItem(
-            title = "Aria2 RPC 地址",
-            summary = uiState.aria2Url,
-            value = uiState.aria2Url,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.ARIA2_URL, it) }
-        )
-    }
-    item {
-        EditTextPreferenceItem(
-            title = "Aria2 授权密钥",
-            summary = "若无密码请留空",
-            value = uiState.aria2Token,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.ARIA2_TOKEN, it) }
-        )
-    }
-    item {
-        EditTextPreferenceItem(
-            title = "默认离线保存目录",
-            summary = if (uiState.defaultOfflinePath.isEmpty()) "长按目录可设置为默认位置" else "默认离线位置为: ${uiState.defaultOfflinePath}",
-            value = uiState.defaultOfflineCid,
-            label = "文件夹CID",
-            onValueSave = { onSaveConfig(ConfigKeyUtil.DEFAULT_OFFLINE_CID, it) }
-        )
-    }
-    item {
-        EditTextPreferenceItem(
-            title = "离线任务延迟时间",
-            summary = "延迟 ${uiState.defaultOfflineTime} 分钟后统一提交离线下载",
-            value = uiState.defaultOfflineTime,
-            isNumber = true,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.DEFAULT_OFFLINE_TIME, it) }
-        )
-    }
-    item {
-        EditTextPreferenceItem(
-            title = "暂存未下任务链接",
-            summary = if (uiState.currentOfflineTask.isEmpty()) {
+    actions: SettingActions,
+    query: String = ""
+) = settingCategory(
+    query = query,
+    header = "Aria2 与离线配置",
+    entries = listOf(
+        SettingEntry("Aria2 RPC 地址", uiState.aria2Url) { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.aria2Url,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.ARIA2_URL, it) }
+            )
+        },
+        SettingEntry("Aria2 授权密钥", "若无密码请留空") { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.aria2Token,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.ARIA2_TOKEN, it) }
+            )
+        },
+        SettingEntry(
+            "默认离线保存目录",
+            if (uiState.defaultOfflinePath.isEmpty()) "长按目录可设置为默认位置" else "默认离线位置为: ${uiState.defaultOfflinePath}"
+        ) { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.defaultOfflineCid,
+                label = "文件夹CID",
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.DEFAULT_OFFLINE_CID, it) }
+            )
+        },
+        SettingEntry("离线任务延迟时间", "延迟 ${uiState.defaultOfflineTime} 分钟后统一提交离线下载") { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.defaultOfflineTime,
+                isNumber = true,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.DEFAULT_OFFLINE_TIME, it) }
+            )
+        },
+        SettingEntry(
+            "暂存未下任务链接",
+            if (uiState.currentOfflineTask.isEmpty()) {
                 "当前无暂存的离线任务"
             } else {
                 "共有 ${uiState.currentOfflineTask.split("\n").size} 个任务等待提交"
-            },
-            value = uiState.currentOfflineTask,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.CURRENT_OFFLINE_TASK, it) }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "立即处理离线任务",
-            summary = "立即提交并下载当前暂存的离线任务",
-            onClick = { onActionClick("handleOfflineTask") }
-        )
-    }
-}
+            }
+        ) { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.currentOfflineTask,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.CURRENT_OFFLINE_TASK, it) }
+            )
+        },
+        SettingEntry("立即处理离线任务", "立即提交并下载当前暂存的离线任务") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("handleOfflineTask") }
+            )
+        }
+    )
+)
 
 /**
  * 播放与媒体 设置项分组
  *
- * @param repeatModeArray 循环模式候选值（R.array.videoRepeatMode） *   条目文本与存储值逐字一致，与 themeMode 的双数组写法同构
+ * @param repeatModeArray 循环模式候选值（R.array.videoRepeatMode） 条目文本与存储值逐字一致，与 themeMode 的双数组写法同构
  */
 fun LazyListScope.mediaPlaybackPreferenceItems(
     uiState: SettingUiState,
-    onSaveConfig: (String, Any) -> Unit,
     repeatModeArray: Array<String>,
-    onActionClick: (String) -> Unit = {}
-) {
-    item { PreferenceCategoryHeader("视频与音频") }
-    item {
-        // 全局控制「播完之后」的自动动作；手动上/下一集按钮不受此设置影响
-        ListPreferenceItem(
-            title = "视频播放模式",
-            value = uiState.videoRepeatMode,
-            entries = repeatModeArray,
-            entryValues = repeatModeArray,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.VIDEO_REPEAT_MODE, it) }
-        )
-    }
-    item {
+    actions: SettingActions,
+    query: String = ""
+) = settingCategory(
+    query = query,
+    header = "视频与音频",
+    entries = listOf(
+        // ListPreferenceItem 的 supportingContent 展示的是当前值，故 summary = value（所见即所搜）
+        SettingEntry("视频播放模式", uiState.videoRepeatMode) { title, _ ->
+            ListPreferenceItem(
+                title = title,
+                value = uiState.videoRepeatMode,
+                entries = repeatModeArray,
+                entryValues = repeatModeArray,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.VIDEO_REPEAT_MODE, it) }
+            )
+        },
         // 默认第三方播放器：未设置显示「未设置，点击选择」，点击经 "PickDefaultPlayer" 分支扫描弹选择器
-        PreferenceItem(
-            title = "默认播放软件",
-            summary = if (uiState.defaultPlayerPackage.isEmpty()) {
+        SettingEntry(
+            "默认播放软件",
+            if (uiState.defaultPlayerPackage.isEmpty()) {
                 "首选的第三方播放器，当前未设置，点击选择（视频/音频外部播放共用）"
             } else {
                 "当前：${uiState.defaultPlayerPackage}（视频/音频外部播放共用）"
-            },
-            onClick = { onActionClick("PickDefaultPlayer") },
-            trailing = if (uiState.defaultPlayerPackage.isNotEmpty()) {
-                {
-                    IconButton(onClick = { onActionClick("ClearDefaultPlayer") }) {
-                        Icon(
-                            Icons.Outlined.HighlightOff,
-                            contentDescription = "清除默认播放器"
-                        )
+            }
+        ) { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("PickDefaultPlayer") },
+                trailing = if (uiState.defaultPlayerPackage.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { actions.onActionClick("ClearDefaultPlayer") }) {
+                            Icon(
+                                Icons.Outlined.HighlightOff,
+                                contentDescription = "清除默认播放器"
+                            )
+                        }
                     }
-                }
-            } else null
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "屏幕自动旋转",
-            summary = "根据视频画面的宽高比自动切换横竖屏",
-            checked = uiState.autoRotateEnabled,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.AUTO_ROTATE, it) }
-        )
-    }
-    item {
+                } else null
+            )
+        },
+        SettingEntry("屏幕自动旋转", "根据视频画面的宽高比自动切换横竖屏") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.autoRotateEnabled,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.AUTO_ROTATE, it) }
+            )
+        },
         // 只影响「随机播放」菜单；普通点播/强行打开/终端 open 仍按目录序
-        SwitchPreferenceItem(
-            title = "随机播放顺序",
-            summary = "开启后「随机播放」会打乱整个连播队列，选中视频排第一，下一集按随机顺序播放",
-            checked = uiState.shuffleRandomQueue,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.SHUFFLE_RANDOM_QUEUE, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "视频解析模式",
-            summary = "开启：通过 API 获取播放链接（稳定但稍慢）；关闭：直接请求视频链接（更快但可能失效）",
-            checked = uiState.videoLinkMode,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.VIDEO_LINK_MODE, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "隐藏电池提醒",
-            summary = "关闭首页弹出的后台电池优化提醒 Banner",
-            checked = uiState.hideBatteryBanner,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.HIDE_BATTERY_BANNER, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "字幕自动加载",
-            summary = "播放视频或音频时自动加载同目录下的同名字幕（如果字幕存在）；调起第三方播放器时下载字幕并经 Intent 传递（content URI）",
-            checked = uiState.automaticSubtitle,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.AUTOMATIC_SUBTITLE, it) }
-        )
-    }
-    // 字幕下载保存子开关：仅「字幕自动加载」打开时有意义（字幕先经该开关下载、再导出），
-    // 关闭时隐藏，避免无效开关；默认关
-    item {
-        SwitchPreferenceItem(
-            title = "字幕下载保存",
-            summary = "调起第三方播放器时，将字幕额外导出到 ${Environment.DIRECTORY_DOWNLOADS}/Subtitles 目录，供无法经 Intent 读取字幕的播放器使用",
-            checked = uiState.exportSubtitleToSd,
-            enabled = uiState.automaticSubtitle,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.EXPORT_SUBTITLE_TO_SD, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "自动跳转重试",
-            summary = "未开启“视频解析模式”时生效。若播放提示“视频地址错误”，自动重新解析并获取正确链接",
-            checked = uiState.autoJumpRetry,
-            enabled = !uiState.videoLinkMode,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.AUTO_JUMP_RETRY, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "隐藏加载提示",
-            summary = "视频缓冲加载时隐藏居中的加载动画",
-            checked = uiState.hideLoadingView,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.HIDE_LOADING_VIEW, it) }
-        )
-    }
-}
+        SettingEntry(
+            "随机播放顺序",
+            "开启后「随机播放」会打乱整个连播队列，选中视频排第一，下一集按随机顺序播放"
+        ) { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.shuffleRandomQueue,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.SHUFFLE_RANDOM_QUEUE, it) }
+            )
+        },
+        SettingEntry(
+            "视频解析模式",
+            "开启：通过 API 获取播放链接（稳定但稍慢）；关闭：直接请求视频链接（更快但可能失效）"
+        ) { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.videoLinkMode,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.VIDEO_LINK_MODE, it) }
+            )
+        },
+        SettingEntry("隐藏电池提醒", "关闭首页弹出的后台电池优化提醒 Banner") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.hideBatteryBanner,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.HIDE_BATTERY_BANNER, it) }
+            )
+        },
+        SettingEntry(
+            "字幕自动加载",
+            "播放视频或音频时自动加载同目录下的同名字幕（如果字幕存在）；调起第三方播放器时下载字幕并经 Intent 传递（content URI）"
+        ) { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.automaticSubtitle,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.AUTOMATIC_SUBTITLE, it) }
+            )
+        },
+        // 字幕下载保存子开关：仅「字幕自动加载」打开时有意义（字幕先经该开关下载、再导出），
+        // 关闭时隐藏，避免无效开关；默认关
+        SettingEntry(
+            "字幕下载保存",
+            "调起第三方播放器时，将字幕额外导出到 ${Environment.DIRECTORY_DOWNLOADS}/Subtitles 目录，供无法经 Intent 读取字幕的播放器使用"
+        ) { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.exportSubtitleToSd,
+                enabled = uiState.automaticSubtitle,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.EXPORT_SUBTITLE_TO_SD, it) }
+            )
+        },
+        SettingEntry(
+            "自动跳转重试",
+            "未开启“视频解析模式”时生效。若播放提示“视频地址错误”，自动重新解析并获取正确链接"
+        ) { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.autoJumpRetry,
+                enabled = !uiState.videoLinkMode,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.AUTO_JUMP_RETRY, it) }
+            )
+        },
+        SettingEntry("隐藏加载提示", "视频缓冲加载时隐藏居中的加载动画") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.hideLoadingView,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.HIDE_LOADING_VIEW, it) }
+            )
+        }
+    )
+)
 
 /**
  * 大屏与扩展 设置项分组
  */
 fun LazyListScope.expandedScreenPreferenceItems(
     uiState: SettingUiState,
-    onSaveConfig: (String, Any) -> Unit
-) {
-    item { PreferenceCategoryHeader("自适应与大屏布局") }
-    item {
-        EditTextPreferenceItem(
-            title = "网格最小宽度",
-            summary = "自适应网格排布时，单列最小单元目标宽度为 ${uiState.gridCellMinSize} dp",
-            value = uiState.gridCellMinSize,
-            isNumber = true,
-            enabled = uiState.gridScreenEnabled,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.GRID_CELL_MIN_SIZE, it) }
-        )
-    }
-    item {
-        EditTextPreferenceItem(
-            title = "切换瀑布视图",
-            summary = "当图片文件数量大于 ${uiState.autoImagePreviewCount} 个时，自动切换到瀑布流视图",
-            value = uiState.autoImagePreviewCount,
-            isNumber = true,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.AUTO_IMAGE_PREVIEW_COUNT, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "高清瀑布视图",
-            summary = "开启后，瀑布流视图下将自动请求高清原图",
-            checked = uiState.imageHdPreview,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.IMAGE_HD_PREVIEW, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "多列网格模式",
-            summary = "开启时由系统根据屏幕宽度原生自适应排布为多列网格；关闭时无论屏幕多宽强制保持经典单列",
-            checked = uiState.gridScreenEnabled,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.GRID_SCREEN, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "大屏扩展模式",
-            summary = "开启后，根据窗口大小来决定是否将部分页面变为自适应 (Adaptive)页面",
-            checked = uiState.expandedScreenEnabled,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.EXPANDED_SCREEN, it) }
-        )
-    }
-}
+    actions: SettingActions,
+    query: String = ""
+) = settingCategory(
+    query = query,
+    header = "自适应与大屏布局",
+    entries = listOf(
+        SettingEntry("网格最小宽度", "自适应网格排布时，单列最小单元目标宽度为 ${uiState.gridCellMinSize} dp") { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.gridCellMinSize,
+                isNumber = true,
+                enabled = uiState.gridScreenEnabled,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.GRID_CELL_MIN_SIZE, it) }
+            )
+        },
+        SettingEntry("切换瀑布视图", "当图片文件数量大于 ${uiState.autoImagePreviewCount} 个时，自动切换到瀑布流视图") { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.autoImagePreviewCount,
+                isNumber = true,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.AUTO_IMAGE_PREVIEW_COUNT, it) }
+            )
+        },
+        SettingEntry("高清瀑布视图", "开启后，瀑布流视图下将自动请求高清原图") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.imageHdPreview,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.IMAGE_HD_PREVIEW, it) }
+            )
+        },
+        SettingEntry("多列网格模式", "开启时由系统根据屏幕宽度原生自适应排布为多列网格；关闭时无论屏幕多宽强制保持经典单列") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.gridScreenEnabled,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.GRID_SCREEN, it) }
+            )
+        },
+        SettingEntry("大屏扩展模式", "开启后，根据窗口大小来决定是否将部分页面变为自适应 (Adaptive)页面") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.expandedScreenEnabled,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.EXPANDED_SCREEN, it) }
+            )
+        }
+    )
+)
 
 /**
  * 文件与缓存 设置项分组
  */
 fun LazyListScope.fileCachePreferenceItems(
     uiState: SettingUiState,
-    onSaveConfig: (String, Any) -> Unit,
-    onClearFileCache: () -> Unit = {}
-) {
-    item { PreferenceCategoryHeader("缓存与检索") }
-    item {
-        EditTextPreferenceItem(
-            title = "单次请求文件数量",
-            summary = "每次请求加载 ${uiState.requestLimitCount} 个文件",
-            value = uiState.requestLimitCount,
-            isNumber = true,
-            onValueSave = {
-                UserSessionManager.updateRequestLimitCount(it)
-                onSaveConfig(ConfigKeyUtil.REQUEST_LIMIT_COUNT, it)
-            }
-        )
-    }
-    item {
-        EditTextPreferenceItem(
-            title = "解压失败转移目录",
-            summary = if (uiState.moveFailFile.isEmpty()) {
+    actions: SettingActions,
+    query: String = ""
+) = settingCategory(
+    query = query,
+    header = "缓存与检索",
+    entries = listOf(
+        SettingEntry("单次请求文件数量", "每次请求加载 ${uiState.requestLimitCount} 个文件") { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.requestLimitCount,
+                isNumber = true,
+                onValueSave = {
+                    UserSessionManager.updateRequestLimitCount(it)
+                    actions.onSaveConfig(ConfigKeyUtil.REQUEST_LIMIT_COUNT, it)
+                }
+            )
+        },
+        SettingEntry(
+            "解压失败转移目录",
+            if (uiState.moveFailFile.isEmpty()) {
                 "解压失败时不移动压缩包；填写名称后将移至“解压目录\\指定名称”下"
             } else {
                 "解压失败的压缩包将移至：解压目录\\${uiState.moveFailFile}"
-            },
-            value = uiState.moveFailFile,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.MOVE_FAIL_FILE, it) }
-        )
-    }
-    item {
-        EditTextPreferenceItem(
-            title = "文本预览最大限制",
-            summary = "支持直接打开并预览 ${uiState.txtSize} KB 以内的文本文件",
-            value = uiState.txtSize,
-            isNumber = true,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.MAX_TXT_SIZE, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "下拉刷新缓存清空",
-            summary = "下拉刷新时，强制清除当前目录下所有已缓存的文件数据",
-            checked = uiState.forceLoadCache,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.FORCE_LOAD_CACHE, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "删除跳过置顶星标",
-            summary = "多选批量删除时，自动跳过被置顶或星标的文件/文件夹\n注：若所选文件夹内部包含置顶或星标文件，仍会随文件夹一并删除",
-            checked = uiState.skipPinnedOrStarredDelete,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.SKIP_PINNED_OR_STARRED_DELETE, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "文件夹置顶开关项",
-            summary = "开启时文件夹始终显示在文件上方；关闭时文件夹与文件按当前排序规则混合排列\n注：切换后因为有缓存，需要手动刷新文件才生效",
-            checked = uiState.keepFoldersOnTop,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.KEEP_FOLDERS_ON_TOP, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "开启请求磁盘缓存",
-            summary = "将请求的文件列表缓存至本地存储，提升再次加载速度",
-            checked = uiState.saveRequestCache,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.SAVE_REQUEST_CACHE, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "前后文件夹预加载",
-            summary = "进入子目录时，自动预加载前后相邻文件夹的文件数据",
-            checked = uiState.earlyLoading,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.EARLY_LOADING, it) }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "立即清空所有缓存",
-            summary = "清空内存与磁盘中的全部目录缓存文件",
-            onClick = onClearFileCache
-        )
-    }
-}
+            }
+        ) { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.moveFailFile,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.MOVE_FAIL_FILE, it) }
+            )
+        },
+        SettingEntry("文本预览最大限制", "支持直接打开并预览 ${uiState.txtSize} KB 以内的文本文件") { title, summary ->
+            EditTextPreferenceItem(
+                title = title,
+                summary = summary,
+                value = uiState.txtSize,
+                isNumber = true,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.MAX_TXT_SIZE, it) }
+            )
+        },
+        SettingEntry("下拉刷新缓存清空", "下拉刷新时，强制清除当前目录下所有已缓存的文件数据") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.forceLoadCache,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.FORCE_LOAD_CACHE, it) }
+            )
+        },
+        SettingEntry("删除跳过置顶星标", "多选批量删除时，自动跳过被置顶或星标的文件/文件夹\n注：若所选文件夹内部包含置顶或星标文件，仍会随文件夹一并删除") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.skipPinnedOrStarredDelete,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.SKIP_PINNED_OR_STARRED_DELETE, it) }
+            )
+        },
+        SettingEntry("文件夹置顶开关项", "开启时文件夹始终显示在文件上方；关闭时文件夹与文件按当前排序规则混合排列\n注：切换后因为有缓存，需要手动刷新文件才生效") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.keepFoldersOnTop,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.KEEP_FOLDERS_ON_TOP, it) }
+            )
+        },
+        SettingEntry("开启请求磁盘缓存", "将请求的文件列表缓存至本地存储，提升再次加载速度") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.saveRequestCache,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.SAVE_REQUEST_CACHE, it) }
+            )
+        },
+        SettingEntry("前后文件夹预加载", "进入子目录时，自动预加载前后相邻文件夹的文件数据") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.earlyLoading,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.EARLY_LOADING, it) }
+            )
+        },
+        SettingEntry("立即清空所有缓存", "清空内存与磁盘中的全部目录缓存文件") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = actions.onClearFileCache
+            )
+        }
+    )
+)
 
 /**
  * 界面与体验 设置项分组
@@ -409,186 +487,122 @@ fun LazyListScope.uiExperiencePreferenceItems(
     uiState: SettingUiState,
     fabArray: Array<String>,
     themeArray: Array<String>,
-    onSaveConfig: (String, Any) -> Unit
-) {
-    item { PreferenceCategoryHeader("主题与手势") }
-    item {
-        ListPreferenceItem(
-            title = "悬浮按钮位置",
-            value = uiState.fabPosition,
-            entries = fabArray,
-            entryValues = fabArray,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.FLOATING_ACTION_BUTTON_POSITION, it) }
-        )
-    }
-    item {
-        ListPreferenceItem(
-            title = "主题颜色模式",
-            value = uiState.themeMode,
-            entries = themeArray,
-            entryValues = themeArray,
-            onValueSave = { onSaveConfig(ConfigKeyUtil.THEME_MODE, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "应用动态配色",
-            summary = "根据系统壁纸自动衍生应用配色（仅支持 Android 12+）",
-            checked = uiState.dynamicColorEnabled,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.DYNAMIC_COLOR, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "改名光标定位",
-            summary = "重命名文件时，输入光标自动定位至 '@' 或 '空格' 字符后",
-            checked = uiState.positionAfterAt,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.POSITION_AFTER_AT, it) }
-        )
-    }
-    item {
-        SwitchPreferenceItem(
-            title = "启用调试日志",
-            summary = "记录并输出应用核心运行日志，以便排查异常",
-            checked = uiState.logEnabled,
-            onCheckedChange = { onSaveConfig(ConfigKeyUtil.LOG, it) }
-        )
-    }
-}
+    actions: SettingActions,
+    query: String = ""
+) = settingCategory(
+    query = query,
+    header = "主题与手势",
+    entries = listOf(
+        SettingEntry("悬浮按钮位置", uiState.fabPosition) { title, _ ->
+            ListPreferenceItem(
+                title = title,
+                value = uiState.fabPosition,
+                entries = fabArray,
+                entryValues = fabArray,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.FLOATING_ACTION_BUTTON_POSITION, it) }
+            )
+        },
+        SettingEntry("主题颜色模式", uiState.themeMode) { title, _ ->
+            ListPreferenceItem(
+                title = title,
+                value = uiState.themeMode,
+                entries = themeArray,
+                entryValues = themeArray,
+                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.THEME_MODE, it) }
+            )
+        },
+        SettingEntry("应用动态配色", "根据系统壁纸自动衍生应用配色（仅支持 Android 12+）") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.dynamicColorEnabled,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.DYNAMIC_COLOR, it) }
+            )
+        },
+        SettingEntry("改名光标定位", "重命名文件时，输入光标自动定位至 '@' 或 '空格' 字符后") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.positionAfterAt,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.POSITION_AFTER_AT, it) }
+            )
+        },
+        SettingEntry("启用调试日志", "记录并输出应用核心运行日志，以便排查异常") { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.logEnabled,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.LOG, it) }
+            )
+        }
+    )
+)
 
 /**
  * 维护与备份 设置项分组
  */
 fun LazyListScope.maintenanceBackupPreferenceItems(
-    onExportConfig: () -> Unit,
-    onImportConfig: () -> Unit,
-    onActionClick: (String) -> Unit,
-    onResetConfig: () -> Unit,
-    onRestartApp: () -> Unit
-) {
-    item { PreferenceCategoryHeader("系统维护与高级诊断") }
-    item {
-        PreferenceItem(
-            title = "终端命令页面",
-            summary = "打开内置 Linux 风格网盘终端工具 (Terminal)",
-            onClick = { onActionClick("Terminal") }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "导出配置文件",
-            summary = "将当前所有应用设置导出为 JSON 配置文件",
-            onClick = onExportConfig
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "导入配置文件",
-            summary = "从 JSON 配置文件恢复应用设置并重启应用",
-            onClick = onImportConfig
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "重复文件排查",
-            summary = "扫描并清理网盘中的重复文件",
-            onClick = { onActionClick("RepeatFile") }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "视频播放验证",
-            summary = "打开视频播放异常问题诊断页面",
-            onClick = { onActionClick("VerifyVideoAccount") }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "磁力链接验证",
-            summary = "打开磁力添加失败问题诊断页面",
-            onClick = { onActionClick("VerifyMagnetLinkAccount") }
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "恢复默认设置",
-            summary = "将所有应用设置恢复为默认状态",
-            onClick = onResetConfig
-        )
-    }
-    item {
-        PreferenceItem(
-            title = "强制重启应用",
-            summary = "强制重新启动应用程序",
-            onClick = onRestartApp
-        )
-    }
-}
-
-fun LazyListScope.accountSecurityPreferenceItems(
-    uiState: SettingUiState,
-    actions: SettingActions
-) = accountSecurityPreferenceItems(
-    uiState = uiState,
-    onSaveConfig = actions.onSaveConfig,
-    onActionClick = actions.onActionClick
-)
-
-fun LazyListScope.downloadAria2PreferenceItems(
-    uiState: SettingUiState,
-    actions: SettingActions
-) = downloadAria2PreferenceItems(
-    uiState = uiState,
-    onSaveConfig = actions.onSaveConfig,
-    onActionClick = actions.onActionClick
-)
-
-fun LazyListScope.mediaPlaybackPreferenceItems(
-    uiState: SettingUiState,
     actions: SettingActions,
-    repeatModeArray: Array<String>
-) = mediaPlaybackPreferenceItems(
-    uiState = uiState,
-    onSaveConfig = actions.onSaveConfig,
-    repeatModeArray = repeatModeArray,
-    onActionClick = actions.onActionClick
-)
-
-fun LazyListScope.expandedScreenPreferenceItems(
-    uiState: SettingUiState,
-    actions: SettingActions
-) = expandedScreenPreferenceItems(
-    uiState = uiState,
-    onSaveConfig = actions.onSaveConfig
-)
-
-fun LazyListScope.fileCachePreferenceItems(
-    uiState: SettingUiState,
-    actions: SettingActions
-) = fileCachePreferenceItems(
-    uiState = uiState,
-    onSaveConfig = actions.onSaveConfig,
-    onClearFileCache = actions.onClearFileCache
-)
-
-fun LazyListScope.uiExperiencePreferenceItems(
-    uiState: SettingUiState,
-    fabArray: Array<String>,
-    themeArray: Array<String>,
-    actions: SettingActions
-) = uiExperiencePreferenceItems(
-    uiState = uiState,
-    fabArray = fabArray,
-    themeArray = themeArray,
-    onSaveConfig = actions.onSaveConfig
-)
-
-fun LazyListScope.maintenanceBackupPreferenceItems(
-    actions: SettingActions
-) = maintenanceBackupPreferenceItems(
-    onExportConfig = actions.onExportConfig,
-    onImportConfig = actions.onImportConfig,
-    onActionClick = actions.onActionClick,
-    onResetConfig = actions.onResetConfig,
-    onRestartApp = actions.onRestartApp
+    query: String = ""
+) = settingCategory(
+    query = query,
+    header = "系统维护与高级诊断",
+    entries = listOf(
+        SettingEntry("终端命令页面", "打开内置 Linux 风格网盘终端工具 (Terminal)") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("Terminal") }
+            )
+        },
+        SettingEntry("导出配置文件", "将当前所有应用设置导出为 JSON 配置文件") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = actions.onExportConfig
+            )
+        },
+        SettingEntry("导入配置文件", "从 JSON 配置文件恢复应用设置并重启应用") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = actions.onImportConfig
+            )
+        },
+        SettingEntry("重复文件排查", "扫描并清理网盘中的重复文件") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("RepeatFile") }
+            )
+        },
+        SettingEntry("视频播放验证", "打开视频播放异常问题诊断页面") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("VerifyVideoAccount") }
+            )
+        },
+        SettingEntry("磁力链接验证", "打开磁力添加失败问题诊断页面") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = { actions.onActionClick("VerifyMagnetLinkAccount") }
+            )
+        },
+        SettingEntry("恢复默认设置", "将所有应用设置恢复为默认状态") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = actions.onResetConfig
+            )
+        },
+        SettingEntry("强制重启应用", "强制重新启动应用程序") { title, summary ->
+            PreferenceItem(
+                title = title,
+                summary = summary,
+                onClick = actions.onRestartApp
+            )
+        }
+    )
 )

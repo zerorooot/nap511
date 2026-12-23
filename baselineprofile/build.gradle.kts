@@ -42,6 +42,9 @@ dependencies {
     implementation(libs.androidx.test.junit)
     implementation(libs.androidx.uiautomator)
     implementation(libs.androidx.benchmark.macro)
+    // ⚠️ 不要加 implementation(project(":app"))：com.android.test 插件已通过
+    // targetProjectPath 将目标应用接入（运行期类由 instrumentation 类加载器提供），
+    // 显式依赖会把整个 app dex 进测试 APK 突破 64K 方法数上限（已验证）
 }
 
 // Baseline Profile 插件配置：只在 GMD 模拟器上生成，忽略连接的物理设备，
