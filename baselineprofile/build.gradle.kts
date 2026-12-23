@@ -1,9 +1,27 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.test)
     alias(libs.plugins.baseline.profile)
 }
 
 // AGP 9 内置 Kotlin 支持，无需 org.jetbrains.kotlin.android 插件
+
+// 本地登录凭据（profile-cookie.properties，已 gitignore）：
+// 生成器经 UiAutomator 在登录界面填入该 Cookie，使旅程采集
+// 「已登录 → 我的文件」真实路径；文件不存在或 cookie 为空时
+// 优雅降级为未登录旅程（采集登录页路径）。
+val profileCookieProps = Properties().apply {
+    val file = rootProject.file("profile-cookie.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+// 防御性去除用户可能包裹的最外层引号/单引号：115 Cookie 本身不含首尾引号，
+// 若带引号写入，Cookie 头首段会失真（曾导致 115 校验失败、profile 生成超时）
+val profileCookie = profileCookieProps.getProperty("cookie", "").trim().trim('\"', '\'')
+
+// Java 字符串字面量转义（BuildConfig 字段值）
+fun String.asJavaStringLiteral(): String =
+    "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
     namespace = "github.zerorooot.nap511.baselineprofile"
@@ -22,6 +40,14 @@ android {
     // 指向被测应用模块：generateBaselineProfile 任务产出的 baseline-prof.txt
     // 由 androidx.baselineprofile 插件自动打包进 :app 的 release APK
     targetProjectPath = ":app"
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    defaultConfig {
+        buildConfigField("String", "PROFILE_COOKIE", profileCookie.asJavaStringLiteral())
+    }
 
     // Gradle Managed Device：用 AOSP 模拟器跑 profile 生成，
     // 绕开真机 ROM 的后台管控/广播限制与 root/API 门槛（需宿主机 /dev/kvm 可用）。

@@ -77,8 +77,10 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.nativeClipboardManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -133,7 +135,10 @@ fun LoginScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp)
+                // 将本 subtree 的 testTag 映射为无障碍 resource-id（供 UiAutomator 锚定），
+                // 属性向后代继承，页面根设一次即可
+                .semantics { testTagsAsResourceId = true },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -212,7 +217,10 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(bottom = 24.dp)
             ) {
-                TextButton(onClick = { showAdvancedSheet = true }) {
+                TextButton(
+                    onClick = { showAdvancedSheet = true },
+                    modifier = Modifier.testTag("login_advanced_entry")
+                ) {
                     Icon(
                         Icons.Default.Tune,
                         contentDescription = null,
@@ -659,6 +667,9 @@ private fun AdvancedLoginSheetContent(
         modifier = Modifier
             .fillMaxWidth()
             .padding(24.dp)
+            // ModalBottomSheet 为独立弹窗窗口（独立语义树），
+            // 页面根的属性不会传导至此，须单独声明
+            .semantics { testTagsAsResourceId = true }
     ) {
         Text("其他登录方式", style = MaterialTheme.typography.titleLarge)
         Spacer(modifier = Modifier.height(16.dp))
@@ -668,7 +679,11 @@ private fun AdvancedLoginSheetContent(
             Tab(selected = subTab == 0, onClick = { subTab = 0 }) {
                 Text("导入配置", modifier = Modifier.padding(vertical = 12.dp))
             }
-            Tab(selected = subTab == 1, onClick = { subTab = 1 }) {
+            Tab(
+                selected = subTab == 1,
+                onClick = { subTab = 1 },
+                modifier = Modifier.testTag("login_tab_cookie")
+            ) {
                 Text("手动 Cookie", modifier = Modifier.padding(vertical = 12.dp))
             }
             Tab(selected = subTab == 2, onClick = { subTab = 2 }) {
@@ -731,7 +746,7 @@ private fun AdvancedLoginSheetContent(
                             Icon(Icons.Default.ContentPaste, contentDescription = "粘贴剪贴板")
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("login_cookie_input"),
                     maxLines = 4,
                     shape = MaterialTheme.shapes.medium
                 )
@@ -739,7 +754,7 @@ private fun AdvancedLoginSheetContent(
                 Button(
                     onClick = { onCookieSubmit(cookieInput) },
                     enabled = cookieInput.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("login_cookie_submit"),
                     shape = MaterialTheme.shapes.medium
                 ) {
                     Text("使用 Cookie 登录")

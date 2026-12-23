@@ -6,11 +6,11 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,15 +25,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.R
@@ -74,9 +77,7 @@ import github.zerorooot.nap511.util.isNotificationEnabled
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-@OptIn(
-    ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalCoilApi::class
-)
+
 @Composable
 fun FileScreen(
     fileViewModel: FileViewModel,
@@ -598,7 +599,8 @@ fun FileScreen(
             onForceOpen = { showForceOpenDialogBean = it },
             onExternalPlay = { fileBean ->
                 // 守卫放宽为视频或音频（菜单项已按 isVideo||isAudio 渲染，此处双保险）
-                val isAudio = fileBean.fileIco == R.drawable.mp3   // 与 FileCellItem/FileOpener 音频判定同源
+                val isAudio =
+                    fileBean.fileIco == R.drawable.mp3   // 与 FileCellItem/FileOpener 音频判定同源
                 if (fileBean.isFolder || (fileBean.isVideo != 1 && !isAudio)) {
                     toastProvider.showToast("仅支持视频/音频外部播放")
                     return@FileItemActions
@@ -614,7 +616,8 @@ fun FileScreen(
                 // 字幕：规则单一事实源 audioViewModel.externalSubtitleFor（当前曲目 →
                 // 手动选择优先 → 留存匹配回退；非当前曲目 → 当前列表文件名匹配）；纯内存
                 // 过滤代价近零，点击时前置完成；取链延迟到分派内部（目标播放器确定后）
-                val subtitle = audioViewModel.externalSubtitleFor(fileBean, extractSubtitles(fileBeanList))
+                val subtitle =
+                    audioViewModel.externalSubtitleFor(fileBean, extractSubtitles(fileBeanList))
                 pendingExternalPlay = fileBean to subtitle
                 launchExternal(fileBean, subtitle, setPackage = null)
             },
@@ -720,17 +723,28 @@ fun FileScreen(
     )
 
 
-    FileScaffold(
-        state = scaffoldState, actions = scaffoldActions, audioViewModel = audioViewModel
-    ) { innerPadding ->
-        FileScreenContent(
-            innerPadding = innerPadding,
-            dataState = contentDataState,
-            bannerState = bannerState,
-            displayConfig = displayConfig,
-            scrollState = listScrollState,
-            actions = contentActions,
-            isTopBarShow = isTopBarShow
-        )
+    // 外层 Box 承载 testTagsAsResourceId（将子树 testTag 暴露为无障碍 resource-id
+    // 供 UiAutomator 锚定），FileScaffold 根节点承载「我的文件」屏锚点；
+    // Baseline Profile 滚动旅程借此确认登录后到达列表页
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { testTagsAsResourceId = true }
+    ) {
+        FileScaffold(
+            state = scaffoldState, actions = scaffoldActions,
+            audioViewModel = audioViewModel,
+            modifier = Modifier.testTag("screen_myfile")
+        ) { innerPadding ->
+            FileScreenContent(
+                innerPadding = innerPadding,
+                dataState = contentDataState,
+                bannerState = bannerState,
+                displayConfig = displayConfig,
+                scrollState = listScrollState,
+                actions = contentActions,
+                isTopBarShow = isTopBarShow
+            )
+        }
     }
 }

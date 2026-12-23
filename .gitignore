@@ -64,3 +64,6 @@ app/src/main/res/drawable-nodpi/
 # 各模块 Gradle 构建产物（根目录的 /build 只匹配根目录，子模块需单独声明）
 **/build/
 .tmp-bmsrc/
+
+# Baseline Profile 生成专用登录凭据（115 Cookie，严禁提交）
+profile-cookie.properties
