@@ -127,6 +127,8 @@ fun TerminalTopBar(
         )
 
         // 顶栏底部极光流光扫描线 (Laser Scanline)
+        // M3E 迁移豁免：Terminal 屏属迁移计划 Out-of-Scope（克制原则保持 utilitarian），
+        // 且 2dp 装饰扫描线低于 Wavy 的 10dp 容器高度，保持平直条
         AnimatedVisibility(
             visible = isExecuting,
             enter = fadeIn(),

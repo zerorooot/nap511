@@ -239,6 +239,8 @@ fun ImageCellItem(
                 }
 
                 // 3. 视频播放进度条（底部 3.5dp 平直高对比进度条）
+                // M3E 迁移豁免：LinearWavyProgressIndicator 容器高度被组件内部固定为 10dp（WaveHeight token），
+                // 3.5dp 微进度条使用 Wavy 会裁切波形，保持平直条。见 docs/m3-expressive-migration-plan.md
                 if (isVideo && playProgress > 0f) {
                     LinearProgressIndicator(
                         progress = { playProgress.coerceIn(0f, 1f) },

@@ -31,7 +31,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -89,9 +89,10 @@ fun OfflineTaskEmptyPlaceholder(onNavigateToNewTask: () -> Unit) {
                     modifier = Modifier.size(64.dp)
                 )
                 Spacer(modifier = Modifier.height(16.dp))
+                // M3E：空状态 Hero 标题使用 emphasized 角色，与图标构成轻量视觉锚点
                 Text(
                     text = "暂无选中任务",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -150,11 +151,10 @@ fun TaskDetailPane(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    LinearProgressIndicator(
+                    // M3E：确定性任务进度使用 Wavy 波浪进度条（容器高度 10dp，取代原 8dp 平直条）
+                    LinearWavyProgressIndicator(
                         progress = { (task.percentDone.toFloat() / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(

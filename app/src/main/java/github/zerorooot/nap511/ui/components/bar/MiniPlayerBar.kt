@@ -101,6 +101,9 @@ fun MiniPlayerBarContent(
                 contentAlignment = Alignment.Center
             ) {
                 if (!isUserSeeking) {
+                    // M3E 迁移豁免：3dp 微进度条作为 Slider 拖动条的视觉层，Wavy 需要 10dp 容器高度
+                    // （WaveHeight token），会裁切波形且与 Slider 滑块/轨道视觉冲突，保持平直条。
+                    // 见 docs/m3-expressive-migration-plan.md
                     if (isLoading) {
                         LinearProgressIndicator(
                             modifier = Modifier

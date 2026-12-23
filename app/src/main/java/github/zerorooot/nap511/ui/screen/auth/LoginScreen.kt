@@ -52,9 +52,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -162,7 +160,8 @@ fun LoginScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("欢迎使用nap511", style = MaterialTheme.typography.headlineMedium)
+                // M3E：登录品牌区 Hero 标题使用 emphasized 角色，建立排版层级锚点
+                Text("欢迎使用nap511", style = MaterialTheme.typography.headlineMediumEmphasized)
             }
 
             // 中部核心登录卡片
@@ -173,17 +172,20 @@ fun LoginScreen(
                 shape = MaterialTheme.shapes.large
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    // 分段切换按钮 (SegmentedButton)
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                    // 登录方式切换（M3E：ToggleButton 互斥切换，selected 态自带 shape morph）
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ToggleButton(
+                            checked = selectedTab == 0,
+                            onCheckedChange = { selectedTab = 0 },
+                            modifier = Modifier.weight(1f)
                         ) { Text("账号登录") }
-                        SegmentedButton(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                        ToggleButton(
+                            checked = selectedTab == 1,
+                            onCheckedChange = { selectedTab = 1 },
+                            modifier = Modifier.weight(1f)
                         ) { Text("网页登录") }
                     }
 

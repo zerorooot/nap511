@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -32,9 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -190,8 +187,10 @@ fun FileOrderDialog(
         onDismissRequest = { enter(null, initialFcMix) },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) // ModalBottomSheet 半角形状，无公开顶部 token，保留硬编码
+        tonalElevation = 6.dp
+        // M3E：移除原硬编码 shape（RoundedCornerShape 24dp）覆盖——该覆盖会阻断主题 token
+        // BottomSheetDefaults.ExpandedShape（CornerExtraLargeTop）在 Expressive 主题下的生效。
+        // 现使用组件默认 shape，随主题自动取 Expressive 形态。
     ) {
         Column(
             modifier = Modifier
@@ -241,24 +240,23 @@ fun FileOrderDialog(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            // 升序 / 降序切换胶囊
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = selectedAsc == 1,
-                    onClick = {
-                        selectedAsc = 1
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            // 升序 / 降序切换（M3E：ToggleButton 互斥切换，checked 态自带 shape morph）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ToggleButton(
+                    checked = selectedAsc == 1,
+                    onCheckedChange = { selectedAsc = 1 },
+                    modifier = Modifier.weight(1f),
                     icon = { Icon(Icons.Default.ArrowUpward, null, Modifier.size(16.dp)) }
                 ) {
                     Text("升序")
                 }
-                SegmentedButton(
-                    selected = selectedAsc == 0,
-                    onClick = {
-                        selectedAsc = 0
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                ToggleButton(
+                    checked = selectedAsc == 0,
+                    onCheckedChange = { selectedAsc = 0 },
+                    modifier = Modifier.weight(1f),
                     icon = { Icon(Icons.Default.ArrowDownward, null, Modifier.size(16.dp)) }
                 ) {
                     Text("降序")
