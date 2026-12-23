@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -48,11 +47,13 @@ fun PreferenceItem(
     trailing: @Composable (() -> Unit)? = null   // 新增：尾部动作（如清除按钮），默认 null
 ) {
     ListItem(
-        headlineContent = { Text(text = title) },
+        onClick = onClick,
+        enabled = enabled,
         supportingContent = summary?.let { { Text(text = it) } },
         trailingContent = trailing,
-        modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
-    )
+    ) {
+        Text(text = title)
+    }
 }
 
 // 2. 开关选项（如：屏幕自动旋转、日志记录）
@@ -64,20 +65,9 @@ fun SwitchPreferenceItem(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    val disabledAlpha = 0.38f
-    val headlineColor = if (enabled) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha)
-    }
-    val supportingColor = if (enabled) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = disabledAlpha)
-    }
-
     ListItem(
-        headlineContent = { Text(text = title) },
+        onClick = { onCheckedChange(!checked) },
+        enabled = enabled,
         supportingContent = summary?.let { { Text(text = it) } },
         trailingContent = {
             Switch(
@@ -86,12 +76,9 @@ fun SwitchPreferenceItem(
                 onCheckedChange = onCheckedChange
             )
         },
-        colors = ListItemDefaults.colors(
-            headlineColor = headlineColor,
-            supportingColor = supportingColor
-        ),
-        modifier = Modifier.clickable(enabled = enabled) { onCheckedChange(!checked) }
-    )
+    ) {
+        Text(text = title)
+    }
 }
 
 // 3. 弹窗输入选项（如：修改 uid、password、aria2地址等）
@@ -106,32 +93,14 @@ fun EditTextPreferenceItem(
     onValueSave: (String) -> Unit
 ) {
     var showDialog by remember { mutableStateOf(false) }
-// 禁用状态下的透明度，符合 Material 3 规范 (0.38f)
-    val disabledAlpha = 0.38f
-
-    val headlineColor = if (enabled) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha)
-    }
-
-    val supportingColor = if (enabled) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = disabledAlpha)
-    }
 
     ListItem(
-        headlineContent = { Text(text = title) },
+        onClick = { showDialog = true },
+        enabled = enabled,
         supportingContent = { Text(text = summary) },
-        colors = ListItemDefaults.colors(
-            headlineColor = headlineColor,
-            supportingColor = supportingColor
-        ),
-        modifier = Modifier.clickable(enabled = enabled) {
-            showDialog = true
-        }
-    )
+    ) {
+        Text(text = title)
+    }
 
     if (showDialog) {
         BaseDialog(
@@ -163,27 +132,14 @@ fun ListPreferenceItem(
     onValueSave: (String) -> Unit
 ) {
     var showDialog by remember { mutableStateOf(false) }
-    val disabledAlpha = 0.38f
-    val headlineColor =
-        if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(
-            alpha = disabledAlpha
-        )
-    val supportingColor =
-        if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(
-            alpha = disabledAlpha
-        )
 
     ListItem(
-        headlineContent = { Text(text = title) },
+        onClick = { showDialog = true },
+        enabled = enabled,
         supportingContent = { Text(text = value) },
-        colors = ListItemDefaults.colors(
-            headlineColor = headlineColor,
-            supportingColor = supportingColor
-        ),
-        modifier = Modifier.clickable(enabled = enabled) {
-            showDialog = true
-        }
-    )
+    ) {
+        Text(text = title)
+    }
 
     if (showDialog && enabled) {
         AlertDialog(
