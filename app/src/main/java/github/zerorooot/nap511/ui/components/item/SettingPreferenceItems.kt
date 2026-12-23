@@ -30,8 +30,8 @@ class SettingEntry(
  */
 internal fun SettingEntry.matches(query: String): Boolean =
     query.isBlank() ||
-        title.contains(query, ignoreCase = true) ||
-        summary.contains(query, ignoreCase = true)
+            title.contains(query, ignoreCase = true) ||
+            summary.contains(query, ignoreCase = true)
 
 /**
  * 设置分组统一渲染入口（过滤逻辑唯一收敛点）：
@@ -157,7 +157,10 @@ fun LazyListScope.downloadAria2PreferenceItems(
                 onValueSave = { actions.onSaveConfig(ConfigKeyUtil.DEFAULT_OFFLINE_CID, it) }
             )
         },
-        SettingEntry("离线任务延迟时间", "延迟 ${uiState.defaultOfflineTime} 分钟后统一提交离线下载") { title, summary ->
+        SettingEntry(
+            "离线任务延迟时间",
+            "延迟 ${uiState.defaultOfflineTime} 分钟后统一提交离线下载"
+        ) { title, summary ->
             EditTextPreferenceItem(
                 title = title,
                 summary = summary,
@@ -341,7 +344,10 @@ fun LazyListScope.expandedScreenPreferenceItems(
     query = query,
     header = "自适应与大屏布局",
     entries = listOf(
-        SettingEntry("网格最小宽度", "自适应网格排布时，单列最小单元目标宽度为 ${uiState.gridCellMinSize} dp") { title, summary ->
+        SettingEntry(
+            "网格最小宽度",
+            "自适应网格排布时，单列最小单元目标宽度为 ${uiState.gridCellMinSize} dp"
+        ) { title, summary ->
             EditTextPreferenceItem(
                 title = title,
                 summary = summary,
@@ -351,7 +357,10 @@ fun LazyListScope.expandedScreenPreferenceItems(
                 onValueSave = { actions.onSaveConfig(ConfigKeyUtil.GRID_CELL_MIN_SIZE, it) }
             )
         },
-        SettingEntry("切换瀑布视图", "当图片文件数量大于 ${uiState.autoImagePreviewCount} 个时，自动切换到瀑布流视图") { title, summary ->
+        SettingEntry(
+            "切换瀑布视图",
+            "当图片文件数量大于 ${uiState.autoImagePreviewCount} 个时，自动切换到瀑布流视图"
+        ) { title, summary ->
             EditTextPreferenceItem(
                 title = title,
                 summary = summary,
@@ -368,7 +377,10 @@ fun LazyListScope.expandedScreenPreferenceItems(
                 onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.IMAGE_HD_PREVIEW, it) }
             )
         },
-        SettingEntry("多列网格模式", "开启时由系统根据屏幕宽度原生自适应排布为多列网格；关闭时无论屏幕多宽强制保持经典单列") { title, summary ->
+        SettingEntry(
+            "多列网格模式",
+            "开启时由系统根据屏幕宽度原生自适应排布为多列网格；关闭时无论屏幕多宽强制保持经典单列"
+        ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,
                 summary = summary,
@@ -376,7 +388,10 @@ fun LazyListScope.expandedScreenPreferenceItems(
                 onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.GRID_SCREEN, it) }
             )
         },
-        SettingEntry("大屏扩展模式", "开启后，根据窗口大小来决定是否将部分页面变为自适应 (Adaptive)页面") { title, summary ->
+        SettingEntry(
+            "大屏扩展模式",
+            "开启后，根据窗口大小来决定是否将部分页面变为自适应 (Adaptive)页面"
+        ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,
                 summary = summary,
@@ -398,7 +413,10 @@ fun LazyListScope.fileCachePreferenceItems(
     query = query,
     header = "缓存与检索",
     entries = listOf(
-        SettingEntry("单次请求文件数量", "每次请求加载 ${uiState.requestLimitCount} 个文件") { title, summary ->
+        SettingEntry(
+            "单次请求文件数量",
+            "每次请求加载 ${uiState.requestLimitCount} 个文件"
+        ) { title, summary ->
             EditTextPreferenceItem(
                 title = title,
                 summary = summary,
@@ -425,7 +443,10 @@ fun LazyListScope.fileCachePreferenceItems(
                 onValueSave = { actions.onSaveConfig(ConfigKeyUtil.MOVE_FAIL_FILE, it) }
             )
         },
-        SettingEntry("文本预览最大限制", "支持直接打开并预览 ${uiState.txtSize} KB 以内的文本文件") { title, summary ->
+        SettingEntry(
+            "文本预览最大限制",
+            "支持直接打开并预览 ${uiState.txtSize} KB 以内的文本文件"
+        ) { title, summary ->
             EditTextPreferenceItem(
                 title = title,
                 summary = summary,
@@ -434,7 +455,10 @@ fun LazyListScope.fileCachePreferenceItems(
                 onValueSave = { actions.onSaveConfig(ConfigKeyUtil.MAX_TXT_SIZE, it) }
             )
         },
-        SettingEntry("下拉刷新缓存清空", "下拉刷新时，强制清除当前目录下所有已缓存的文件数据") { title, summary ->
+        SettingEntry(
+            "下拉刷新缓存清空",
+            "下拉刷新时，强制清除当前目录下所有已缓存的文件数据"
+        ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,
                 summary = summary,
@@ -442,15 +466,26 @@ fun LazyListScope.fileCachePreferenceItems(
                 onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.FORCE_LOAD_CACHE, it) }
             )
         },
-        SettingEntry("删除跳过置顶星标", "多选批量删除时，自动跳过被置顶或星标的文件/文件夹\n注：若所选文件夹内部包含置顶或星标文件，仍会随文件夹一并删除") { title, summary ->
+        SettingEntry(
+            "删除跳过置顶星标",
+            "多选批量删除时，自动跳过被置顶或星标的文件/文件夹\n注：若所选文件夹内部包含置顶或星标文件，仍会随文件夹一并删除"
+        ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,
                 summary = summary,
                 checked = uiState.skipPinnedOrStarredDelete,
-                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.SKIP_PINNED_OR_STARRED_DELETE, it) }
+                onCheckedChange = {
+                    actions.onSaveConfig(
+                        ConfigKeyUtil.SKIP_PINNED_OR_STARRED_DELETE,
+                        it
+                    )
+                }
             )
         },
-        SettingEntry("文件夹置顶开关项", "开启时文件夹始终显示在文件上方；关闭时文件夹与文件按当前排序规则混合排列\n注：切换后因为有缓存，需要手动刷新文件才生效") { title, summary ->
+        SettingEntry(
+            "文件夹置顶开关项",
+            "开启时文件夹始终显示在文件上方；关闭时文件夹与文件按当前排序规则混合排列\n注：切换后因为有缓存，需要手动刷新文件才生效"
+        ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,
                 summary = summary,
@@ -458,7 +493,10 @@ fun LazyListScope.fileCachePreferenceItems(
                 onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.KEEP_FOLDERS_ON_TOP, it) }
             )
         },
-        SettingEntry("开启请求磁盘缓存", "将请求的文件列表缓存至本地存储，提升再次加载速度") { title, summary ->
+        SettingEntry(
+            "开启请求磁盘缓存",
+            "将请求的文件列表缓存至本地存储，提升再次加载速度"
+        ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,
                 summary = summary,
@@ -466,7 +504,10 @@ fun LazyListScope.fileCachePreferenceItems(
                 onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.SAVE_REQUEST_CACHE, it) }
             )
         },
-        SettingEntry("前后文件夹预加载", "进入子目录时，自动预加载前后相邻文件夹的文件数据") { title, summary ->
+        SettingEntry(
+            "前后文件夹预加载",
+            "进入子目录时，自动预加载前后相邻文件夹的文件数据"
+        ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,
                 summary = summary,
@@ -503,7 +544,12 @@ fun LazyListScope.uiExperiencePreferenceItems(
                 value = uiState.fabPosition,
                 entries = fabArray,
                 entryValues = fabArray,
-                onValueSave = { actions.onSaveConfig(ConfigKeyUtil.FLOATING_ACTION_BUTTON_POSITION, it) }
+                onValueSave = {
+                    actions.onSaveConfig(
+                        ConfigKeyUtil.FLOATING_ACTION_BUTTON_POSITION,
+                        it
+                    )
+                }
             )
         },
         SettingEntry("主题颜色模式", uiState.themeMode) { title, _ ->
@@ -515,7 +561,10 @@ fun LazyListScope.uiExperiencePreferenceItems(
                 onValueSave = { actions.onSaveConfig(ConfigKeyUtil.THEME_MODE, it) }
             )
         },
-        SettingEntry("应用动态配色", "根据系统壁纸自动衍生应用配色（仅支持 Android 12+）") { title, summary ->
+        SettingEntry(
+            "应用动态配色",
+            "根据系统壁纸自动衍生应用配色（仅支持 Android 12+）"
+        ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,
                 summary = summary,
@@ -523,7 +572,10 @@ fun LazyListScope.uiExperiencePreferenceItems(
                 onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.DYNAMIC_COLOR, it) }
             )
         },
-        SettingEntry("改名光标定位", "重命名文件时，输入光标自动定位至 '@' 或 '空格' 字符后") { title, summary ->
+        SettingEntry(
+            "改名光标定位",
+            "重命名文件时，输入光标自动定位至 '@' 或 '空格' 字符后"
+        ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,
                 summary = summary,
@@ -552,7 +604,10 @@ fun LazyListScope.maintenanceBackupPreferenceItems(
     query = query,
     header = "系统维护与高级诊断",
     entries = listOf(
-        SettingEntry("终端命令页面", "打开内置 Linux 风格网盘终端工具 (Terminal)") { title, summary ->
+        SettingEntry(
+            "终端命令页面",
+            "打开内置 Linux 风格网盘终端工具 (Terminal)"
+        ) { title, summary ->
             PreferenceItem(
                 title = title,
                 summary = summary,
