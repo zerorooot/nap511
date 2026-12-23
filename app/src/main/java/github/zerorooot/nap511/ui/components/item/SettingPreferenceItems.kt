@@ -146,10 +146,11 @@ fun LazyListScope.downloadAria2PreferenceItems(
         },
         SettingEntry(
             "默认离线保存位置",
-            if (uiState.defaultOfflinePath.isEmpty()) "长按目录 → 设为离线，即可将其作为外部链接的默认保存位置；也可手动填写文件夹 CID" else "默认离线保存位置为: ${uiState.defaultOfflinePath}"
+            if (uiState.defaultOfflinePath.isEmpty()) "长按目录或点击菜单「设为离线」可设置离线路径，即可将其作为外部链接的默认保存位置" else "默认离线保存位置为: ${uiState.defaultOfflinePath}"
         ) { title, summary ->
             EditTextPreferenceItem(
                 title = title,
+                enabled = false,
                 summary = summary,
                 value = uiState.defaultOfflineCid,
                 label = "文件夹CID",
