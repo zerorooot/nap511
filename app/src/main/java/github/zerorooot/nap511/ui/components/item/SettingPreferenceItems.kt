@@ -215,12 +215,15 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
             )
         },
         // 默认第三方播放器：未设置显示「未设置，点击选择」，点击经 "PickDefaultPlayer" 分支扫描弹选择器
+        // 默认第三方播放器：设置后从文件列表点开视频/音频将**直接**用它打开（不再进内置播放器）。
+        // summary 里写明接管范围与能力损失，让用户在设置时即可见（接管路径看不到选择器的红色警示）
         SettingEntry(
             "默认播放软件",
             if (uiState.defaultPlayerPackage.isEmpty()) {
-                "首选的第三方播放器，当前未设置，点击选择（视频/音频外部播放共用）"
+                "默认的第三方播放器，设置后从文件列表点开视频/音频将直接用它打开"
             } else {
-                "当前：${uiState.defaultPlayerPackage}（视频/音频外部播放共用）"
+                "当前：${uiState.defaultPlayerPackage}。点开视频/音频将直接用它打开；" +
+                        "但连播、播放进度记录等在第三方播放器内均不可用。"
             }
         ) { title, summary ->
             PreferenceItem(

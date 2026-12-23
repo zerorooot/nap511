@@ -71,10 +71,19 @@ class FileClickHandler(
         }
     }
 
-    fun handleAudioClick(fileBean: FileBean) {
+    // 协程化原因：openAudio 现为 suspend（默认播放器接管需挂起取链）。
+    // 与同文件 handleVideoClick / handleTextClick / handleWebClick 完全同构，不引入新模式。
+    fun handleAudioClick(fileBean: FileBean, isForceOpen: Boolean = false) {
         onBottomBarShowChange(true)
-        fileOpener.openAudio(fileBean, fileViewModel.fileBeanList, navigateToDetail = false)
-        fileViewModel.setRefreshingStatus(false)
+        coroutineScope.launch {
+            fileOpener.openAudio(
+                fileBean = fileBean,
+                siblingFiles = fileViewModel.fileBeanList,
+                navigateToDetail = false,
+                isForceOpen = isForceOpen
+            )
+            fileViewModel.setRefreshingStatus(false)
+        }
     }
 
     fun handlePhotoClick(fileBean: FileBean, isForceOpen: Boolean = false) {

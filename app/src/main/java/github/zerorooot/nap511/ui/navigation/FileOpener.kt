@@ -15,6 +15,7 @@ import github.zerorooot.nap511.data.model.VideoInfoBean
 import github.zerorooot.nap511.data.model.isPlayableVideo
 import github.zerorooot.nap511.data.repository.FileRepository
 import github.zerorooot.nap511.platform.AndroidToastProvider
+import github.zerorooot.nap511.platform.ExternalPlayerLauncher
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.activity.VideoActivity
 import github.zerorooot.nap511.ui.model.AudioPlayerController
@@ -121,6 +122,13 @@ fun findMatchingSubtitle(mediaFileName: String, subtitles: List<SubtitleItem>): 
 class FileOpener(
     private val context: Context,
     private val fileRepository: FileRepository,
+    /**
+     * 第三方播放器调起器；null = 本实例无接管能力（单测 / 预览宿主）。
+     *
+     * **无默认值**：每个装配点必须显式表态。生产装配（AppNavHost）传真实例，
+     * 漏传即**编译失败**，不会静默关闭「默认播放器接管」。
+     */
+    private val externalPlayerLauncher: ExternalPlayerLauncher?,
     private val mediaViewerStateHolder: MediaViewerStateHolder,
     private val audioPlayerController: AudioPlayerController,
     private val fileDialogController: FileDialogController? = null,
@@ -198,6 +206,69 @@ class FileOpener(
         onNavigate(Route.MyFile)
     }
 
+    // ================================================================
+    //  默认第三方播放器接管（视频 / 音频共用）
+    //
+    //  设计原则：被接管的是「从文件列表打开文件」这个动作，不是「播放」这个动作。
+    //  故接管点落在本类（打开文件单点），而**不是** AudioViewModel.playAudio
+    //  （后者还被迷你条续播、通知栏控制、列表连播调用，接管那里会让「续播」也跳去第三方）。
+    // ================================================================
+
+    /**
+     * 默认播放器接管分支（视频 / 音频共用）。
+     *
+     * 返回值契约见 [ExternalPlayerLauncher.launchWithDefaultPlayer]（**两态**，单点表述）。
+     * 本方法唯一需要强调的：**守卫命中时返回 `false`**（= 未接管，原路继续），而不是 `true`
+     * ——[open] 与 [openRandomVideo] 的用户可见文案直接消费该返回值，
+     * 多一种「true 但什么都没发生」的状态就会产出假信息。
+     */
+    private suspend fun takeOverWithDefaultPlayer(
+        fileBean: FileBean,
+        siblingFiles: List<FileBean>,
+        mimeType: String,
+        urlProvider: suspend () -> String?
+    ): Boolean {
+        // 守卫：内置音频取链 / 缓冲在途时**不改道**。
+        // 此刻外跳会让内置 track 的 onPrepared（无条件 start()）抢在外部播放器之后把音频
+        // 重新拉起来，造成持续双声道并重建 nap511 前台通知——pause / 让位钩子拦不住。
+        // 静默跳过：不 Toast、不弹选择器，用户拿到的就是「本次用内置播放器」这一原有行为。
+        if (audioPlayerController.isInternalAudioPreparing) {
+            XLog.d("FileOpener: takeover skipped, internal audio preparing, name=${fileBean.name}")
+            return false
+        }
+        // 无接管能力（单测 / 预览宿主）：零副作用按原逻辑继续
+        val launcher = externalPlayerLauncher ?: return false
+
+        val subtitle = subtitleForTakeOver(fileBean, siblingFiles)
+        XLog.d(
+            "FileOpener: takeover attempt, name=${fileBean.name}, mimeType=$mimeType, " +
+                    "subtitle=${subtitle?.name ?: "null"}"
+        )
+        return launcher.launchWithDefaultPlayer(
+            urlProvider = urlProvider,
+            mimeType = mimeType,
+            mediaName = fileBean.name,
+            subtitle = subtitle,
+            // 让位钩子对**视频**路径也必须传：堵「内置音频正在播 → 点视频 → 外部播放器起播」
+            // 的双声道缺口。幂等（未在播时零副作用），故无条件传。
+            // 注意它管不了「在途」，在途由上面的守卫管。
+            onBeforeStart = { audioPlayerController.yieldForExternalPlay() }
+        )
+    }
+
+    /**
+     * 接管路径的字幕匹配：**只取** `AudioViewModel.externalSubtitleFor` 的「非当前曲目」分支
+     * （文件名匹配 + `automaticSubtitle` 开关门），二者逐字等价。
+     *
+     * ⚠️ 改 `externalSubtitleFor` 的 `else` 分支时必须同步本函数。
+     *
+     * 之所以不直接用 `externalSubtitleFor`：它的「当前曲目」分支依赖播放器面板态
+     * （`selectedSubtitle` / `matchedSubtitle`），属 UI 层富规则，点播路径既拿不到也不该拿。
+     */
+    private fun subtitleForTakeOver(fileBean: FileBean, siblings: List<FileBean>): SubtitleItem? =
+        findMatchingSubtitle(fileBean.name, extractSubtitles(siblings))
+            .takeIf { settingUiState().automaticSubtitle }
+
     /**
      * 打开视频文件并启动 [VideoActivity]
      */
@@ -210,6 +281,22 @@ class FileOpener(
         queueSource: List<FileBean> = siblingFiles
     ): Boolean {
         audioPlayerController.pauseAudio()
+
+        // 默认播放器接管：设了且可用即直接交给第三方播放器，不进 VideoActivity。
+        // 「强行打开」（isForceOpen）语义为「内置播放器硬解」，恒绕过接管；
+        // 未设默认播放器 / 内置音频在途时 takeOverWithDefaultPlayer 立即 false，下方逻辑逐行不变。
+        //
+        // 位置约束（勿移动）：必须在下方 resolveVideoUrl **之前**。
+        // 否则 ① 内置取链白跑一次、外部又取一次；② videoLinkMode=false 时内置路径拿到的是
+        // m3u8 占位串，会被发给第三方播放器（必然播不了）。
+        if (!isForceOpen && takeOverWithDefaultPlayer(
+                fileBean = fileBean,
+                siblingFiles = siblingFiles,
+                mimeType = "video/*",
+                urlProvider = { fetchExternalVideoUrl(fileBean) }
+            )
+        ) return true
+
         val videoList = queueSource.filter {
             // 口径统一：与随机播放池共用 isPlayableVideo（playLong<=0 或 pickCode 为空的项留在队列里只会点到坏视频）
             // 强行打开（isForceOpen）时例外保留被点项本身，保证它在队列中就地保序、下标可定位
@@ -408,18 +495,33 @@ class FileOpener(
 
     /**
      * 播放音频并关联字幕，支持可选跳转至 [Route.MusicDetail]
+     *
+     * suspend：默认播放器接管需要挂起取链（[ExternalPlayerLauncher.launchWithDefaultPlayer]）。
+     *
+     * **返回 Unit 而非 Boolean**：本方法不具备失败检测能力——内置播放走的
+     * [AudioPlayerController.playAudio] 是 fire-and-forget（返回 Unit），无从判断是否真的起播。
+     * 接管是否成立由 [takeOverWithDefaultPlayer] 内部消化，不向外泄露。
      */
-    fun openAudio(
+    suspend fun openAudio(
         fileBean: FileBean,
         siblingFiles: List<FileBean> = emptyList(),
-        navigateToDetail: Boolean = false
-    ): Boolean {
+        navigateToDetail: Boolean = false,
+        isForceOpen: Boolean = false
+    ) {
+        // 默认播放器接管，与 openVideo 对称
+        if (!isForceOpen && takeOverWithDefaultPlayer(
+                fileBean = fileBean,
+                siblingFiles = siblingFiles,
+                mimeType = "audio/*",
+                urlProvider = { audioPlayerController.fetchExternalAudioUrl(fileBean) }
+            )
+        ) return
+
         val localSubtitles = extractSubtitles(siblingFiles)
         audioPlayerController.playAudio(fileBean, localSubtitles)
         if (navigateToDetail) {
             onNavigate(Route.MusicDetail)
         }
-        return true
     }
 
     /**

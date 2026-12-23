@@ -104,6 +104,18 @@ fun AppNavHost(
             override fun pauseAudio() {
                 audioViewModel.pause()
             }
+
+            // 默认播放器接管的三件套：加载态守卫 / 让位钩子 / 音频取链。
+            // 全部是无脑转发，播放器实例知识留在 AudioViewModel，本层只做端口适配。
+            override val isInternalAudioPreparing: Boolean
+                get() = audioViewModel.isLoading
+
+            override fun yieldForExternalPlay() {
+                audioViewModel.yieldForExternalPlay()
+            }
+
+            override suspend fun fetchExternalAudioUrl(fileBean: FileBean): String? =
+                audioViewModel.fetchExternalAudioUrl(fileBean)
         }
     }
     val fileDialogController = remember(fileViewModel) {
@@ -167,6 +179,9 @@ fun AppNavHost(
         FileOpener(
             context = context,
             fileRepository = fileViewModel.fileRepository,
+            // 默认播放器接管能力。@Singleton 进程级同一实例，无需进 remember key
+            // （key 里已有 fileViewModel，其变化必然带来新 launcher）
+            externalPlayerLauncher = fileViewModel.externalPlayerLauncher,
             mediaViewerStateHolder = mediaViewerStateHolder,
             audioPlayerController = audioPlayerController,
             fileDialogController = fileDialogController,

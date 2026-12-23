@@ -10,6 +10,9 @@ import github.zerorooot.nap511.data.model.SubtitleItem
 /**
  * 音频播放控制器抽象接口
  * 解耦文件打开业务逻辑与具体的 AudioViewModel 实现
+ *
+ * 三个成员均**不给默认实现**：由编译器强制每个宿主显式表态，
+ * 避免「哪些成员有默认哪些没有」的认知负担。
  */
 interface AudioPlayerController {
     /** 播放指定音频文件并关联伴随字幕 */
@@ -17,6 +20,27 @@ interface AudioPlayerController {
 
     /** 暂停音频播放 */
     fun pauseAudio()
+
+    /**
+     * 内置音频是否处于「取链 / 缓冲在途」态（从 playAudio 起，到 onPrepared 或失败分支止）。
+     *
+     * 为真时**不要**把文件改道给第三方播放器：内置 track 的 onPrepared 是无条件 start()，
+     * 会抢在外部播放器之后把内置音频拉起来造成**持续**双声道（并重建前台通知），
+     * pause / 让位钩子拦不住——详见 FileScreen.onExternalPlay 的同款守卫注释。
+     */
+    val isInternalAudioPreparing: Boolean
+
+    /**
+     * 外部播放器调起前让位内置音频（暂停 + 停前台通知）；幂等，未在播时零副作用。
+     *
+     * **只 pause，不取消在途 prepare**：GSY 的 prepare 是 Handler 投递（非挂起），
+     * 协程取消撤不回已投递的 prepare，onPrepared 仍会 start()。故本钩子只能收敛
+     * 「已在播」的情形，收敛不了「在途」的情形——后者由 [isInternalAudioPreparing] 守卫兜住。
+     */
+    fun yieldForExternalPlay()
+
+    /** 取外部播放用音频直链；失败返回 null（Toast 由 ExternalPlayerLauncher 收拢） */
+    suspend fun fetchExternalAudioUrl(fileBean: FileBean): String?
 }
 
 /**

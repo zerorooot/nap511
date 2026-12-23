@@ -86,12 +86,9 @@ class ExternalPlayerLauncher @Inject constructor(
     suspend fun scanPlayers(mimeType: String): List<InstalledPlayer> =
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
-            val queryIntent = Intent(Intent.ACTION_VIEW).apply {
-                // 与调起 Intent 同构：假想 https URI + mimeType（见方法 KDoc 的 data test 说明）。
-                // 假 URI 仅用于扫描匹配、不发起任何网络请求；host 取 example.com（RFC 2606 保留域）
-                setDataAndType(SCAN_SAMPLE_URI.toUri(), mimeType)
-                addCategory(Intent.CATEGORY_DEFAULT)
-            }
+            // 查询构造与 canHandle 共用同一点（buildQueryIntent）：两者必须严格同构，
+            // 否则 Android 11+ 包可见性与运行时 data test 会给出不同的可见集合
+            val queryIntent = buildQueryIntent(mimeType)
             val installed = pm.queryIntentActivities(queryIntent, 0)
                 .asSequence()
                 .filter { it.activityInfo.packageName != context.packageName }
@@ -120,6 +117,98 @@ class ExternalPlayerLauncher @Inject constructor(
                 }
             installed + missing
         }
+
+    // ================================================================
+    //  默认播放器接管：查询构造 / 路由决策 / 能力探测（接管路径与菜单路径共用同一判定源）
+    // ================================================================
+
+    /**
+     * 构造播放器**查询** Intent。
+     *
+     * [scanPlayers] 与 [canHandle] 唯一的查询构造点：两者必须严格同构（假想 https URI +
+     * mimeType + CATEGORY_DEFAULT），否则 Android 11+ `<queries>` 包可见性与运行时 data test
+     * 会给出不同的可见集合——详见 [scanPlayers] 的 KDoc。查询形态变更只改这一处。
+     *
+     * 注意与 dispatchAndLaunch 里的**调起** Intent 区分：后者带真实直链 URI、setPackage、
+     * flags、headers 与 extras，职责完全不同，不可合并。
+     */
+    private fun buildQueryIntent(mimeType: String): Intent =
+        Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(SCAN_SAMPLE_URI.toUri(), mimeType)
+            addCategory(Intent.CATEGORY_DEFAULT)
+        }
+
+    /**
+     * 默认播放器路由决策（接管路径与菜单路径共用的单一判定源）。
+     *
+     * 四重校验，任一不满足返回 null：包名非空 → 非自身 → 已适配（[ADAPTED_PLAYERS] 命中）
+     * → 能处理该 mimeType。**不做 loadLabel/loadIcon 等重活**，只有一次轻量 queryIntentActivities。
+     *
+     * 与 [dispatchAndLaunch] 的「回落选择器」语义严格区分：返回 null 表示「用户没有接管意图」，
+     * 调用方**不得**弹选择器——「未设默认播放器」不是「让用户选」。
+     */
+    private suspend fun resolveDefaultPlayer(mimeType: String): String? {
+        val pkg = settingsRepository.settingUiStateFlow.value.defaultPlayerPackage
+        XLog.d("ExternalPlayerLauncher: resolveDefaultPlayer raw pkg='$pkg', mimeType=$mimeType")
+        // ① 未设置 / ② 误设为自身包名（与 scanPlayers 的自身过滤对齐）
+        if (pkg.isBlank() || pkg == context.packageName) return null
+        // ③ 未适配：注册表未命中（新增播放器只需加注册表项，此处自动跟随）
+        if (conventionFor(pkg) == null) {
+            XLog.d("ExternalPlayerLauncher: default pkg '$pkg' not adapted, skip takeover")
+            return null
+        }
+        // ④ 未安装 / 不能处理该媒体类型
+        val usable = canHandle(pkg, mimeType)
+        XLog.i("ExternalPlayerLauncher: resolveDefaultPlayer -> ${if (usable) pkg else "null (cannot handle $mimeType)"}")
+        return if (usable) pkg else null
+    }
+
+    /** 单包单类型能力探测：与 [scanPlayers] 共用 [buildQueryIntent]，无 UI 相关开销 */
+    private suspend fun canHandle(pkg: String, mimeType: String): Boolean =
+        withContext(Dispatchers.IO) {
+            context.packageManager
+                .queryIntentActivities(buildQueryIntent(mimeType), 0)
+                .any { it.activityInfo.packageName == pkg }
+        }
+
+    /**
+     * 默认播放器接管入口：供 FileOpener 的「从文件列表打开文件」链路调用。
+     *
+     * @return **true = 接管已成立**——默认播放器已确定并已进入调起流程，调用方必须立即返回，
+     *         **不得**回落内置播放器（回落会二次取链；且 videoLinkMode=false 时内置路径拿到的是
+     *         m3u8 占位串，用户会连吃两次失败）。
+     *         **false = 无可用默认播放器**——未设/是自身/未适配/未安装，
+     *         零扫描、零取链、零 Sheet、零 Toast、零副作用，调用方按原逻辑继续。
+     *
+     * 取链失败 / 调起失败的口径与菜单路径完全一致：由 [dispatchAndLaunch] 内部 Toast 收拢，不回落。
+     *
+     * **本方法不返回「暂时不行」这一态。**「内置音频正在准备中，本次暂不改道」属播放器实例
+     * 状态知识，按本类「不持播放器实例知识」的约定，由调用方 FileOpener 在调用本方法
+     * **之前**自行判定（见 FileOpener.takeOverWithDefaultPlayer 的守卫）。切勿把该守卫挪进本类。
+     */
+    suspend fun launchWithDefaultPlayer(
+        urlProvider: suspend () -> String?,
+        mimeType: String,
+        mediaName: String = "",
+        subtitle: SubtitleItem? = null,
+        onBeforeStart: (() -> Unit)? = null
+    ): Boolean {
+        val pkg = resolveDefaultPlayer(mimeType) ?: return false
+        XLog.i("ExternalPlayerLauncher: launchWithDefaultPlayer take over => pkg=$pkg, media=$mediaName")
+        dispatchAndLaunch(
+            urlProvider = urlProvider,
+            mimeType = mimeType,
+            mediaName = mediaName,
+            subtitle = subtitle,
+            // 显式传 setPackage：① elvis 短路，dispatchAndLaunch 不再二次解析默认值；
+            // ② targetPackage 必非 null → onShowSheet 分支理论不可达
+            setPackage = pkg,
+            onBeforeStart = onBeforeStart,
+            // 留作「elvis 短路被将来改动破坏」时的运行期探针，而非静默吞掉
+            onShowSheet = { XLog.w("ExternalPlayerLauncher: launchWithDefaultPlayer hit onShowSheet unexpectedly, pkg=$pkg") }
+        )
+        return true
+    }
 
     /**
      * 单点分派：preLaunch 钩子 → 扫描 → 默认值/重入判定 → 延迟取链 → 字幕共用前置 → startActivity。
@@ -167,13 +256,10 @@ class ExternalPlayerLauncher @Inject constructor(
             "ExternalPlayerLauncher: scan found ${players.size} players: " +
                     players.joinToString { it.packageName }
         )
-        // setPackage 重入路径绕过默认值判定；默认值为空或未安装时回落选择器。
-        // 必须过滤 installed=false 的未安装代表条目：否则已卸载的默认
-        // 包名会在代表条目里命中 → 不回落选择器 → startActivity 抛异常 Toast「调起失败」卡住
-        val targetPackage = setPackage
-            ?: settings.defaultPlayerPackage.takeIf { pkg ->
-                players.any { it.installed && it.packageName == pkg }
-            }
+        // setPackage（选择器重入 / 默认播放器接管路径）经 elvis 短路绕过默认值判定，
+        // 不触发二次查询；默认值为空/自身/未适配/未安装时回落选择器。
+        // 判定源与接管路径共用 resolveDefaultPlayer，不再有两处表达
+        val targetPackage = setPackage ?: resolveDefaultPlayer(mimeType)
         if (targetPackage == null) {
             // 扫描为空时回调空列表，由选择器内部渲染空态（权威口径，不 Toast 报错）
             XLog.w(

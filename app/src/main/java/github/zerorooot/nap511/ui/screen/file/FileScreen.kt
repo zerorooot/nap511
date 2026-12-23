@@ -294,7 +294,9 @@ fun FileScreen(
                 fileViewModel.setRefreshingStatus(true)
                 when (it) {
                     ForceOpenType.VIDEO -> clickHandler.handleVideoClick(bean, isForceOpen = true)
-                    ForceOpenType.AUDIO -> clickHandler.handleAudioClick(bean)
+                    // 「强行打开」语义为「用内置播放器硬解」，必须显式传 isForceOpen，
+                    // 否则形参恒取默认 false → 该音频仍会被默认第三方播放器接管
+                    ForceOpenType.AUDIO -> clickHandler.handleAudioClick(bean, isForceOpen = true)
                     ForceOpenType.IMAGE -> clickHandler.handlePhotoClick(bean, isForceOpen = true)
                     ForceOpenType.TEXT -> clickHandler.handleTextClick(bean, isForceOpen = true)
                     ForceOpenType.WEB -> clickHandler.handleWebClick(bean)
