@@ -104,7 +104,7 @@ class FileViewModel @Inject constructor(
             settingsRepository.saveData(ConfigKeyUtil.DEFAULT_OFFLINE_CID, cid)
             settingsRepository.saveData(ConfigKeyUtil.DEFAULT_OFFLINE_PATH, path)
         }
-        toastProvider.showToast("设置默认离线位置为: $name")
+        toastProvider.showToast("默认离线保存位置已设为: $name")
     }
 
     fun setDefaultOfflinePath(fileBean: FileBean) {

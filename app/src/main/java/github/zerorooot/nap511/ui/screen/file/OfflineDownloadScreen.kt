@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -35,14 +38,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import github.zerorooot.nap511.data.model.QuotaBean
+import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.ui.components.bar.BaseTopAppBar
 import github.zerorooot.nap511.ui.components.bar.TopAppBarActionButton
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.handleText
-import github.zerorooot.nap511.platform.LocalToastProvider
 
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OfflineDownloadScreen(
     path: String,
@@ -126,10 +128,9 @@ fun OfflineDownloadScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
-                    value = urlText,
-                    label = { Text(text = urlCount) },
-                    placeholder = { Text(text = "支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个") },
+                UrlInputField(
+                    urlText = urlText,
+                    urlCount = urlCount,
                     onValueChange = ::onUrlTextChange,
                     modifier = Modifier
                         .weight(1.2f)
@@ -143,21 +144,17 @@ fun OfflineDownloadScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    OutlinedTextField(
-                        value = path,
-                        label = { Text(text = "离线位置") },
-                        readOnly = true,
-                        onValueChange = { },
+                    OfflineLocationBlock(
+                        path = path,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(text = "本月配额：剩${quotaBean.surplus}/总${quotaBean.count}个")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    QuotaText(quotaBean = quotaBean)
                     Spacer(modifier = Modifier.height(20.dp))
-                    Button(
-                        onClick = onStartDownload, modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(text = "开始离线下载")
-                    }
+                    StartDownloadButton(
+                        onClick = onStartDownload,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         } else {
@@ -172,10 +169,9 @@ fun OfflineDownloadScreen(
                     )
                     .imePadding(), horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                OutlinedTextField(
-                    value = urlText,
-                    label = { Text(text = urlCount) },
-                    placeholder = { Text(text = "支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个") },
+                UrlInputField(
+                    urlText = urlText,
+                    urlCount = urlCount,
                     onValueChange = ::onUrlTextChange,
                     modifier = Modifier
                         //LocalConfiguration.current.screenWidthDp
@@ -186,24 +182,96 @@ fun OfflineDownloadScreen(
                         )
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(text = "本月配额：剩${quotaBean.surplus}/总${quotaBean.count}个")
+                QuotaText(quotaBean = quotaBean)
                 Spacer(modifier = Modifier.height(12.dp))
 
-                OutlinedTextField(
-                    value = path,
-                    label = { Text(text = "离线位置") },
-                    readOnly = true,
-                    onValueChange = { },
+                OfflineLocationBlock(
+                    path = path,
                     modifier = Modifier.width((maxHeightPercentage * screenWidthDp.value).dp)
                 )
-                Spacer(modifier = Modifier.height(20.dp))
-                Button(
-                    onClick = onStartDownload,
-//                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(text = "开始离线下载")
-                }
+                Spacer(modifier = Modifier.height(16.dp))
+                StartDownloadButton(onClick = onStartDownload)
             }
         }
+    }
+}
+
+@Composable
+private fun UrlInputField(
+    urlText: String,
+    urlCount: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = urlText,
+        label = { Text(text = urlCount) },
+        placeholder = { Text(text = "支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个") },
+        onValueChange = onValueChange,
+        modifier = modifier
+    )
+}
+
+/**
+ * 「下载至」只读字段 + 说明小字：离线下载保存到当前浏览的目录。
+ * 说明用轻量样式（文件夹图标 + bodySmall 次要色），横竖屏共用。
+ */
+@Composable
+private fun OfflineLocationBlock(
+    path: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        OutlinedTextField(
+            value = path,
+            label = { Text(text = "下载至") },
+            readOnly = true,
+            onValueChange = { },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Folder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "离线下载将保存到你当前浏览的目录",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuotaText(
+    quotaBean: QuotaBean,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = "本月配额：剩${quotaBean.surplus}/总${quotaBean.count}个",
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun StartDownloadButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier
+    ) {
+        Text(text = "开始离线下载")
     }
 }

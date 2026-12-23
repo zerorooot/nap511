@@ -72,12 +72,12 @@ class ConfigKeyUtil {
         const val AVATAR_BEAN = "AVATAR_BEAN"
 
         /**
-         * 默认离线位置
+         * 默认离线保存位置
          */
         const val DEFAULT_OFFLINE_CID = "defaultOfflineCid"
 
         /**
-         * 默认离线位置，仅在setting中展示使用
+         * 默认离线保存位置，仅在setting中展示使用
          */
         const val DEFAULT_OFFLINE_PATH = "defaultOfflinePath"
 

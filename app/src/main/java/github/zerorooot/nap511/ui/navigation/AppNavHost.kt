@@ -356,7 +356,15 @@ fun AppNavHost(
             }
 
             entry<Route.VerifyMagnetLinkAccount> {
-                CaptchaWebViewScreen({ fileViewModel.handleOfflineTask() }) { action ->
+                CaptchaWebViewScreen({
+                    fileViewModel.handleOfflineTask()
+                    // 验证成功后自动重提被验证打断的应用内任务；仍需验证则叠一个新验证页
+                    offlineFileViewModel.retryPendingTask { needVerify ->
+                        if (needVerify) {
+                            onNavigate(Route.VerifyMagnetLinkAccount)
+                        }
+                    }
+                }) { action ->
                     when (action) {
                         "topAppBarActionButtonOnClick" -> onOpenDrawer()
                         "select" -> onNavigate(Route.MyFile)

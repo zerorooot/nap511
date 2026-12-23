@@ -19,12 +19,12 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
@@ -68,7 +68,7 @@ enum class MenuItemAction(
     CUT_FILE("剪切文件", Icons.Outlined.ContentCut),
     RENAME_FILE("重新命名", Icons.Outlined.Edit),
     FILE_INFO("文件信息", Icons.Outlined.Info),
-    OFFLINE_CID("设为离线", Icons.Outlined.DownloadForOffline),
+    OFFLINE_CID("设为离线", Icons.Outlined.MoveToInbox),
     UNZIP_FILE("解压文件", Icons.Outlined.FolderZip),
     FORCE_OPEN("强行打开", Icons.AutoMirrored.Outlined.OpenInNew),
     ARIA2_DOWNLOAD("Aria2下载", Icons.Outlined.Download),

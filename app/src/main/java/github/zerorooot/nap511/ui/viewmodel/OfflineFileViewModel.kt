@@ -340,10 +340,25 @@ class OfflineFileViewModel @Inject constructor(
         }
     }
 
+    /** 被"请验证账号"打断、待重提的任务（含目标目录）；仅存内存：验证完成后自动重提，成功即清 */
+    private data class PendingRetry(
+        val list: List<String>,
+        val cid: String,
+        val path: String,
+    )
+
+    private var pendingRetry: PendingRetry? = null
+
     fun addTask(list: List<String>, currentCid: String, path: String, handle: (Boolean) -> Unit) {
         viewModelScope.launch {
             runCatching {
-                val addOfflineTask = fileRepository.addOfflineTask(list, currentCid, path, handle)
+                val addOfflineTask = fileRepository.addOfflineTask(list, currentCid, path) { needVerify ->
+                    // 需验证时暂存任务与目标目录，验证完成后由 retryPendingTask 自动重提
+                    if (needVerify) {
+                        pendingRetry = PendingRetry(list, currentCid, path)
+                    }
+                    handle(needVerify)
+                }
                 toastProvider.showToast(addOfflineTask.second)
                 if (addOfflineTask.first) {
                     //清空缓存
@@ -351,6 +366,28 @@ class OfflineFileViewModel @Inject constructor(
                         ConfigKeyUtil.CURRENT_OFFLINE_TASK,
                         ""
                     )
+                }
+            }.onFailureToastAndLog(toastProvider)
+        }
+    }
+
+    /**
+     * 验证完成后自动重提被"请验证账号"打断的任务。
+     * 重提成功即清 pending；非验证类失败保留 pending（下次验证成功仍可重提）；
+     * 仍需验证时回调 true，由调用方导航到验证页。
+     */
+    fun retryPendingTask(onNeedVerify: (Boolean) -> Unit) {
+        val pending = pendingRetry ?: return
+        viewModelScope.launch {
+            runCatching {
+                val result = fileRepository.addOfflineTask(pending.list, pending.cid, pending.path) { needVerify ->
+                    if (needVerify) {
+                        onNeedVerify(true)
+                    }
+                }
+                toastProvider.showToast(result.second)
+                if (result.first) {
+                    pendingRetry = null
                 }
             }.onFailureToastAndLog(toastProvider)
         }

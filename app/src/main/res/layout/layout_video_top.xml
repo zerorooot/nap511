@@ -70,7 +70,7 @@
             android:fontFamily="sans-serif-medium"
             android:gravity="center"
             android:paddingHorizontal="10dp"
-            android:text="外部播放"
+            android:text="外部"
             android:textColor="#FFFFFF"
             android:textSize="12sp" />
 

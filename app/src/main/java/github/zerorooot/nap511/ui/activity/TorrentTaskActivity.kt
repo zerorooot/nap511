@@ -42,7 +42,7 @@ class TorrentTaskActivity : androidx.activity.ComponentActivity() {
                     mimeType = "application/x-bittorrent"
                 )
                 val message = if (result.state) {
-                    "上传种子文件成功,种子文件保存到默认离线位置中"
+                    "上传种子文件成功,种子文件保存到默认离线保存位置中"
                 } else {
                     "上传种子文件失败,${result.message}"
                 }

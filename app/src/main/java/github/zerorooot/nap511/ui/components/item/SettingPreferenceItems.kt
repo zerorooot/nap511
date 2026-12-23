@@ -145,8 +145,8 @@ fun LazyListScope.downloadAria2PreferenceItems(
             )
         },
         SettingEntry(
-            "默认离线保存目录",
-            if (uiState.defaultOfflinePath.isEmpty()) "长按目录可设置为默认位置" else "默认离线位置为: ${uiState.defaultOfflinePath}"
+            "默认离线保存位置",
+            if (uiState.defaultOfflinePath.isEmpty()) "长按目录 → 设为离线，即可将其作为外部链接的默认保存位置；也可手动填写文件夹 CID" else "默认离线保存位置为: ${uiState.defaultOfflinePath}"
         ) { title, summary ->
             EditTextPreferenceItem(
                 title = title,
@@ -170,7 +170,7 @@ fun LazyListScope.downloadAria2PreferenceItems(
             if (uiState.currentOfflineTask.isEmpty()) {
                 "当前无暂存的离线任务"
             } else {
-                "共有 ${uiState.currentOfflineTask.split("\n").size} 个任务等待提交"
+                "其他 App 分享来的链接暂存于此（共 ${uiState.currentOfflineTask.split("\n").size} 个），到点自动提交到默认离线保存位置"
             }
         ) { title, summary ->
             EditTextPreferenceItem(
