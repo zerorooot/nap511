@@ -93,7 +93,7 @@ fun LazyListScope.accountSecurityPreferenceItems(
                 onClick = { actions.onActionClick("Login") }
             )
         },
-        SettingEntry("网页Web页面", "进入网页版115客户端") { title, summary ->
+        SettingEntry("网页版本页面", "进入网页版115客户端") { title, summary ->
             PreferenceItem(
                 title = title,
                 summary = summary,

@@ -67,3 +67,5 @@ app/src/main/res/drawable-nodpi/
 
 # Baseline Profile 生成专用登录凭据（115 Cookie，严禁提交）
 profile-cookie.properties
+
+.agents/
