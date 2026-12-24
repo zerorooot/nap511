@@ -1,6 +1,13 @@
 package github.zerorooot.nap511.ui.screen.viewer
 
-import androidx.compose.animation.Crossfade
+import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,7 +72,7 @@ import github.zerorooot.nap511.ui.viewmodel.AudioViewModel
  *
  * 负责组合音乐播放器的各大无状态 UI 组件（来自 `screen.viewer.music` 包）：
  * 1. 响应式布局：通过 [BoxWithConstraints] 判断 `maxWidth > maxHeight` 自动切换横屏/竖屏布局；
- * 2. 模式平滑切换：封面与全屏歌词之间使用 [Crossfade] 动画渐变过渡；
+ * 2. 模式平滑切换：封面与全屏歌词之间使用 [AnimatedContent] 缩放/淡入淡出过渡；
  * 3. 状态管理：绑定 [AudioViewModel] 的播放进度、控制指令、字幕选择与偏置。
  *
  * @param audioViewModel 音频播放 ViewModel
@@ -148,7 +156,7 @@ fun MusicDetailContent(
                 },
             )
         },
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
     ) { innerPadding ->
         BoxWithConstraints(
@@ -187,7 +195,7 @@ fun MusicDetailContent(
  *
  * 负责组合音乐播放器的各大无状态 UI 组件（来自 `screen.viewer.music` 包）：
  * 1. 响应式布局：通过 [BoxWithConstraints] 判断 `maxWidth > maxHeight` 自动切换横屏/竖屏布局；
- * 2. 模式平滑切换：封面与全屏歌词之间使用 [Crossfade] 动画渐变过渡；
+ * 2. 模式平滑切换：封面与全屏歌词之间使用 [AnimatedContent] 缩放/淡入淡出过渡；
  * 3. 状态管理：绑定 [AudioViewModel] 的播放进度、控制指令、字幕选择与偏置。
  *
  * @param audioViewModel 音频播放 ViewModel
@@ -344,7 +352,7 @@ private fun PortraitMusicContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .padding(16.dp),
+                .padding(8.dp),
             contentAlignment = Alignment.Center
         ) {
             MusicCoverArea(
@@ -377,7 +385,7 @@ private fun PortraitMusicContent(
 /* -------------------------------------------------------------------------- */
 
 /**
- * 封面与全屏歌词的 [Crossfade] 切换区。
+ * 封面与全屏歌词的 [AnimatedContent] 切换区。
  *
  * 点击封面时：若有已选字幕则进入全屏歌词，否则打开字幕选择弹窗。
  */
@@ -392,9 +400,35 @@ private fun MusicCoverArea(
     contentModifier: Modifier,
     crossfadeLabel: String,
 ) {
-    Crossfade(
+    // reduced-motion 兜底（R1 内联）：一次 remember 读动画标度，标度=0 退化为静态切换。
+    // 库动画（LoadingIndicator/IconButton morph）不受此标度控——简报已记为已文档化限制。
+    val context = LocalContext.current
+    val animationScale = remember {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1.0f
+            )
+        }.getOrDefault(1.0f)
+    }
+    val motionScheme = MaterialTheme.motionScheme
+
+    AnimatedContent(
         targetState = showFullLyrics,
-        label = crossfadeLabel
+        label = crossfadeLabel,
+        transitionSpec = {
+            if (animationScale == 0f) {
+                // reduced-motion：静态切换（无动画）
+                fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
+            } else {
+                // motionScheme fast* spec 驱动缩放/淡入淡出（项目惯例收敛 fast*）
+                (scaleIn(animationSpec = motionScheme.fastSpatialSpec()) +
+                    fadeIn(animationSpec = motionScheme.fastEffectsSpec())) togetherWith
+                    (scaleOut(animationSpec = motionScheme.fastSpatialSpec()) +
+                        fadeOut(animationSpec = motionScheme.fastEffectsSpec()))
+            }
+        }
     ) { isLyrics ->
         if (isLyrics) {
             FullLyricsView(

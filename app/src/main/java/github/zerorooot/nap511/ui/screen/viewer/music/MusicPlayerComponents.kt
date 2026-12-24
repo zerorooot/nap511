@@ -35,7 +35,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -46,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
@@ -73,7 +74,10 @@ fun AlbumCover(
 ) {
     Card(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
         if (fileBean.photoThumb.isNotEmpty()) {
@@ -140,10 +144,7 @@ fun MusicInfo(
     ) {
         Text(
             text = fileBean.name,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp
-            ),
+            style = MaterialTheme.typography.headlineMediumEmphasized,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
@@ -293,9 +294,18 @@ fun SpeedAndVolume(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
+            // 新版 Slider 以 SliderState 承载当前值，rememberSliderState 仅捕获初始值，
+            // 因此外部音量变化时需手动同步回 state。
+            val volumeSliderState = rememberSliderState(value = volume)
+            LaunchedEffect(volume) {
+                volumeSliderState.value = volume
+            }
             Slider(
-                value = volume,
-                onValueChange = onChangeVolume,
+                state = volumeSliderState,
+                onValueChange = {
+                    volumeSliderState.value = it
+                    onChangeVolume(it)
+                },
                 modifier = Modifier.padding(start = 8.dp)
             )
         }
@@ -331,10 +341,20 @@ fun PlaybackProgress(
     Column(
         modifier = modifier.fillMaxWidth()
     ) {
+        // 新版 Slider 以 SliderState 承载滑块位置：
+        // - 用户拖拽时先写回 state 再回调 onSeekChange；
+        // - 非拖拽状态下由播放器进度（progress）单向同步滑块位置。
+        val progressSliderState = rememberSliderState(value = progress)
+        LaunchedEffect(progress, isUserSeeking) {
+            if (!isUserSeeking) {
+                progressSliderState.value = progress
+            }
+        }
         Slider(
-            value = progress,
+            state = progressSliderState,
             onValueChange = {
                 if (!isUserSeeking) onSeekStart()
+                progressSliderState.value = it
                 onSeekChange(it)
             },
             onValueChangeFinished = onSeekEnd
@@ -385,7 +405,8 @@ fun PlaybackControls(
         // 快退按钮
         IconButton(
             onClick = onRewind,
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(48.dp),
+            shapes = IconButtonDefaults.shapes()
         ) {
             Icon(
                 Icons.Default.FastRewind,
@@ -405,7 +426,8 @@ fun PlaybackControls(
                 modifier = Modifier.size(72.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
+                ),
+                shapes = IconButtonDefaults.shapes()
             ) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -418,7 +440,8 @@ fun PlaybackControls(
         // 快进按钮
         IconButton(
             onClick = onFastForward,
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(48.dp),
+            shapes = IconButtonDefaults.shapes()
         ) {
             Icon(
                 Icons.Default.FastForward,
