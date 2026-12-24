@@ -60,7 +60,9 @@ class MainActivity : AppCompatActivity() {
         // 统一通过 SplashScreenManager 管理动态启动屏的安装、挂起判断与渐隐退场
         // 确保必须在 super.onCreate 之前调用
         // 在 SplashScreen 显示期间发起预加载流程（数据就绪后自动将 isReady 设为 true 促使 SplashScreen 淡出）
-        SplashScreenManager.setup(this, lifecycleScope)
+        // 会话凭证就绪信号由 Application 持有，既用于 SplashScreen 门控，也用于下方主界面组合门控
+        val napApplication = application as NapApplication
+        SplashScreenManager.setup(this, lifecycleScope, napApplication.sessionReady)
         super.onCreate(savedInstanceState)
 
         // 挂载常驻根拦截器
@@ -76,6 +78,9 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val settingUiState by settingsRepository.settingUiStateFlow
                 .collectAsStateWithLifecycle()
+
+            // 会话凭证是否已完成首次初始化（与 SplashScreen 门控共用同一信号）
+            val sessionReady by napApplication.sessionReady.collectAsStateWithLifecycle()
 
             // 3. 计算最终的主题配色模式
             val dynamicColor = settingUiState.dynamicColorEnabled
@@ -111,10 +116,16 @@ class MainActivity : AppCompatActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        MainScreen(
-                            intent = intent,
-                            settingUiState = settingUiState
-                        )
+                        // 会话凭证就绪前不进入主界面：MainScreen 的 rememberNavBackStack 以 cookie
+                        // 是否为空决定栈底路由，过早组合会把已登录用户误判为未登录而停在登录页。
+                        // 仅门控 SplashScreen 是不够的：它只拦首帧绘制，不拦 measure/layout/组合。
+                        // 此间 SplashScreen 仍覆盖在屏上，用户无感知。
+                        if (sessionReady) {
+                            MainScreen(
+                                intent = intent,
+                                settingUiState = settingUiState
+                            )
+                        }
                     }
                 }
             }

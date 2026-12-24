@@ -65,7 +65,8 @@ data class SettingUiState(
     @SerializedName(ConfigKeyUtil.CURRENT_OFFLINE_TASK) val currentOfflineTask: String = "",
 
     /** 单次请求加载的文件数量 */
-    @SerializedName(ConfigKeyUtil.REQUEST_LIMIT_COUNT) val requestLimitCount: String = "200",
+    @SerializedName(ConfigKeyUtil.REQUEST_LIMIT_COUNT)
+    val requestLimitCount: String = ConfigKeyUtil.DEFAULT_REQUEST_LIMIT_COUNT.toString(),
 
     /** 默认离线保存位置的文件夹 CID */
     @SerializedName(ConfigKeyUtil.DEFAULT_OFFLINE_CID) val defaultOfflineCid: String = "",

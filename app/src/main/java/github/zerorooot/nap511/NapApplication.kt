@@ -34,6 +34,9 @@ import github.zerorooot.nap511.util.resolveCallerTag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -69,6 +72,17 @@ class NapApplication : Application(), ImageLoaderFactory, Configuration.Provider
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val _sessionReady = MutableStateFlow(false)
+
+    /**
+     * 会话凭证是否已完成首次初始化。
+     *
+     * SplashScreen 门控与主界面组合门控共用此信号：二者缺一都可能在首帧读到空凭证，
+     * 使 [github.zerorooot.nap511.ui.screen.MainScreen] 的 rememberNavBackStack 误以
+     * Route.Login 起步（表现为“偶尔启动先进登录页”）。
+     */
+    val sessionReady: StateFlow<Boolean> = _sessionReady.asStateFlow()
+
     @Volatile
     private var isLogEnabled = false
 
@@ -89,16 +103,22 @@ class NapApplication : Application(), ImageLoaderFactory, Configuration.Provider
         // 避免测试抛出 Kotlin 的 UninitializedPropertyAccessException。
         if (::settingsRepository.isInitialized) {
             appScope.launch {
-                val settings = settingsRepository.settingUiStateFlow.first { it.isLoaded }
-                // 同步快速完成会话网络凭证初始化
-                val limit = settings.requestLimitCount.toIntOrNull() ?: 200
-                UserSessionManager.init(
-                    cookie = settings.cookie,
-                    uid = settings.uid,
-                    requestLimitCount = limit
-                )
+                // runCatching：初始化失败时保持默认空凭证，仍须放行门控，
+                // 否则 SplashScreen 只能等到 2000ms 熔断超时才退场
+                runCatching {
+                    val settings = settingsRepository.settingUiStateFlow.first { it.isLoaded }
+                    // 同步快速完成会话网络凭证初始化
+                    val limit = settings.requestLimitCount
+                        .toIntOrNull() ?: ConfigKeyUtil.DEFAULT_REQUEST_LIMIT_COUNT
+                    UserSessionManager.init(
+                        cookie = settings.cookie,
+                        uid = settings.uid,
+                        requestLimitCount = limit
+                    )
 
-                FileCacheManager.saveRequestCache = settings.saveRequestCache
+                    FileCacheManager.saveRequestCache = settings.saveRequestCache
+                }
+                _sessionReady.value = true
             }
 
             // 持续同步 DataStore 中 saveRequestCache 设置至 FileCacheManager 单例
@@ -125,6 +145,9 @@ class NapApplication : Application(), ImageLoaderFactory, Configuration.Provider
                         }
                     }
             }
+        } else {
+            // 脱离 Hilt 容器（纯 JVM 单测直接 new NapApplication()）时立即放行门控，避免 SplashScreen 悬挂
+            _sessionReady.value = true
         }
 
         // 启动时在后台线程清理过期 7 天的 Coil 图片缓存

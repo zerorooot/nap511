@@ -172,8 +172,9 @@ class SettingViewModel @Inject constructor(
                 val authResult = authRepository.checkLogin(cleanCookie)
 
                 authResult.onSuccess {
-                    val targetUid =
-                        payload.uid?.ifBlank { UserSessionManager.uid } ?: UserSessionManager.uid
+                    // 先取一次会话快照，保证回退用的 uid 与后续 updateSession 来自同一次会话
+                    val currentUid = UserSessionManager.session.value.uid
+                    val targetUid = payload.uid?.ifBlank { currentUid } ?: currentUid
 
                     val message = if (!configJson.isNullOrBlank()) {
                         // 模式 2：应用设置与账号凭证一并原子更新

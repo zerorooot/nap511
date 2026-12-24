@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
@@ -49,6 +51,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
@@ -82,13 +85,12 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import github.zerorooot.nap511.data.model.sync.SyncPayload
 import github.zerorooot.nap511.data.network.client.LoginResult
 import github.zerorooot.nap511.data.network.client.OneOneFiveAuthManager
@@ -125,7 +127,7 @@ fun LoginScreen(
     var selectedTab by remember { mutableIntStateOf(0) } // 0: 账号密码, 1: 网页登录
     var showAdvancedSheet by remember { mutableStateOf(false) }
     val toastProvider = LocalToastProvider.current
-    val uid = UserSessionManager.uid
+    val session by UserSessionManager.session.collectAsStateWithLifecycle()
 
     Scaffold { padding ->
         Column(
@@ -152,7 +154,11 @@ fun LoginScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (uid == "") Icons.Default.Lock else Icons.Default.LockOpen,
+                            imageVector = if (session.uid == "") {
+                                Icons.Default.Lock
+                            } else {
+                                Icons.Default.LockOpen
+                            },
                             contentDescription = null,
                             modifier = Modifier.size(36.dp),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
@@ -322,7 +328,11 @@ private fun AccountPasswordForm(
     val coroutineScope = rememberCoroutineScope()
 
     var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    // 密码改用 state-based 的 TextFieldState 承载：SecureTextField 系列不再接受 value/onValueChange，
+    // 也不再使用已过期的 VisualTransformation / PasswordVisualTransformation，
+    // 而是通过 textObfuscationMode 控制遮蔽。状态可跨越重组、配置变更与进程死亡存活。
+    val passwordState = rememberTextFieldState()
+
     var passwordVisible by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
 
@@ -380,9 +390,11 @@ private fun AccountPasswordForm(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
+        // 密码输入迁移到 state-based 的 OutlinedSecureTextField：
+        // VisualTransformation / PasswordVisualTransformation 连同 value-based 的
+        // OutlinedTextField 一同被废弃，遮蔽行为改由 textObfuscationMode 声明。
+        OutlinedSecureTextField(
+            state = passwordState,
             label = { Text("密码") },
             leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
             trailingIcon = {
@@ -393,12 +405,12 @@ private fun AccountPasswordForm(
                     )
                 }
             },
-            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            textObfuscationMode =
+            if (passwordVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done
             ),
-            singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics {
@@ -411,6 +423,8 @@ private fun AccountPasswordForm(
 
         Button(
             onClick = {
+                // 从 TextFieldState 取当前文本快照，下游业务分支仍按 String 消费
+                val password = passwordState.text.toString()
                 if (username.isBlank() || password.isBlank()) {
                     Toast.makeText(context, "请输入账号和密码", Toast.LENGTH_SHORT).show()
                     return@Button
@@ -422,7 +436,8 @@ private fun AccountPasswordForm(
                     handleLoginResult(res)
                 }
             },
-            enabled = username.isNotBlank() && password.isNotBlank() && !isLoading,
+            enabled = username.isNotBlank() &&
+                    passwordState.text.isNotEmpty() && !isLoading,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
@@ -466,7 +481,7 @@ private fun AccountPasswordForm(
                 coroutineScope.launch {
                     val res = authManager.login(
                         account = username,
-                        password = password,
+                        password = passwordState.text.toString(),
                         captchaCode = codeString,
                         captchaSign = sign
                     )
@@ -552,7 +567,7 @@ fun TwoFactorVerifyDialog(
                     Button(
                         onClick = {
                             coroutineScope.launch {
-                                val (ok, msg) = onSendSms()
+                                val [ok, msg] = onSendSms()
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 if (ok) countdown = 60
                             }

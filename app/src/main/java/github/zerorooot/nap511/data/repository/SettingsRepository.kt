@@ -232,7 +232,9 @@ class DataStoreSettingsRepository @Inject constructor(
         val newUid =
             if (jsonObject.has(ConfigKeyUtil.UID)) jsonObject.get(ConfigKeyUtil.UID).asString else null
         if (!newCookie.isNullOrEmpty()) {
-            UserSessionManager.updateSession(newCookie, newUid ?: UserSessionManager.uid)
+            // 先取一次会话快照，保证回退用的 uid 与新 cookie 来自同一次会话，避免跨字段撕裂
+            val currentUid = UserSessionManager.session.value.uid
+            UserSessionManager.updateSession(newCookie, newUid ?: currentUid)
         }
     }
 

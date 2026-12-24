@@ -73,9 +73,39 @@ dependencies {
     // 显式依赖会把整个 app dex 进测试 APK 突破 64K 方法数上限（已验证）
 }
 
-// Baseline Profile 插件配置：只在 GMD 模拟器上生成，忽略连接的物理设备，
-// 避免真机 ROM 差异导致采集中断（将来想换真机生成时改回 useConnectedDevices = true）
+// 配置期检测物理设备：adb devices 中状态为 device 且序列号不以 emulator- 开头的
+// 即物理设备（unauthorized/offline 状态会被排除）。用 providers.exec 包装，
+// 兼容配置缓存（命令与输出会被 Gradle 记录，条件不变时不重复执行）。
+fun hasConnectedPhysicalDevice(): Boolean {
+    // SDK 目录：com.android.test 的 DSL 不暴露 sdkDirectory，
+    // 改从 local.properties 的 sdk.dir / ANDROID_HOME 环境变量解析
+    val sdkDir = sequenceOf(
+        rootProject.file("local.properties").takeIf { it.exists() }?.let { f ->
+            Properties().apply { f.inputStream().use { load(it) } }.getProperty("sdk.dir")
+        },
+        System.getenv("ANDROID_HOME"),
+        System.getenv("ANDROID_SDK_ROOT"),
+    ).filterNotNull().first()
+    val adbPath = File(sdkDir, "platform-tools/adb").absolutePath
+    return providers.exec {
+        commandLine(adbPath, "devices")
+    }.standardOutput.asText.get().lineSequence()
+        .drop(1) // 跳过 "List of devices attached" 头行
+        .any { line ->
+            val parts = line.trim().split(Regex("\\s+"))
+            parts.size >= 2 && parts[1] == "device" && !parts[0].startsWith("emulator-")
+        }
+}
+
+// Baseline Profile 插件配置：真机优先——配置期若检测到已连接的物理设备，
+// 则在真机上生成；否则回退到 GMD 模拟器（pixel6Api34）。
+// ⚠️ 该判定在配置期完成：检测后插拔设备需重新触发 Gradle 配置才会生效；
+// 且真机生成失败时不会自动回退模拟器（AGP 不会跨设备重试）。
 baselineProfile {
-    managedDevices += "pixel6Api34"
-    useConnectedDevices = false
+    if (hasConnectedPhysicalDevice()) {
+        useConnectedDevices = true
+    } else {
+        managedDevices += "pixel6Api34"
+        useConnectedDevices = false
+    }
 }

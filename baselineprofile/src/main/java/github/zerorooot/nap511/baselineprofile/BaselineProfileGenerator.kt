@@ -16,7 +16,8 @@ import org.junit.runner.RunWith
  * Baseline Profile 生成器：覆盖两条关键用户旅程，
  * 使 ART 在应用安装/更新后提前 AOT 编译 Compose 合成路径、Coil、Retrofit 等关键类。
  *
- * 生成命令（GMD 模拟器方案，配置见 baselineprofile/build.gradle.kts）：
+ * 生成命令（真机优先：配置期检测到已连接物理设备时在其上生成，
+ * 否则回退 GMD 模拟器，检测逻辑见 baselineprofile/build.gradle.kts）：
  * ```
  * ./gradlew :app:generateBaselineProfile
  * ```

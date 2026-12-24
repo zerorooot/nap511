@@ -82,7 +82,14 @@ class ConfigKeyUtil {
         const val DEFAULT_OFFLINE_PATH = "defaultOfflinePath"
 
         /**
-         * 默认请求个数，默认为100，具体在设置中设置
+         * 单次请求文件数量的默认值。
+         * 全应用唯一真源：SettingUiState 默认值、NapApplication 兜底值、SessionCredentials 初始值均引用此常量，
+         * 新增消费方请勿再写字面量，避免默认值漂移。
+         */
+        const val DEFAULT_REQUEST_LIMIT_COUNT = 200
+
+        /**
+         * 单次请求文件数量的配置键，默认值见 [DEFAULT_REQUEST_LIMIT_COUNT]，具体数值可在设置中修改
          */
         const val REQUEST_LIMIT_COUNT = "requestLimitCount"
 

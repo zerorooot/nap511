@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -22,15 +24,18 @@ object SplashScreenManager {
      *
      * @param activity 目标宿主 Activity（必须在 super.onCreate() 之前调用）
      * @param scope 在 SplashScreen 展示期间执行异步预加载：
-     *      1. 等待 SettingsRepository 的 DataStore 配置加载完成；
-     *      2. 快速初始化 UserSessionManager 基础凭证；
-     *      3. 将耗时的磁盘缓存加载（loadAllCache）放在后台异步进行，不阻塞 SplashScreen 退场；
-     *      4. 标记 isReady = true，促使 SplashScreen 平滑淡出。
+     *      1. 将耗时的磁盘缓存加载（loadAllCache）放在后台异步进行；
+     *      2. 等待会话凭证首次初始化完成（[sessionReady]）；
+     *      3. 标记 isDataReady = true，促使 SplashScreen 平滑淡出。
+     * @param sessionReady 会话凭证就绪信号（由 Application 持有）。传 null 则不门控。
+     *      必须门控：会话初始化是异步的，若不等待，MainScreen 首次组合可能读到空凭证
+     *      而误以 Route.Login 起步，表现为“偶尔启动先进登录页”。
      * @return 官方的 [SplashScreen] 实例，便于有额外定制需求时继续扩展
      */
     fun setup(
         activity: ComponentActivity,
         scope: CoroutineScope,
+        sessionReady: StateFlow<Boolean>? = null,
     ): SplashScreen {
         val splashScreen = activity.installSplashScreen()
         isDataReady = false
@@ -39,6 +44,10 @@ object SplashScreenManager {
         scope.launch(Dispatchers.IO) {
             runCatching {
                 FileCacheManager.loadAllCache()
+            }
+            // 等待会话凭证首次初始化完成；runCatching 保证异常时仍能退场（下方另有超时熔断兜底）
+            runCatching {
+                sessionReady?.first { it }
             }
             isDataReady = true
             timeoutJob?.cancel()

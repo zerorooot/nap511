@@ -660,8 +660,10 @@ class DefaultFileRepository @Inject constructor(
         uploadFileName: String,
         mimeType: String
     ): Base115Response<UploadBean> = withContext(Dispatchers.IO) {
-        val uid = UserSessionManager.uid
-        val cookie = UserSessionManager.cookie
+        // 先取一次会话快照，保证 uid 与 cookie 来自同一次会话，避免跨字段撕裂
+        val session = UserSessionManager.session.value
+        val uid = session.uid
+        val cookie = session.cookie
         val gson = Gson()
 
         val initUrl = "https://uplb.115.com/3.0/sampleinitupload.php"

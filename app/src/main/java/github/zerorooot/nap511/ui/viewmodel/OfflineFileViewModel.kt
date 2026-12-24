@@ -7,25 +7,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
+import dagger.hilt.android.lifecycle.HiltViewModel
 import github.zerorooot.nap511.data.model.LocationBean
 import github.zerorooot.nap511.data.model.OfflineInfo
 import github.zerorooot.nap511.data.model.OfflineListCount
 import github.zerorooot.nap511.data.model.OfflineTask
 import github.zerorooot.nap511.data.model.OfflineTaskType
 import github.zerorooot.nap511.data.model.QuotaBean
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
+import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.data.repository.FileRepository
 import github.zerorooot.nap511.data.repository.SettingsRepository
+import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.formatFileSize
-import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.util.onFailureToastAndLog
-import github.zerorooot.nap511.platform.ToastProvider
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +34,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
+import javax.inject.Inject
 
 /**
  * 离线文件页面的纯 UI 状态封装
@@ -79,7 +76,7 @@ class OfflineFileViewModel @Inject constructor(
     private var currentLocation = hashMapOf<Int, LocationBean>()
 
     fun setListLocation(page: Int, state: Any) {
-        val (index, offset) = when (state) {
+        val [index, offset] = when (state) {
             is LazyListState -> state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
             is LazyGridState -> state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
             else -> return
@@ -216,7 +213,7 @@ class OfflineFileViewModel @Inject constructor(
     fun getMoreTaskList(offlineInfo: OfflineInfo, type: OfflineTaskType) {
         if (offlineInfo.isLoadedComplete) return
         // 1. 读取对应类型的分页状态
-        val (currentPage, maxPage) = Pair(
+        val [currentPage, maxPage] = Pair(
             offlineInfo.page,
             offlineInfo.pageCount
         )
@@ -226,9 +223,12 @@ class OfflineFileViewModel @Inject constructor(
         if (currentPage == maxPage) {
             toastProvider.showToast("加载完毕")
             when (type) {
-                OfflineTaskType.DownloadingList -> downloadingTask = downloadingTask.copy(isLoadedComplete = true)
+                OfflineTaskType.DownloadingList -> downloadingTask =
+                    downloadingTask.copy(isLoadedComplete = true)
+
                 OfflineTaskType.FailedList -> failedTask = failedTask.copy(isLoadedComplete = true)
-                OfflineTaskType.CompletedList -> completedTask = completedTask.copy(isLoadedComplete = true)
+                OfflineTaskType.CompletedList -> completedTask =
+                    completedTask.copy(isLoadedComplete = true)
             }
             return
         }
@@ -352,13 +352,14 @@ class OfflineFileViewModel @Inject constructor(
     fun addTask(list: List<String>, currentCid: String, path: String, handle: (Boolean) -> Unit) {
         viewModelScope.launch {
             runCatching {
-                val addOfflineTask = fileRepository.addOfflineTask(list, currentCid, path) { needVerify ->
-                    // 需验证时暂存任务与目标目录，验证完成后由 retryPendingTask 自动重提
-                    if (needVerify) {
-                        pendingRetry = PendingRetry(list, currentCid, path)
+                val addOfflineTask =
+                    fileRepository.addOfflineTask(list, currentCid, path) { needVerify ->
+                        // 需验证时暂存任务与目标目录，验证完成后由 retryPendingTask 自动重提
+                        if (needVerify) {
+                            pendingRetry = PendingRetry(list, currentCid, path)
+                        }
+                        handle(needVerify)
                     }
-                    handle(needVerify)
-                }
                 toastProvider.showToast(addOfflineTask.second)
                 if (addOfflineTask.first) {
                     //清空缓存
@@ -380,7 +381,11 @@ class OfflineFileViewModel @Inject constructor(
         val pending = pendingRetry ?: return
         viewModelScope.launch {
             runCatching {
-                val result = fileRepository.addOfflineTask(pending.list, pending.cid, pending.path) { needVerify ->
+                val result = fileRepository.addOfflineTask(
+                    pending.list,
+                    pending.cid,
+                    pending.path
+                ) { needVerify ->
                     if (needVerify) {
                         onNeedVerify(true)
                     }
