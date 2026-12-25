@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import com.acsbendi.requestinspectorwebview.RequestInspectorWebViewClient
 import com.acsbendi.requestinspectorwebview.WebViewRequest
 import com.elvishew.xlog.XLog
@@ -1180,7 +1181,7 @@ fun loginWebViewClient(
             val url = webViewRequest.url
             if (url in urlList) {
                 cookie = CookieManager.getInstance().getCookie(url)
-                XLog.v("$url cookie $cookie")
+                XLog.v("WebView captured cookie for ${runCatching { url.toUri().host }.getOrNull()}, len=${cookie?.length}")
             }
 
             if (cookie != null) {

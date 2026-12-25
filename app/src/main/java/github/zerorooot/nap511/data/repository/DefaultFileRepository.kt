@@ -1,5 +1,6 @@
 package github.zerorooot.nap511.data.repository
 
+import androidx.core.net.toUri
 import com.elvishew.xlog.XLog
 import com.google.gson.Gson
 import com.google.gson.JsonObject
@@ -617,7 +618,8 @@ class DefaultFileRepository @Inject constructor(
             JsonParser.parseString(m115Decode).asJsonObject.getAsJsonObject(fileId)
                 .getAsJsonObject("url").get("url").asString
         } catch (e: Exception) {
-            XLog.e("FileRepository getDownloadUrl error ${JsonParser.parseString(m115Decode)}", e)
+            // 只记异常类名：消息可能夹带解密 JSON 片段；并避免 catch 内二次解析畸形串导致未捕获再抛
+            XLog.e("FileRepository getDownloadUrl error: ${e::class.java.simpleName}")
             null
         }
         XLog.i("FileRepository getDownloadUrl downloadUrl $downloadUrl")

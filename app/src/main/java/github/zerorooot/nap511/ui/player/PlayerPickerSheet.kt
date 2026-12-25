@@ -118,8 +118,12 @@ private fun PlayerPickerSheet(
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier.padding(bottom = 4.dp)
             )
+            // 隐私告知分散在三处：本选择器副标题、SettingPreferenceItems「默认播放软件」summary、
+            // AboutConstants 免责声明 02 条——改措辞须三处同步
             Text(
-                text = "外链播放需要单独适配 Cookie/UA 请求头，仅列出已适配的播放器",
+                text = "外链播放需适配 Cookie/UA 请求头，仅列出已适配的播放器\n注：调起时会将 115 登录 Cookie" +
+                        "（账号登录凭证）传给所选应用，该应用可读取/保存并可能以你的账号身份访问 115，" +
+                        "本应用无法约束其行为，请谨慎选择播放器。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp)

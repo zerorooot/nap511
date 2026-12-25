@@ -224,10 +224,10 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
         SettingEntry(
             "默认播放软件",
             if (uiState.defaultPlayerPackage.isEmpty()) {
-                "默认的第三方播放器，设置后从文件列表点开视频/音频将直接用它打开"
+                "默认的第三方播放器，设置后从文件列表点开视频/音频将直接用它打开，且用户 Cookie 会传给该应用"
             } else {
-                "当前：${uiState.defaultPlayerPackage}。点开视频/音频将直接用它打开；" +
-                        "但连播、播放进度记录等在第三方播放器内均不可用。"
+                "当前：${uiState.defaultPlayerPackage}。点开视频/音频将直接用它打开，且用户 Cookie 会传给该应用；" +
+                        "注：连播、播放进度记录等在第三方播放器内均不可用。"
             }
         ) { title, summary ->
             PreferenceItem(

@@ -58,6 +58,9 @@ data class VideoAttributeBean(
 
 @Immutable
 data class VideoInfoBean(
+    val code: Int = 0,
+    val state: Boolean = false,
+    val error: String = "",
     @SerializedName("thumb_url") val thumbUrl: String = "",
     @SerializedName("height") val height: Int = 0,
     @SerializedName("width") val width: Int = 0,

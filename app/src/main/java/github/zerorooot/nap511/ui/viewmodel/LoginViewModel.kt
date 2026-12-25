@@ -76,10 +76,8 @@ class LoginViewModel @Inject constructor(
                             .isSuccess
                     } catch (e: Exception) {
                         toastProvider.showToast("解析配置失败")
-                        XLog.e(
-                            "LoginScreen LoginCredential.ConfigFile jsonString ${credential.rawJson}",
-                            e
-                        )
+                        // 只记长度与异常类名：rawJson 即配置文件全文（含 cookie/password/aria2Token），e 消息/栈亦夹带其片段
+                        XLog.e("LoginScreen LoginCredential.ConfigFile parse failed, len=${credential.rawJson.length}, err=${e::class.java.simpleName}")
                         false
                     }
                 }

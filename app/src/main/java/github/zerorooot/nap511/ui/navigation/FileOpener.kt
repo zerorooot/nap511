@@ -334,8 +334,8 @@ class FileOpener(
         // 取链逻辑仅一份（与 fetchExternalVideoUrl 共用），videoLinkMode 分叉收拢在 resolveVideoUrl 内
         val video = resolveVideoUrl(fileBean, fileBeanIndex)
 
-        if (video == null) {
-            toastProvider.showToast("获取视频播放信息失败")
+        if (video == null || !video.state) {
+            toastProvider.showToast("获取视频播放信息失败 ${video?.error}")
             return false
         }
 
@@ -386,6 +386,7 @@ class FileOpener(
                     fileRepository.video(fileBean.pickCode).copy(index = index)
                 } else {
                     VideoInfoBean(
+                        state = true,
                         width = 0,
                         height = 0,
                         index = index,
@@ -416,7 +417,8 @@ class FileOpener(
      */
     suspend fun fetchExternalVideoUrl(fileBean: FileBean): String? {
         val video = resolveVideoUrl(fileBean, index = 0, forceApi = true) ?: return null
-        return video.downloadUrl.ifEmpty { video.originFileUrl.ifEmpty { video.videoUrl } }.ifBlank { null }
+        return video.downloadUrl.ifEmpty { video.originFileUrl.ifEmpty { video.videoUrl } }
+            .ifBlank { null }
     }
 
     /**

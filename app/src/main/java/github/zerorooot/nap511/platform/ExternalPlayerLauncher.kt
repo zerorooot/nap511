@@ -282,7 +282,7 @@ class ExternalPlayerLauncher @Inject constructor(
         if (url.isNullOrBlank()) {
             XLog.w("ExternalPlayerLauncher: urlProvider returned blank, pkg=$targetPackage")
             toastProvider.showToast(
-                if (mimeType.startsWith("audio")) "获取音频播放信息失败" else "获取视频播放信息失败"
+                if (mimeType.startsWith("audio")) "获取音频播放信息失败" else "获取视频播放信息失败，可能需要验证"
             )
             return
         }
@@ -548,8 +548,8 @@ class ExternalPlayerLauncher @Inject constructor(
             // 整体头名，含空格/冒号的非法头名使 MX HTTP 层抛异常闪退。
             val headers = arrayOf("Cookie", cookie, "User-Agent", userAgent)
             XLog.i(
-                "ExternalPlayerLauncher: MX协议 headers keys=${headers.filterIndexed { i, _ -> i % 2 == 0 }}, " +
-                        "cookieLen=${cookie.length}, cookieHead=${cookie.take(8)}, ua=$userAgent"
+                    "ExternalPlayerLauncher: MX协议 headers keys=${headers.filterIndexed { i, _ -> i % 2 == 0 }}, " +
+                            "cookieLen=${cookie.length}, ua=$userAgent"
             )
             intent.putExtra("headers", headers)
         }
