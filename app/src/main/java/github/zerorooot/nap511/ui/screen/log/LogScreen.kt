@@ -52,7 +52,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -94,6 +94,7 @@ import github.zerorooot.nap511.util.LogSearchMatch
 import github.zerorooot.nap511.util.buildSearchHighlightedText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import my.nanihadesuka.compose.LazyColumnScrollbar
 import my.nanihadesuka.compose.ScrollbarSettings
@@ -311,7 +312,7 @@ object LogParser {
                 }
 
                 // 2. 初始化新条目并记录首行内容
-                val (time, levelStr, tagStr, msg) = xlogMatch.destructured
+                val [time, levelStr, tagStr, msg] = xlogMatch.destructured
                 rawBuilder.append(line)
                 msgBuilder.append(msg)
                 currentEntry = LogEntry(
@@ -684,7 +685,7 @@ fun LogItemRow(
     }
 
     val isActiveLogEntry = remember(searchMatches, currentMatchIndex, logIndex) {
-        if (searchQuery.isBlank()) false else searchMatches.getOrNull(currentMatchIndex)?.itemIndex == logIndex
+        searchQuery.isNotBlank() && searchMatches.getOrNull(currentMatchIndex)?.itemIndex == logIndex
     }
 
     // 精炼时间戳计算：搜索匹配了日期时展示完整日期，日常查看时默认展示紧凑时间 (HH:mm:ss.SSS)
@@ -971,7 +972,7 @@ private fun LogListView(
     filteredLogs: List<LogEntry>,
     selectedLevelFilter: LogLevel?,
     onClearFilter: () -> Unit,
-    lazyListState: androidx.compose.foundation.lazy.LazyListState,
+    lazyListState: LazyListState,
     searchQuery: String,
     searchMatches: List<LogSearchMatch>,
     currentMatchIndex: Int,
@@ -1246,7 +1247,6 @@ fun LogScreenContent(
  * @param viewModel 日志业务 ViewModel，默认自动从 Compose 上下文获取
  * @param onClick 抽屉菜单开启等外部点击回调
  */
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun LogScreen(
     isDualPane: Boolean = false,
@@ -1256,8 +1256,18 @@ fun LogScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val clipboardManager = LocalClipboard.current
     val toastProvider = LocalToastProvider.current
-    val lazyListState = rememberLazyListState()
+    // 不参与 Nav3 的保存/恢复：每次进入日志页都从干净滚动位置起步，避免还原上次离开时的位置
+    val lazyListState = remember { LazyListState() }
     val coroutine = rememberCoroutineScope()
+
+    // 每次进入日志页：重置搜索态与自动跟随，并等待首次数据就位后一次性吸底
+    LaunchedEffect(Unit) {
+        viewModel.toggleSearch(false)
+        viewModel.setAutoScrollEnabled(true)
+        snapshotFlow { uiState.filteredLogs.lastIndex }
+            .first { it >= 0 }
+            .let { lazyListState.scrollToItem(it) }
+    }
 
     // P2-10：actions 被 remember 缓存，直接捕获 uiState 会拿到过期快照（stale capture）；
     // 经 rememberUpdatedState 中转，回调内始终读到最新列表

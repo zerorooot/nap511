@@ -9,16 +9,20 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /**
  * 文件屏悬浮操作区（M3E 混合模式）。
@@ -42,28 +46,34 @@ fun FileScreenFab(
     val motion = MaterialTheme.motionScheme
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(initialOffsetY = { it }, animationSpec = motion.fastSpatialSpec()) +
-            scaleIn(animationSpec = motion.fastSpatialSpec()) +
-            fadeIn(animationSpec = motion.fastEffectsSpec()),
-        exit = slideOutVertically(targetOffsetY = { it }, animationSpec = motion.fastSpatialSpec()) +
-            scaleOut(animationSpec = motion.fastSpatialSpec()) +
-            fadeOut(animationSpec = motion.fastEffectsSpec())
+        enter = slideInVertically(
+            initialOffsetY = { it },
+            animationSpec = motion.fastSpatialSpec()
+        ) +
+                scaleIn(animationSpec = motion.fastSpatialSpec()) +
+                fadeIn(animationSpec = motion.fastEffectsSpec()),
+        exit = slideOutVertically(
+            targetOffsetY = { it },
+            animationSpec = motion.fastSpatialSpec()
+        ) +
+                scaleOut(animationSpec = motion.fastSpatialSpec()) +
+                fadeOut(animationSpec = motion.fastEffectsSpec())
     ) {
         AnimatedContent(
             targetState = isCutState,
             transitionSpec = {
                 fadeIn(animationSpec = motion.fastEffectsSpec()) togetherWith
-                    fadeOut(animationSpec = motion.fastEffectsSpec())
+                        fadeOut(animationSpec = motion.fastEffectsSpec())
             },
             label = "FabAnimation",
         ) { isCut ->
             if (isCut) {
-                // 剪切态：M3E 药丸工具条（取消剪切 / 粘贴），Add 消失
-                VerticalFloatingToolbar(expanded = true) {
-                    IconButton(onClick = onCancelCut) {
+                Column {
+                    FloatingActionButton(onClick = onCancelCut) {
                         Icon(Icons.Filled.Close, contentDescription = "取消剪切")
                     }
-                    IconButton(onClick = onCutPaste) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    FloatingActionButton(onClick = onCutPaste) {
                         Icon(Icons.Default.ContentPaste, contentDescription = "粘贴")
                     }
                 }

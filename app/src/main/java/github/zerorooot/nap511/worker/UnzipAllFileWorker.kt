@@ -9,25 +9,25 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
+import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.elvishew.xlog.XLog
-import androidx.hilt.work.HiltWorker
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import github.zerorooot.nap511.MainActivity
 import github.zerorooot.nap511.R
+import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.ZipBeanList
 import github.zerorooot.nap511.data.model.ZipStatus
 import github.zerorooot.nap511.data.repository.FileRepository
 import github.zerorooot.nap511.data.repository.SettingsRepository
-import github.zerorooot.nap511.util.ConfigKeyUtil
-import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.platform.ToastProvider
+import github.zerorooot.nap511.util.ConfigKeyUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -122,11 +122,11 @@ class UnzipAllFileWorker @AssistedInject constructor(
         }
         lastUpdateTime = currentTime
 
-        val (p, t) = unzipQueueManager.getProgress()
+        val [p, t] = unzipQueueManager.getProgress()
         val currentItem = state.item
         val currentStatus = state.status
 
-        val (content, shortCritical, targetCid) = if (currentItem == null) {
+        val [content, shortCritical, targetCid] = if (currentItem == null) {
             // 解决初始化阶段加包：若任务尚未出队，即时刷新“准备解压”的最新队列总数
             XLog.d("UnzipAllFileWorker 刷新初始化通知: $currentStatus ($p/$t)")
             Triple("$currentStatus ($p/$t)...", "$p/$t", "0")
@@ -167,13 +167,11 @@ class UnzipAllFileWorker @AssistedInject constructor(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         createNotificationChannel()
-        val (processed, total) = unzipQueueManager.getProgress()
+        val [processed, total] = unzipQueueManager.getProgress()
         return createForegroundInfo(
-            "解压中",
             "准备解压任务 ($processed/$total)...",
             processed,
-            total,
-            "0"
+            total
         )
     }
 
@@ -253,7 +251,7 @@ class UnzipAllFileWorker @AssistedInject constructor(
                 val lastItem = currentTaskState.item
                 currentTaskState = TaskProgressState()
 
-                val (finalProcessed, _) = unzipQueueManager.getProgress()
+                val [finalProcessed, _] = unzipQueueManager.getProgress()
                 finalResult = sentMessage(
                     unzipResult = resultSummary.toString(),
                     isCancel = false,
@@ -273,7 +271,7 @@ class UnzipAllFileWorker @AssistedInject constructor(
                 unzipQueueManager.onQueueChangeListener = null
                 val lastItem = currentTaskState.item
                 currentTaskState = TaskProgressState()
-                val (finalProcessed, _) = unzipQueueManager.getProgress()
+                val [finalProcessed, _] = unzipQueueManager.getProgress()
                 unzipQueueManager.clear()
                 sentMessage(
                     unzipResult = resultSummary.toString(),
@@ -338,11 +336,9 @@ class UnzipAllFileWorker @AssistedInject constructor(
                     }
 
                     is ZipStatus.UnsupportedOrError -> {
-                        val message = status.message
-                        if (message == "任务被取消") {
-                            throw CancellationException(message)
-                        }
-                        return Pair(false, message)
+                        // 「任务被取消」哨兵分支已随 DefaultFileRepository.checkZipStatus
+                        // CE 重抛修复删除（该消息不再有生产者）；取消经外层 CE catch 传播。
+                        return Pair(false, status.message)
                     }
                 }
             }
@@ -536,11 +532,13 @@ class UnzipAllFileWorker @AssistedInject constructor(
     }
 
     private fun createForegroundInfo(
-        titleString: String, detailedText: String, progress: Int, max: Int, targetCid: String
+        detailedText: String,
+        progress: Int,
+        max: Int
     ): ForegroundInfo {
         val build =
-            createNotification(titleString, detailedText, "初始化", progress, max)
-                .setContentIntent(getJumpPendingIntent(targetCid))
+            createNotification("解压中", detailedText, "初始化", progress, max)
+                .setContentIntent(getJumpPendingIntent("0"))
                 .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             return ForegroundInfo(

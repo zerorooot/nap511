@@ -32,9 +32,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -197,6 +199,19 @@ fun BaseVerticalCellCard(
 }
 
 /**
+ * 底边贴边元素（如播放进度条）按容器底角半径水平内缩，避免被外层圆角 clip 切掉两端。
+ * 半径取自主题 shape，随主题变化自动适配；需放在 fillMaxWidth() 之后生效。
+ */
+@Composable
+internal fun Modifier.bottomCornerSafePadding(shape: CornerBasedShape): Modifier {
+    val density = LocalDensity.current
+    val inset = with(density) {
+        shape.bottomStart.toPx(Size.Unspecified, this).toDp()
+    }
+    return padding(horizontal = inset)
+}
+
+/**
  * 统一 52dp 文件缩略图底座组件
  *
  * 支持普通文件矢量图标居中内缩、异步图片/视频海报裁切填充加载、Coil 缓存获取、
@@ -221,10 +236,11 @@ fun FileThumbnail(
     onLoadError: (() -> Unit)? = null,
     onLoadErrorWithInfo: ((url: String, showName: String) -> Unit)? = null
 ) {
+    val thumbShape = MaterialTheme.shapes.medium
     Box(
         modifier = modifier
             .size(52.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(thumbShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)),
         contentAlignment = Alignment.Center
     ) {
@@ -332,6 +348,7 @@ fun FileThumbnail(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .bottomCornerSafePadding(thumbShape)
                     .height(3.5.dp),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = Color.Black.copy(alpha = 0.65f),

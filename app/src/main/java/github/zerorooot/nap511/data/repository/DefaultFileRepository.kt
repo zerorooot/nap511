@@ -580,8 +580,11 @@ class DefaultFileRepository @Inject constructor(
                 }
             }
         } catch (e: CancellationException) {
+            // 取消必须冒泡：协程取消不是业务失败。转 UnsupportedOrError 会绕开
+            // FileMediaModule 模块层守卫（只处理 runCatching 内的 CE），致取消后
+            // 误弹「任务被取消」失败 Toast。
             XLog.w("checkZipStatus 任务被取消 $e")
-            ZipStatus.UnsupportedOrError("任务被取消")
+            throw e
         } catch (e: Exception) {
             // 4. 捕获网络异常、Json语法解析异常等，确保不崩溃
             XLog.e("checkZipStatus 发生异常", e)

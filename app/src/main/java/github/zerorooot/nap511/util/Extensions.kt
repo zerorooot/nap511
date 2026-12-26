@@ -24,6 +24,7 @@ import coil.annotation.ExperimentalCoilApi
 import coil.memory.MemoryCache
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.platform.ToastProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
@@ -181,6 +182,16 @@ fun <T> Result<T>.onFailureToastAndLog(
     XLog.e("[$logTag] $userMsg", e)
     toastProvider.showToast(userMsg)
 }
+
+/**
+ * Result 取消守卫：[CancellationException] 原样重抛，其余异常放行。
+ * 口径：协程取消不是业务失败——不得落入失败 Toast / 弹窗态写入 /isRefreshing 复位分支
+ * （取消提醒「加载已取消」由 FileViewModel 发出，与本守卫无关）
+ * 仅覆盖 runCatching 链形态；try/catch 形态站点需先转换或另设伴生形态。
+ * 用法：runCatching { ... }.rethrowIfCancelled().onSuccess { ... }.onFailure { ... }
+ */
+fun <T> Result<T>.rethrowIfCancelled(): Result<T> =
+    onFailure { if (it is CancellationException) throw it }
 
 /**
  * 包装函数：执行 Block 并通过注入的 ToastProvider 进行错误提示

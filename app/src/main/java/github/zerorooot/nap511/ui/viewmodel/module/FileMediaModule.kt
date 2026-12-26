@@ -17,6 +17,7 @@ import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.util.formatFileSize
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.util.onFailureToastAndLog
+import github.zerorooot.nap511.util.rethrowIfCancelled
 import github.zerorooot.nap511.util.resolveCallerTag
 import github.zerorooot.nap511.util.toUserFriendlyMessage
 import github.zerorooot.nap511.platform.CoilCacheCleaner
@@ -133,7 +134,7 @@ class FileMediaModule(
                     activeDialog = FileDialogState.FileInfo
                 )
             }
-        }.onFailureToastAndLog(toastProvider)
+        }.rethrowIfCancelled().onFailureToastAndLog(toastProvider)
         stateHolder.setRefreshing(false)
     }
 
@@ -211,7 +212,7 @@ class FileMediaModule(
                         XLog.w("FileMediaModule.onVideoActivityResult: videoResultEvent dropped, index=$index")
                     }
                 }
-            } else if (index < 0) {
+            } else {
                 XLog.w(
                     "FileMediaModule.onVideoActivityResult: pickCode not found in list, " +
                             "pickCode=$pickCode, key=$key, listSize=${list?.size ?: -1}"
@@ -311,7 +312,7 @@ class FileMediaModule(
         runCatching {
             val sign = fileRepository.getOfflineSign().sign
             fileRepository.getOfflineTorrentTaskList(sha1, sign, UserSessionManager.uid)
-        }.onSuccess { torrentTask ->
+        }.rethrowIfCancelled().onSuccess { torrentTask ->
             if (!torrentTask.state) {
                 toastProvider.showToast(torrentTask.errorMessage)
                 stateHolder.setRefreshing(false)
@@ -379,7 +380,7 @@ class FileMediaModule(
             var isInterrupted = false
             runCatching {
                 fileRepository.checkZipStatus(targetBean.pickCode)
-            }.onSuccess { status ->
+            }.rethrowIfCancelled().onSuccess { status ->
                 when (status) {
                     is ZipStatus.Encrypted -> {
                         XLog.i("${targetBean.name} 是加密压缩包，拦截流程并弹窗")
@@ -414,7 +415,7 @@ class FileMediaModule(
 
         runCatching {
             fileRepository.getZipListFile(targetBean.pickCode, fileName, paths)
-        }.onSuccess { zipList ->
+        }.rethrowIfCancelled().onSuccess { zipList ->
             stateHolder.updateDialogState {
                 copy(
                     unzipBeanList = zipList,
@@ -486,7 +487,7 @@ class FileMediaModule(
             } else {
                 toastProvider.showToast("服务器解压中～")
             }
-        }.onFailureToastAndLog(toastProvider)
+        }.rethrowIfCancelled().onFailureToastAndLog(toastProvider)
     }
 
     // ==================== 弹窗快捷开启入口 ====================

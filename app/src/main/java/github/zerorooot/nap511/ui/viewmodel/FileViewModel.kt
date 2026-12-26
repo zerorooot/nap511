@@ -260,6 +260,59 @@ class FileViewModel @Inject constructor(
     private var getFilesJob: Job? = null
     private var queryJob: Job? = null
 
+    /**
+     * 目录上下文弹窗拉取 Job 句柄（压缩包列表 / 密码解密 / 种子 / 文件信息四类共用）。
+     *
+     * 语义契约：
+     * 1. 最新优先——启动新拉取前取消在途的前一个：弹窗态全局唯一，并行在途会
+     *    「后完成者覆写先完成者」，与用户最后点击不一致。最新优先口径下，前序
+     *    意图被静默抢占是既定设计取舍（与 queryJob/getFilesJob 既有语义一致）；
+     *    200ms 点击防抖系死代码（lastClickTime 无写入点），并发安全只能由本句柄
+     *    承载，勿依赖防抖；
+     * 2. 集中取消——各目录导航入口（navigateTo / back / refresh / search / filter /
+     *    star）与 queryJob/getFilesJob 同步取消，杜绝用户已离开当前目录上下文后
+     *    「迟到弹窗」（如压缩包加载期间返回上一级）；
+     *    back() 特殊——真正在途时本次返回被取消消耗（cancelDialogFetch 返 true →
+     *    早退，不导航、留在原地），与多选退出「返回先退多选」先例一致；
+     * 3. 弹窗关闭即取消——closeUnzipDialog / closeFileInfoDialog /
+     *    closeCreateSelectTorrentFileDialog 三处 UI 关闭透传经 closeFetchDialog
+     *    助手同步取消，封堵「弹窗内面包屑拉取在途 + 关闭弹窗 → 拉取成功后
+     *    弹窗复活」；
+     * 4. 取消仅终止在途拉取，不回退、不关闭已写入的弹窗态——已弹出的对话框
+     *    结构性安全：cancel 本身不写 dialogState；四类受管弹窗的 activeDialog
+     *    写入点仅为拉取成功出口（getFileInfo、getTorrentTask 缓存命中与网络成功
+     *    出口、getZipListFile 成功出口、openUnzipPasswordDialog 密码拦截）与 UI
+     *    关闭回调（拉取开始时的 torrentBean 重置属数据字段写入，取消后残留
+     *    无害，不显示弹窗）。
+     * 5. 取消有感知——所有取消统一经 cancelDialogFetch()：真正在途（isActive）
+     *    的拉取被取消时弹一次「加载已取消」；已完成/空句柄的取消调用不弹。
+     *    模块层守卫仍零失败 Toast——提醒职责在取消发起方（本类），与 911 方案
+     *    「验证取消」先例同口径（用户主动取消应有感知）。
+     */
+    private var dialogFetchJob: Job? = null
+
+    /**
+     * 统一取消入口：取消在途弹窗拉取；真正在途时提醒用户不再加载。
+     *
+     * isActive 守卫是提醒的唯一判据——各取消入口的调用多数指向已完成或空句柄
+     * （如弹窗已出后的关闭、新启动点抢占），无守卫则会对空取消骚扰性弹
+     * 「加载已取消」。
+     *
+     * @return true = 本次真实取消了在途拉取（含提醒）；false = 句柄已完成/空，
+     *      零作用。back() 依此实现「返回优先取消」（true 时消耗本次返回，不导航）。
+     */
+    private fun cancelDialogFetch(): Boolean {
+        val job = dialogFetchJob ?: return false
+        if (!job.isActive) {
+            dialogFetchJob = null
+            return false
+        }
+        job.cancel()
+        toastProvider.showToast("加载已取消")
+        dialogFetchJob = null
+        return true
+    }
+
     init {
         // 集中监听缓存事件（长轮询任务随 ViewModel 作用域取消）
         viewModelScope.launch {
@@ -371,6 +424,7 @@ class FileViewModel @Inject constructor(
 
         queryJob?.cancel() // 1. 斩断搜索 Job，防止搜索结果迟到覆盖
         getFilesJob?.cancel() // 2. 取消前序目录慢请求，彻底根除覆盖竞态
+        cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
 
         val needsFetch = browserModule.prepareOptimisticNavigation(cid, targetName)
         if (!needsFetch) return
@@ -385,6 +439,14 @@ class FileViewModel @Inject constructor(
 
     fun back() = viewModelScope.launch {
         queryJob?.cancel()
+        // 返回优先取消：弹窗拉取真正在途时，本次返回仅取消加载（含提醒）、
+        // 不导航——与多选退出「返回先退多选」消耗语义一致；被取消点击点亮的
+        // 转圈必须在此复位（loadMoreFiles 门禁，否则触底分页被静默禁掉）。
+        // 第二按返回时句柄已空，正常导航。
+        if (cancelDialogFetch()) {
+            stateHolder.setRefreshing(false)
+            return@launch
+        }
         // 骨架屏加载中点按返回：立即取消网络请求并瞬间回滚快照
         if (stateHolder.currentContentState.isLoadingFolder) {
             getFilesJob?.cancel()
@@ -394,17 +456,26 @@ class FileViewModel @Inject constructor(
 
         when (val result = browserModule.back()) {
             is BackResult.NavigateTo -> navigateTo(result.targetCid)
-            else -> {}
+            // else（Handled/NotHandled）无导航复位路径：多选退出 / 剪切退出时
+            // （在途拉取已被上方早退消耗，此处为第二道防线：兜住其他置位来源，
+            // 如未跟踪 refresh 协程持转圈），isRefreshing 若被某次点击置位必须
+            // 在此复位——该字段同时是 loadMoreFiles 的门禁
+            // （FileBrowserModule.loadMoreFiles），残留会静默禁掉触底分页。
+            // query 缓存命中分支 setFiles 已复位，重复复位等值无 emit，幂等无害；
+            // NotHandled 仅根目录可达且 BackHandler 禁用（FileScreen），实际不触达。
+            else -> stateHolder.setRefreshing(false)
         }
     }
 
     override fun refresh(forceCache: Boolean) {
         queryJob?.cancel()
+        cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
         viewModelScope.launch { browserModule.refresh(forceCache) }
     }
 
     override fun refresh(cid: String, forceCache: Boolean) {
         queryJob?.cancel()
+        cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
         viewModelScope.launch { browserModule.refresh(cid, forceCache) }
     }
 
@@ -417,6 +488,7 @@ class FileViewModel @Inject constructor(
     fun search(searchKey: String) {
         getFilesJob?.cancel()
         queryJob?.cancel()
+        cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
         if (stateHolder.currentContentState.isLoadingFolder) {
             stateHolder.updateContentState { copy(isLoadingFolder = false) }
         }
@@ -426,6 +498,7 @@ class FileViewModel @Inject constructor(
     fun filterFile(type: Int, name: String, order: OrderBean = orderBean) {
         getFilesJob?.cancel()
         queryJob?.cancel()
+        cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
         if (stateHolder.currentContentState.isLoadingFolder) {
             stateHolder.updateContentState { copy(isLoadingFolder = false) }
         }
@@ -444,6 +517,7 @@ class FileViewModel @Inject constructor(
         }
         getFilesJob?.cancel()
         queryJob?.cancel()
+        cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
         if (stateHolder.currentContentState.isLoadingFolder) {
             stateHolder.updateContentState { copy(isLoadingFolder = false) }
         }
@@ -493,8 +567,10 @@ class FileViewModel @Inject constructor(
 
     // 媒体与任务操作
     fun getImage(fileBean: FileBean) = viewModelScope.launch { mediaModule.getImage(fileBean) }
-    fun getFileInfo(fileBean: FileBean) =
-        viewModelScope.launch { mediaModule.getFileInfo(fileBean) }
+    fun getFileInfo(fileBean: FileBean) {
+        cancelDialogFetch()
+        dialogFetchJob = viewModelScope.launch { mediaModule.getFileInfo(fileBean) }
+    }
 
     fun onVideoActivityResult(
         pickCode: String,
@@ -506,7 +582,10 @@ class FileViewModel @Inject constructor(
     }
 
     fun startSendAria2Service(fileBean: FileBean) = mediaModule.startSendAria2Service(fileBean)
-    fun getTorrentTask(sha1: String) = viewModelScope.launch { mediaModule.getTorrentTask(sha1) }
+    fun getTorrentTask(sha1: String) {
+        cancelDialogFetch()
+        dialogFetchJob = viewModelScope.launch { mediaModule.getTorrentTask(sha1) }
+    }
     fun addTorrentTask(
         infoHash: String,
         savePath: String,
@@ -520,8 +599,12 @@ class FileViewModel @Inject constructor(
         fileName: String = "",
         paths: String = "文件",
         isCheck: Boolean = true
-    ) =
-        viewModelScope.launch { mediaModule.getZipListFile(fileBean, fileName, paths, isCheck) }
+    ) {
+        cancelDialogFetch()
+        dialogFetchJob = viewModelScope.launch {
+            mediaModule.getZipListFile(fileBean, fileName, paths, isCheck)
+        }
+    }
 
     fun unzipFile(fileBean: FileBean) = viewModelScope.launch {
         mediaModule.unzipFile(
@@ -533,8 +616,10 @@ class FileViewModel @Inject constructor(
     fun unzipFile(fileBeansList: List<FileBean>, cid: String, pwd: String = "") =
         viewModelScope.launch { mediaModule.unzipFile(fileBeansList, cid, pwd) }
 
-    fun decryptZip(fileBean: FileBean? = null, secret: String) =
-        viewModelScope.launch { mediaModule.decryptZip(fileBean, secret) }
+    fun decryptZip(fileBean: FileBean? = null, secret: String) {
+        cancelDialogFetch()
+        dialogFetchJob = viewModelScope.launch { mediaModule.decryptZip(fileBean, secret) }
+    }
 
     // 弹窗快捷开启与关闭方法透传
     fun openCreateFolderDialog() = mutatorModule.openCreateFolderDialog()
@@ -548,16 +633,30 @@ class FileViewModel @Inject constructor(
     fun openUnzipAllFileDialog() = mediaModule.openUnzipAllFileDialog()
     fun closeUnzipPasswordDialog() = mediaModule.closeUnzipPasswordDialog()
 
+    /**
+     * 关闭拉取结果弹窗并同步取消在途拉取。
+     *
+     * 关闭即取消：封堵「弹窗内面包屑拉取在途 + 关闭弹窗 → 拉取成功后弹窗复活」。
+     * 仅三类拉取结果弹窗（Unzip / FileInfo / Torrent）走本助手；通用 closeDialog()
+     * 绝不取消（组合期空转调用），closeUnzipPasswordDialog() 不取消
+     * （取消无收益 + 组合期空转风险类）。
+     * 关闭若取消到真正在途的拉取（如面包屑切换在途），同样提醒「加载已取消」。
+     */
+    private fun closeFetchDialog() {
+        cancelDialogFetch()
+        closeDialog()
+    }
+
     fun closeCreateFolderDialog() = closeDialog()
     fun closeSearchDialog() = closeDialog()
     fun closeRenameFileDialog() = closeDialog()
     fun closeBatchRenameDialog() = closeDialog()
-    fun closeFileInfoDialog() = closeDialog()
+    fun closeFileInfoDialog() = closeFetchDialog()
     fun closeFileOrderDialog() = closeDialog()
     fun closeAria2Dialog() = closeDialog()
-    fun closeUnzipDialog() = closeDialog()
+    fun closeUnzipDialog() = closeFetchDialog()
     fun closeUnzipAllFileDialog() = closeDialog()
-    fun closeCreateSelectTorrentFileDialog() = closeDialog()
+    fun closeCreateSelectTorrentFileDialog() = closeFetchDialog()
     fun closeDiscardVideosDialog() = closeDialog()
 
     // 外部集成
