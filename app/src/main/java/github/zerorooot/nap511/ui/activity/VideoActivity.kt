@@ -42,6 +42,7 @@ import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.dialog.CaptchaHolder
 import github.zerorooot.nap511.ui.dialog.CaptchaVideoDialogHost
+import github.zerorooot.nap511.ui.dialog.awaitVerification
 import github.zerorooot.nap511.platform.ExternalPlayerLauncher
 import github.zerorooot.nap511.ui.player.PlayerPickerHost
 import github.zerorooot.nap511.ui.player.PlayerPickerHolder
@@ -358,28 +359,9 @@ class VideoActivity : AppCompatActivity() {
         //     dispose、弹窗随之关闭，宿主零清理代码）
         // ----------------------------------------------------
         findViewById<ComposeView>(R.id.captcha_host).setContent {
-            CaptchaVideoDialogHost(
-                captchaHolder,
-                // 回调源自 WebView shouldInterceptRequest 的后台线程（非 Compose UI 事件），
-                // 触碰播放器/退出前必须切回主线程，否则 CalledFromWrongThreadException
-                onCancel = {
-                    lifecycleScope.launch(Dispatchers.Main) {
-                        performBack(toast = "验证取消", resultCode = RESULT_CANCELED)
-                    }
-                },
-                onSuccess = {
-                    lifecycleScope.launch(Dispatchers.Main) {
-                        val currentInfo = viewModel.uiState.value.videoInfo
-                        val address = currentInfo?.videoUrl?.ifEmpty { currentInfo.downloadUrl } ?: ""
-                        val title = currentInfo?.fileName ?: ""
-                        if (address.isNotEmpty()) {
-                            videoPlayer.playNext(address, title)
-                        } else {
-                            viewModel.rePlayNewVideo()
-                        }
-                    }
-                }
-            )
+            // 结果驱动重构：验证结果经 holder 一次性回调槽回传，
+            // 回调体在 showCaptchaDialog() 处装配（含主线程切换）
+            CaptchaVideoDialogHost(captchaHolder)
         }
     }
 
@@ -515,15 +497,39 @@ class VideoActivity : AppCompatActivity() {
     /**
      * 弹出 115 视频验证码弹窗（uiEvent ShowCaptchaDialog 触发）。
      *
-     * 弹窗本身由 [CaptchaVideoDialogHost] 承载（零尺寸 ComposeView 宿主 + 内部 Dialog 窗口     * 镜像播放器选择器宿主模式）；本方法仅负责触发：重入守卫 + 释放视频播放器
-     * （停止 ExoPlayer 在后台重复重试请求）。
-     * 验证成功/取消的回调在宿主 setContent 处装配（onSuccess/onCancel）。
+     * 弹窗本身由 [CaptchaVideoDialogHost] 承载（零尺寸 ComposeView 宿主 + 内部 Dialog 窗口
+     * 镜像播放器选择器宿主模式）；验证结果经 holder 一次性回调槽回传。
+     *
+     * 外层守卫「已显即忽略」**一行不删**：播放中弹窗展示期间 handleInterceptorError
+     * （发射 ShowCaptchaDialog 前无任何守卫）的二次风控错误仍被此处忽略、零副作用；
+     * 若删守卫，二次错误会落入 showCaptcha 的「已显回 false」→ performBack 误退页。
+     * 「已显回 false」语义只服务外跳 911 桥接（awaitVerification），两道闸不可互替。
+     *
+     * 回调源自 WebView shouldInterceptRequest 的后台线程（非 Compose UI 事件），
+     * 触碰播放器/退出前必须切回主线程，否则 CalledFromWrongThreadException。
      */
     private fun showCaptchaDialog() {
         if (captchaHolder.show.value) return
         // 释放视频播放器，停止 ExoPlayer 在后台重复重试请求
         GSYVideoManager.releaseAllVideos()
-        captchaHolder.showCaptcha()
+        captchaHolder.showCaptcha { success ->
+            if (success) {
+                lifecycleScope.launch(Dispatchers.Main) {
+                    val currentInfo = viewModel.uiState.value.videoInfo
+                    val address = currentInfo?.videoUrl?.ifEmpty { currentInfo.downloadUrl } ?: ""
+                    val title = currentInfo?.fileName ?: ""
+                    if (address.isNotEmpty()) {
+                        videoPlayer.playNext(address, title)
+                    } else {
+                        viewModel.rePlayNewVideo()
+                    }
+                }
+            } else {
+                lifecycleScope.launch(Dispatchers.Main) {
+                    performBack(toast = "验证取消", resultCode = RESULT_CANCELED)
+                }
+            }
+        }
     }
 
     /**
@@ -570,6 +576,10 @@ class VideoActivity : AppCompatActivity() {
                 setPackage = setPackage,
                 // 音频焦点契约点 2：外部调起前重设，焦点丢失仅暂停不释放
                 preLaunch = { videoPlayer.isReleaseWhenLossAudio = false },
+                // 911 验证码：复用播放中同一弹窗实例（互斥由两道闸保证，见
+                // showCaptchaDialog / CaptchaHolder.showCaptcha 注释）；弹窗已被
+                // 播放中风控占用时得 false → 本次外跳静默中止
+                onNeedCaptcha = { captchaHolder.awaitVerification() },
                 onShowSheet = { list -> playerPicker.onShowSheet(list) }
             )
         }

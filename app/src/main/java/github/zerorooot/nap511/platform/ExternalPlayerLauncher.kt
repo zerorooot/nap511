@@ -13,6 +13,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.elvishew.xlog.XLog
 import dagger.hilt.android.qualifiers.ApplicationContext
+import github.zerorooot.nap511.data.model.CODE_NEED_CAPTCHA
 import github.zerorooot.nap511.data.model.SubtitleItem
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.data.repository.SettingsRepository
@@ -47,6 +48,16 @@ data class InstalledPlayer(
  * ——红色警示 = 播不了）。
  */
 data class PickerNote(val text: String, val warning: Boolean)
+
+/**
+ * 外部播放取链结果：失败原因成为契约的一部分（code 供 911 判定，message 供 Toast 透出）。
+ * 放本文件顶层：分派层是契约的定义方与主要演化地；消费者（FileOpener/ViewModel 等）
+ * 经 import 引用，不构成分布式定义。
+ */
+sealed interface ExternalUrlResult {
+    data class Success(val url: String) : ExternalUrlResult
+    data class Failure(val code: Int, val message: String) : ExternalUrlResult
+}
 
 /**
  * 第三方播放器调起器：扫描、分派、调起、字幕导出收拢一处（高内聚单点）。
@@ -187,11 +198,12 @@ class ExternalPlayerLauncher @Inject constructor(
      * **之前**自行判定（见 FileOpener.takeOverWithDefaultPlayer 的守卫）。切勿把该守卫挪进本类。
      */
     suspend fun launchWithDefaultPlayer(
-        urlProvider: suspend () -> String?,
+        urlProvider: suspend () -> ExternalUrlResult,
         mimeType: String,
         mediaName: String = "",
         subtitle: SubtitleItem? = null,
-        onBeforeStart: (() -> Unit)? = null
+        onBeforeStart: (() -> Unit)? = null,
+        onNeedCaptcha: (suspend () -> Boolean)? = null
     ): Boolean {
         val pkg = resolveDefaultPlayer(mimeType) ?: return false
         XLog.i("ExternalPlayerLauncher: launchWithDefaultPlayer take over => pkg=$pkg, media=$mediaName")
@@ -204,6 +216,7 @@ class ExternalPlayerLauncher @Inject constructor(
             // ② targetPackage 必非 null → onShowSheet 分支理论不可达
             setPackage = pkg,
             onBeforeStart = onBeforeStart,
+            onNeedCaptcha = onNeedCaptcha,
             // 留作「elvis 短路被将来改动破坏」时的运行期探针，而非静默吞掉
             onShowSheet = { XLog.w("ExternalPlayerLauncher: launchWithDefaultPlayer hit onShowSheet unexpectedly, pkg=$pkg") }
         )
@@ -216,7 +229,8 @@ class ExternalPlayerLauncher @Inject constructor(
      * @param urlProvider 播放地址延迟供给：本方法仅在目标播放器确定后（默认值命中或 Sheet 重入）
      *                    才调用——选择器先弹时零网络请求、取消（scrim/返回）= 什么都不发生；
      *                    取链紧贴调起，115 签名直链不陈旧；
-     *                    返回 null/空 → Toast + 中止（失败提示收拢在本方法）
+     *                    返回 Failure → Toast + 中止（失败提示收拢在本方法）；
+     *                    911 风控由 [onNeedCaptcha] 钩子承接
      * @param mimeType 媒体 MIME 类型（扫描与分派共用；视频传 video 通配类型，音乐传音频通配类型）
      * @param mediaName 媒体文件名（通道 A 字幕落盘命名用，仅 subtitle != null 时消费）
      * @param subtitle 开关打开时需导出的字幕项（两入口各自匹配后传入）；null 静默跳过
@@ -234,15 +248,20 @@ class ExternalPlayerLauncher @Inject constructor(
      *                      的让位动作）。Launcher 不持播放器实例知识，钩子幂等语义由
      *                      入口自保。视频路径不传（默认 null），零影响
      * @param onShowSheet 主线程回调（内部已切 Main），调用方无需切线程
+     * @param onNeedCaptcha 911 验证码钩子：suspend 直到验证有结论，true=验证通过（本方法
+     *                      重新调用 urlProvider 完成重取链）；null=宿主无弹窗能力（如终端
+     *                      路径），911 回落通用 Toast。编排语义与 FileOpener.openVideo 内置
+     *                      路径的 911 分支互为镜像，改一处须同步另一处
      */
     suspend fun dispatchAndLaunch(
-        urlProvider: suspend () -> String?,
+        urlProvider: suspend () -> ExternalUrlResult,
         mimeType: String,
         mediaName: String = "",
         subtitle: SubtitleItem? = null,
         setPackage: String? = null,
         preLaunch: (() -> Unit)? = null,
         onBeforeStart: (() -> Unit)? = null,
+        onNeedCaptcha: (suspend () -> Boolean)? = null,
         onShowSheet: (List<InstalledPlayer>) -> Unit
     ) {
         preLaunch?.invoke()
@@ -276,16 +295,38 @@ class ExternalPlayerLauncher @Inject constructor(
 
         // 延迟取链：目标播放器确定后才取链——选择器先弹时零网络
         // 请求、取消 = 什么都不发生；取链紧贴调起，签名直链不陈旧。失败 Toast 收拢在此
-        // （两入口不再各自 Toast）；provider 契约「失败返 null 不抛」，CancellationException
+        // （两入口不再各自 Toast）；provider 契约「失败返 Failure 不抛」，CancellationException
         // 由 provider 内部原样上抛、协程层收尾，不误报业务失败
-        val url = urlProvider()
-        if (url.isNullOrBlank()) {
-            XLog.w("ExternalPlayerLauncher: urlProvider returned blank, pkg=$targetPackage")
+        var result = urlProvider()
+        if (result is ExternalUrlResult.Failure && result.code == CODE_NEED_CAPTCHA
+            && onNeedCaptcha != null
+        ) {
+            // 911 风控：交 UI 层弹窗验证；取消 → 静默中止（与取消选择器同口径）。
+            // 编排语义与 FileOpener.openVideo 内置路径 911 分支互为镜像，改一处须同步另一处
+            if (!onNeedCaptcha()) {
+                toastProvider.showToast("验证取消")
+                XLog.w("ExternalPlayerLauncher: captcha cancelled, abort launch, pkg=$targetPackage")
+                return
+            }
+            toastProvider.showToast("验证成功")
+            // 重取链只一次：二次仍失败即中止，防「弹窗→验证→又弹窗」死循环
+            result = urlProvider()
+        }
+        val success = result as? ExternalUrlResult.Success
+        if (success == null || success.url.isBlank()) {
+            XLog.w("ExternalPlayerLauncher: url fetch failed, pkg=$targetPackage, result=$result")
+            // message 非空追加原因（视频侧）；音频侧 Failure(0, "") message 恒空，
+            // 追加逻辑零触发，文案与现状逐字一致
             toastProvider.showToast(
-                if (mimeType.startsWith("audio")) "获取音频播放信息失败" else "获取视频播放信息失败，可能需要验证"
+                (if (mimeType.startsWith("audio")) "获取音频播放信息失败" else "获取视频播放信息失败")
+                    .let { base ->
+                        val msg = (result as? ExternalUrlResult.Failure)?.message.orEmpty()
+                        if (msg.isNotBlank()) "$base：$msg" else base
+                    }
             )
             return
         }
+        val url = success.url
         XLog.i("ExternalPlayerLauncher: url resolved, pkg=$targetPackage, url=$url")
 
         // 共用前置（有字幕即执行一次，两通道消费同一返回值）：
@@ -303,50 +344,9 @@ class ExternalPlayerLauncher @Inject constructor(
 
         val convention = conventionFor(targetPackage)
         try {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                // 必须用 setDataAndType 一次设置：Intent.setType() 会清空已设置的 data URI
-                // （对称地 setData() 会清空 type），先构造带 URI 再 setType 会使 data 丢失，
-                // 目标播放器收到无 URI 的 VIEW Intent 直接闪退
-                setDataAndType(url.toUri(), mimeType)
-                setPackage(targetPackage)
-                addCategory(Intent.CATEGORY_DEFAULT)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                attachAuthHeaders(convention)
-                // 播放器标题：不传时 MX 等播放器以 URL 末段作标题（115 直链尾段为 pickCode 串，
-                // 显示异常）；MX 官方 API 与社区均认 "title" extra
-                if (mediaName.isNotEmpty()) {
-                    putExtra("title", mediaName)
-                }
-                // 通道 B：仅播放器注册了字幕 key 时执行（MX 2.5.1 不认 content://，key=null 整块跳过）
-                val subtitleKey = convention?.subtitleKey
-                if (srtFile != null && subtitleKey != null) {
-                    // 直接对 cacheDir 文件取 content:// URI 入 Intent（同步，调起前）。
-                    // file_paths.xml 的 <cache-path> 已覆盖 cacheDir，零配置改动；
-                    // 严禁传通道 A copyTo 外部目录的产物，会抛 IllegalArgumentException。
-                    val contentUri = FileProvider.getUriForFile(
-                        context, "${context.packageName}.fileprovider", srtFile
-                    )
-                    // 显式授读权限给目标包：provider 为 exported=false、
-                    // 全靠 URI 授权开门，而 Intent 的 FLAG_GRANT_READ_URI_PERMISSION 只覆盖 data URI
-                    // 与顶层 Uri extra，不给 ParcelableArray 内嵌套的 Uri 授权——不显式 grant 则播放器
-                    // acquireProvider 失败（Mpv∞ 日志「Failed to find provider info」→ 字幕打不开）
-                    context.grantUriPermission(targetPackage, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    // mpv 官方规范 subs 为 ParcelableArray of Uri，其余为单 Uri
-                    if (convention.subtitleAsArray) {
-                        putExtra(subtitleKey, arrayOf<Parcelable>(contentUri))
-                    } else {
-                        putExtra(subtitleKey, contentUri)
-                    }
-                    // 字幕激活 key：随字幕 key 同发，播放器默认选中显示（mpv 系 subs.enable；
-                    // Mpv∞ 缺此 key 时字幕只挂轨不激活、不显示）
-                    convention.subtitleEnableKey?.let { putExtra(it, arrayOf<Parcelable>(contentUri)) }
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    XLog.i(
-                        "ExternalPlayerLauncher: channel B subtitle key=$subtitleKey, " +
-                                "uri=$contentUri"
-                    )
-                }
-            }
+            // 组装含 URI 授权副作用且 getUriForFile 可能抛（file_paths.xml 配置错误等）：
+            // 必须留在 try 内走「调起失败」Toast 收口，不得挪出致崩溃
+            val intent = buildLaunchIntent(targetPackage, url, mimeType, mediaName, convention, srtFile)
             XLog.i(
                 "ExternalPlayerLauncher: launching => data=${intent.data}, type=${intent.type}, " +
                         "pkg=${intent.`package`}, flags=0x${intent.flags.toString(16)}, " +
@@ -377,6 +377,77 @@ class ExternalPlayerLauncher @Inject constructor(
                     toastProvider.showToast("字幕保存失败")
                 }
             }
+        }
+    }
+
+    /**
+     * 调起 Intent 组装（[dispatchAndLaunch] 流水线的知识块：data/type、headers、title、通道 B 字幕）。
+     *
+     * **名为 build，实含副作用**：[FileProvider.getUriForFile] + 显式 [Context.grantUriPermission]
+     * ——两者必须原子配对（分开传就会出现「有 URI 没授权」的缺口，重演 Mpv∞ 字幕打不开），
+     * 不得再拆。且 [FileProvider.getUriForFile] 可抛 IllegalArgumentException（file_paths.xml
+     * 未覆盖文件位置）：**调用方必须把本方法保持在 catch Exception 的 try 块内**，走
+     * 「调起失败」Toast 口径，不得泄漏成崩溃。
+     *
+     * 坑位备忘（全部实测坐实，改动前必读）：
+     * - setDataAndType 必须一次设置：setType() 清空 data、setData() 清空 type，
+     *   分步设置会使目标播放器收到无 URI 的 VIEW Intent 直接闪退；
+     * - title extra：不传时 MX 等以 URL 末段作标题（115 直链尾段为 pickCode 串，显示异常）；
+     * - 通道 B 仅在 convention.subtitleKey 注册时执行（MX 2.5.1 不认 content://，key=null 整块跳过）；
+     * - mpv 官方规范 subs 为 ParcelableArray of Uri，其余为单 Uri；subs.enable 须随同发送，
+     *   否则字幕只挂轨不激活（Mpv∞ 缺此 key 不显示）；
+     * - provider 为 exported=false、全靠 URI 授权开门，而 FLAG_GRANT_READ_URI_PERMISSION
+     *   只覆盖 data URI 与顶层 Uri extra——ParcelableArray 内嵌套的 Uri 必须显式 grant 授读。
+     */
+    private fun buildLaunchIntent(
+        targetPackage: String,
+        url: String,
+        mimeType: String,
+        mediaName: String,
+        convention: PlayerConvention?,
+        srtFile: File?
+    ): Intent = Intent(Intent.ACTION_VIEW).apply {
+        // 必须用 setDataAndType 一次设置：Intent.setType() 会清空已设置的 data URI
+        // （对称地 setData() 会清空 type），先构造带 URI 再 setType 会使 data 丢失，
+        // 目标播放器收到无 URI 的 VIEW Intent 直接闪退
+        setDataAndType(url.toUri(), mimeType)
+        setPackage(targetPackage)
+        addCategory(Intent.CATEGORY_DEFAULT)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        attachAuthHeaders(convention)
+        // 播放器标题：不传时 MX 等播放器以 URL 末段作标题（115 直链尾段为 pickCode 串，
+        // 显示异常）；MX 官方 API 与社区均认 "title" extra
+        if (mediaName.isNotEmpty()) {
+            putExtra("title", mediaName)
+        }
+        // 通道 B：仅播放器注册了字幕 key 时执行（MX 2.5.1 不认 content://，key=null 整块跳过）
+        val subtitleKey = convention?.subtitleKey
+        if (srtFile != null && subtitleKey != null) {
+            // 直接对 cacheDir 文件取 content:// URI 入 Intent（同步，调起前）。
+            // file_paths.xml 的 <cache-path> 已覆盖 cacheDir，零配置改动；
+            // 严禁传通道 A copyTo 外部目录的产物，会抛 IllegalArgumentException。
+            val contentUri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", srtFile
+            )
+            // 显式授读权限给目标包：provider 为 exported=false、
+            // 全靠 URI 授权开门，而 Intent 的 FLAG_GRANT_READ_URI_PERMISSION 只覆盖 data URI
+            // 与顶层 Uri extra，不给 ParcelableArray 内嵌套的 Uri 授权——不显式 grant 则播放器
+            // acquireProvider 失败（Mpv∞ 日志「Failed to find provider info」→ 字幕打不开）
+            context.grantUriPermission(targetPackage, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // mpv 官方规范 subs 为 ParcelableArray of Uri，其余为单 Uri
+            if (convention.subtitleAsArray) {
+                putExtra(subtitleKey, arrayOf<Parcelable>(contentUri))
+            } else {
+                putExtra(subtitleKey, contentUri)
+            }
+            // 字幕激活 key：随字幕 key 同发，播放器默认选中显示（mpv 系 subs.enable；
+            // Mpv∞ 缺此 key 时字幕只挂轨不激活、不显示）
+            convention.subtitleEnableKey?.let { putExtra(it, arrayOf<Parcelable>(contentUri)) }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            XLog.i(
+                "ExternalPlayerLauncher: channel B subtitle key=$subtitleKey, " +
+                        "uri=$contentUri"
+            )
         }
     }
 

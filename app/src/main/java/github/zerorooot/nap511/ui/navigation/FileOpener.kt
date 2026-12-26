@@ -12,10 +12,12 @@ import github.zerorooot.nap511.data.model.SubtitleSourceType
 import github.zerorooot.nap511.data.model.VideoAttributeBean
 import github.zerorooot.nap511.data.model.VideoBean
 import github.zerorooot.nap511.data.model.VideoInfoBean
+import github.zerorooot.nap511.data.model.isNeedCaptcha
 import github.zerorooot.nap511.data.model.isPlayableVideo
 import github.zerorooot.nap511.data.repository.FileRepository
 import github.zerorooot.nap511.platform.AndroidToastProvider
 import github.zerorooot.nap511.platform.ExternalPlayerLauncher
+import github.zerorooot.nap511.platform.ExternalUrlResult
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.activity.VideoActivity
 import github.zerorooot.nap511.ui.model.AudioPlayerController
@@ -149,11 +151,13 @@ class FileOpener(
     suspend fun open(
         fileBean: FileBean,
         siblingFiles: List<FileBean> = emptyList(),
-        fromTerminal: Boolean = false
+        fromTerminal: Boolean = false,
+        // 911 验证码钩子：终端路径（OpenCommand）不传 → null → 911 回落失败 Toast
+        onNeedCaptcha: (suspend () -> Boolean)? = null
     ): FileOpenResult {
         return when {
             fileBean.isVideo == 1 -> {
-                val ok = openVideo(fileBean, siblingFiles)
+                val ok = openVideo(fileBean, siblingFiles, onNeedCaptcha = onNeedCaptcha)
                 if (ok) FileOpenResult.Success("video", "已启动视频播放器: ${fileBean.name}")
                 else FileOpenResult.Failure("获取视频播放信息失败")
             }
@@ -226,7 +230,9 @@ class FileOpener(
         fileBean: FileBean,
         siblingFiles: List<FileBean>,
         mimeType: String,
-        urlProvider: suspend () -> String?
+        urlProvider: suspend () -> ExternalUrlResult,
+        // 911 验证码钩子：透传 launchWithDefaultPlayer；null = 无弹窗能力，911 回落通用 Toast
+        onNeedCaptcha: (suspend () -> Boolean)? = null
     ): Boolean {
         // 守卫：内置音频取链 / 缓冲在途时**不改道**。
         // 此刻外跳会让内置 track 的 onPrepared（无条件 start()）抢在外部播放器之后把音频
@@ -249,6 +255,7 @@ class FileOpener(
             mimeType = mimeType,
             mediaName = fileBean.name,
             subtitle = subtitle,
+            onNeedCaptcha = onNeedCaptcha,
             // 让位钩子对**视频**路径也必须传：堵「内置音频正在播 → 点视频 → 外部播放器起播」
             // 的双声道缺口。幂等（未在播时零副作用），故无条件传。
             // 注意它管不了「在途」，在途由上面的守卫管。
@@ -278,7 +285,9 @@ class FileOpener(
         isForceOpen: Boolean = false,
         // 队列来源与字幕来源解耦：默认同源，普通点播 / open() / 终端零改动；
         // 随机播放洗牌时只替换队列，字幕候选仍按 siblingFiles 的目录序提取。
-        queueSource: List<FileBean> = siblingFiles
+        queueSource: List<FileBean> = siblingFiles,
+        // 911 验证码钩子：null（终端路径等）时回落现有失败 Toast
+        onNeedCaptcha: (suspend () -> Boolean)? = null
     ): Boolean {
         audioPlayerController.pauseAudio()
 
@@ -293,7 +302,8 @@ class FileOpener(
                 fileBean = fileBean,
                 siblingFiles = siblingFiles,
                 mimeType = "video/*",
-                urlProvider = { fetchExternalVideoUrl(fileBean) }
+                urlProvider = { fetchExternalVideoUrl(fileBean) },
+                onNeedCaptcha = onNeedCaptcha
             )
         ) return true
 
@@ -332,9 +342,29 @@ class FileOpener(
 
         val settings = settingUiState()
         // 取链逻辑仅一份（与 fetchExternalVideoUrl 共用），videoLinkMode 分叉收拢在 resolveVideoUrl 内
-        val video = resolveVideoUrl(fileBean, fileBeanIndex)
+        var video = resolveVideoUrl(fileBean, fileBeanIndex)
+
+        // 911 风控：交 UI 层弹窗验证；取消 → 静默中止（与取消选择器/外跳路径同口径，
+        // 验收 3 零副作用——用户自己取消，不得误报「获取失败」）。
+        // 编排语义与 ExternalPlayerLauncher.dispatchAndLaunch 的 911 分支互为镜像，
+        // 改一处须同步另一处
+        if ((video == null || !video.state) && video?.isNeedCaptcha == true
+            && onNeedCaptcha != null
+        ) {
+            if (onNeedCaptcha.invoke()) {
+                toastProvider.showToast("验证成功")
+                video = resolveVideoUrl(fileBean, fileBeanIndex)   // 重取链只一次
+            } else {
+                toastProvider.showToast("验证取消")
+                XLog.w("FileOpener: captcha cancelled, abort openVideo, pickCode=${fileBean.pickCode}")
+                return false
+            }
+        }
 
         if (video == null || !video.state) {
+            // 已知瑕疵原样保留（勿顺手“修”）：video 为 null 时渲染 "null" 字样、
+            // error 为空时尾部多一空格——外跳路径有 isNotBlank 守卫而此处没有，
+            // 属历史口径差异，改口径超出本需求范围
             toastProvider.showToast("获取视频播放信息失败 ${video?.error}")
             return false
         }
@@ -409,16 +439,20 @@ class FileOpener(
     /**
      * 外部播放取链前置：强制走解析 API 现取 CDN 直链（绕开 videoLinkMode 与 m3u8 占位串     * 降 115 风控触发）。供 dispatchAndLaunch 的 urlProvider 延迟回调：
      * 取链紧贴调起、直链不陈旧；
-     * 失败返回 null——Toast 收拢进 Launcher，不在此重复；CancellationException 由
+     * 失败返回 Failure（911 携带 code=911）——Toast 收拢进 Launcher，不在此重复；CancellationException 由
      * resolveVideoUrl 原样上抛（页面离开的协程取消不是业务失败）。
      *
      * 字幕匹配不再在此做：入口经 extractSubtitles + findMatchingSubtitle 前置匹配
      * （纯内存过滤、代价近零），作为 dispatchAndLaunch 的 subtitle 参数传入。
      */
-    suspend fun fetchExternalVideoUrl(fileBean: FileBean): String? {
-        val video = resolveVideoUrl(fileBean, index = 0, forceApi = true) ?: return null
-        return video.downloadUrl.ifEmpty { video.originFileUrl.ifEmpty { video.videoUrl } }
-            .ifBlank { null }
+    suspend fun fetchExternalVideoUrl(fileBean: FileBean): ExternalUrlResult {
+        val video = resolveVideoUrl(fileBean, index = 0, forceApi = true)
+            // 异常/取消路径维持现状口径：不放原因（诊断在 resolveVideoUrl 的 XLog）
+            ?: return ExternalUrlResult.Failure(0, "")
+        if (video.isNeedCaptcha) return ExternalUrlResult.Failure(video.code, video.error)
+        val url = video.downloadUrl.ifEmpty { video.originFileUrl.ifEmpty { video.videoUrl } }
+        return if (url.isNotBlank()) ExternalUrlResult.Success(url)
+        else ExternalUrlResult.Failure(video.code, video.error)
     }
 
     /**
@@ -434,7 +468,9 @@ class FileOpener(
     suspend fun openRandomVideo(
         pool: List<FileBean>,
         isLoading: Boolean = false,
-        shuffle: Boolean = false
+        shuffle: Boolean = false,
+        // 911 验证码钩子：透传 openVideo（FileScreen 随机播放按钮已接线）
+        onNeedCaptcha: (suspend () -> Boolean)? = null
     ): Boolean {
         val candidates = pool.filter { it.isPlayableVideo }
         XLog.d("FileOpener.openRandomVideo: poolSize=${pool.size}, candidateSize=${candidates.size}, isLoading=$isLoading")
@@ -456,7 +492,7 @@ class FileOpener(
         // 洗牌只替换 queueSource；siblingFiles 仍传 pool，保证字幕候选顺序不被打乱
         val queue = if (shuffle) shuffledPlayQueue(pool, picked) else pool
         // 只有播放器确实启动后才弹成功提示，失败提示由 openVideo 自己负责
-        val launched = openVideo(picked, pool, queueSource = queue)
+        val launched = openVideo(picked, pool, queueSource = queue, onNeedCaptcha = onNeedCaptcha)
         if (launched) {
             toastProvider.showToast(
                 if (shuffle) "随机播放（队列已打乱）：${picked.name}" else "随机播放：${picked.name}"

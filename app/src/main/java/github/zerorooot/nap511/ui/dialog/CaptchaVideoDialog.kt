@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import github.zerorooot.nap511.ui.screen.web.CaptchaVideoWebViewScreen
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * 视频 115 账号安全验证码内容视图
@@ -108,21 +109,51 @@ fun CaptchaVideoContent(
 }
 
 /**
- * 视频验证码弹窗状态持有者（镜像 PlayerPickerHolder 模式）：
- * VideoActivity 为非 Compose 宿主，弹窗显隐经此 holder 桥接。
+ * 视频验证码弹窗状态持有者（镜像 PlayerPickerHolder 模式）+ 结果驱动：
+ * 弹窗显隐经此 holder 桥接；验证结果（true=通过 / false=取消）经一次性回调槽
+ * 回传调用方，支撑两类消费：
+ * ① 播放中风控（VideoActivity.showCaptchaDialog）：外层守卫「已显即忽略」，
+ *    回调体承担重播/退页；
+ * ② 外跳 911 桥接：[awaitVerification] 挂起等结论，「已显回 false」= 本次
+ *    外跳请求视为取消而静默中止。
  */
 class CaptchaHolder {
     val show = mutableStateOf(false)
 
-    /** 入口触发（uiEvent ShowCaptchaDialog → VideoActivity.showCaptchaDialog）：置 show=true */
-    fun showCaptcha() {
+    /** 本次弹窗的一次性结果回调：true=验证通过 / false=取消；消费后即清空。
+     *  Main 线程写、WebView 后台线程读清，@Volatile 保证可见性 */
+    @Volatile
+    private var pendingResult: ((Boolean) -> Unit)? = null
+
+    /** 弹窗展示。已有弹窗在显时直接回传 false（本次请求视为取消），绝不覆写结果槽。
+     *  注意：播放中流程（VideoActivity.showCaptchaDialog）必须在调用本方法前自行做
+     *  「已显即忽略」守卫——本方法的「回 false」语义只服务外跳桥接，
+     *  播放中若走到这里会被当成「取消」而退页，勿删外层守卫 */
+    fun showCaptcha(onResult: (Boolean) -> Unit) {
+        if (show.value) {
+            onResult(false)
+            return
+        }
+        pendingResult = onResult
         show.value = true
     }
 
-    fun dismiss() {
+    /** 宿主关闭时调用：先取走并清空槽再回调，保证单次消费 */
+    internal fun resolve(success: Boolean) {
+        val cb = pendingResult
+        pendingResult = null
         show.value = false
+        cb?.invoke(success)
     }
 }
+
+/** 弹窗一次性结果桥接：挂起等待验证结论，宿主协程取消时兜底清槽关窗。
+ *  FileScreen 与 VideoActivity 外跳路径共用 */
+suspend fun CaptchaHolder.awaitVerification(): Boolean =
+    suspendCancellableCoroutine { cont ->
+        showCaptcha { success -> if (cont.isActive) cont.resumeWith(Result.success(success)) }
+        cont.invokeOnCancellation { resolve(false) }
+    }
 
 /**
  * 视频验证码弹窗宿主（镜像 PlayerPickerHost 模式）：零尺寸 ComposeView 承载组合
@@ -135,17 +166,10 @@ class CaptchaHolder {
  * 回传，与旧壳 setOnCancelListener 行为一致。
  */
 @Composable
-fun CaptchaVideoDialogHost(
-    holder: CaptchaHolder,
-    onCancel: () -> Unit,
-    onSuccess: () -> Unit
-) {
+fun CaptchaVideoDialogHost(holder: CaptchaHolder) {
     if (!holder.show.value) return
     Dialog(
-        onDismissRequest = {
-            holder.dismiss()
-            onCancel()
-        },
+        onDismissRequest = { holder.resolve(false) },
         properties = DialogProperties(
             // 全屏 scrim：宽度铺满，高度随 fillMaxSize 内容撑满（同 LanSyncReceiverDialog）
             usePlatformDefaultWidth = false
@@ -158,14 +182,8 @@ fun CaptchaVideoDialogHost(
             contentAlignment = Alignment.Center
         ) {
             CaptchaVideoContent(
-                onDismiss = {
-                    holder.dismiss()
-                    onCancel()
-                },
-                onSuccess = {
-                    holder.dismiss()
-                    onSuccess()
-                }
+                onDismiss = { holder.resolve(false) },
+                onSuccess = { holder.resolve(true) }
             )
         }
     }

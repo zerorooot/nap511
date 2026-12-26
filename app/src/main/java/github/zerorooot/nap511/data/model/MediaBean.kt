@@ -90,6 +90,12 @@ data class VideoInfoBean(
         }
 }
 
+/** 115 风控：账号安全验证（取链返回 state=false + code=911，需 WebView 验证后重试） */
+const val CODE_NEED_CAPTCHA = 911
+
+/** 取链响应是否为「需账号安全验证」风控态；911 常量唯一定义处，勿散落魔法数字 */
+val VideoInfoBean.isNeedCaptcha: Boolean get() = code == CODE_NEED_CAPTCHA
+
 /**
  * 结合 115 云端返回的 userRotate 计算视觉宽高
  * 若旋转 90° 或 270°，交换物理宽高

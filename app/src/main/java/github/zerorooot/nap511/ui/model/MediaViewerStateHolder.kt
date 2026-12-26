@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.SubtitleItem
+import github.zerorooot.nap511.platform.ExternalUrlResult
 
 /**
  * 音频播放控制器抽象接口
@@ -39,8 +40,10 @@ interface AudioPlayerController {
      */
     fun yieldForExternalPlay()
 
-    /** 取外部播放用音频直链；失败返回 null（Toast 由 ExternalPlayerLauncher 收拢） */
-    suspend fun fetchExternalAudioUrl(fileBean: FileBean): String?
+    /** 取外部播放用音频直链；失败（含空白直链）返回 Failure(0, "")——Toast 由
+     *  ExternalPlayerLauncher 收拢，message 恒空（音频口径：失败 Toast 与现状逐字一致，
+     *  诊断留 XLog） */
+    suspend fun fetchExternalAudioUrl(fileBean: FileBean): ExternalUrlResult
 }
 
 /**

@@ -16,9 +16,11 @@ import github.zerorooot.nap511.data.model.VideoBean
 import github.zerorooot.nap511.data.model.VideoInfoBean
 import github.zerorooot.nap511.data.model.VideoStarAction
 import github.zerorooot.nap511.data.model.getVisualDimensions
+import github.zerorooot.nap511.data.model.isNeedCaptcha
 import github.zerorooot.nap511.data.network.client.parseOssErrorWithDom
 import github.zerorooot.nap511.data.repository.FileRepository
 import github.zerorooot.nap511.data.repository.SubtitleRepository
+import github.zerorooot.nap511.platform.ExternalUrlResult
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean
 import github.zerorooot.nap511.ui.model.VideoUiState
@@ -698,24 +700,29 @@ class VideoViewModel @Inject constructor(
      * m3u8 占位串走 115 主域敏感 API 端点，第三方播放器的并发/重复请求模式
      * 易触发 115 风控；直链经 CDN 域分发     * 为播放器标准通道。
      *
-     * @return CDN 直链（videoUrl 优先，空回落 downloadUrl）；pickCode 缺失或取链失败返回 null，由调用方 Toast
+     * @return CDN 直链 Success；911 风控 → Failure(code, error)；pickCode 缺失或取链异常 →
+     *         Failure(0, "")（与 FileOpener 侧口径对齐，勿放 e.message：防同一错误从不同
+     *         入口进入呈现不同文案，诊断留 XLog），由调用方 Toast
      */
-    suspend fun fetchExternalVideoUrl(): String? = withContext(Dispatchers.IO) {
+    suspend fun fetchExternalVideoUrl(): ExternalUrlResult = withContext(Dispatchers.IO) {
         val pickCode = _uiState.value.videoInfo?.pickCode
-        if (pickCode.isNullOrEmpty()) return@withContext null
+        if (pickCode.isNullOrEmpty()) return@withContext ExternalUrlResult.Failure(0, "")
         try {
             val video = fileRepository.video(pickCode)
-            video.downloadUrl.ifEmpty {
-                video.originFileUrl.ifEmpty {
-                    video.videoUrl.ifBlank { null }
-                }
+            if (video.isNeedCaptcha) {
+                return@withContext ExternalUrlResult.Failure(video.code, video.error)
             }
+            val url = video.downloadUrl.ifEmpty {
+                video.originFileUrl.ifEmpty { video.videoUrl }
+            }
+            if (url.isBlank()) ExternalUrlResult.Failure(video.code, video.error)
+            else ExternalUrlResult.Success(url)
         } catch (e: CancellationException) {
             // 协程取消不是业务失败：原样上抛
             throw e
         } catch (e: Exception) {
             XLog.w("VideoViewModel: fetchExternalVideoUrl failed, pickCode=$pickCode, err=${e.message}")
-            null
+            ExternalUrlResult.Failure(0, "")
         }
     }
 

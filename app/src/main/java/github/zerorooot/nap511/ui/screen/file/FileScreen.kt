@@ -26,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -37,7 +36,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.imageLoader
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.model.FileBean
@@ -48,7 +46,10 @@ import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.ui.components.bar.TopBarAction
 import github.zerorooot.nap511.ui.components.common.AppBarAction
 import github.zerorooot.nap511.ui.components.common.MenuItemAction
+import github.zerorooot.nap511.ui.dialog.CaptchaHolder
+import github.zerorooot.nap511.ui.dialog.CaptchaVideoDialogHost
 import github.zerorooot.nap511.ui.dialog.ForceOpenDialog
+import github.zerorooot.nap511.ui.dialog.awaitVerification
 import github.zerorooot.nap511.ui.model.FileBannerActions
 import github.zerorooot.nap511.ui.model.FileBannerState
 import github.zerorooot.nap511.ui.model.FileContentActions
@@ -107,6 +108,10 @@ fun FileScreen(
 
     // 外部播放器选择器：状态收进 picker holder，三宿主各一行承载
     val playerPicker = rememberPlayerPicker()
+    // 911 验证码：宿主 holder + 一行桥接（分派层 suspend 等待，弹窗结果经
+    // continuation 回传）；外跳分派 / 内置 openVideo / 随机播放三路共用
+    val captchaHolder = remember { CaptchaHolder() }
+    val onNeedCaptcha: suspend () -> Boolean = { captchaHolder.awaitVerification() }
     // 选择器重入所需的待定调起参数（文件+字幕；不再持有 URL——取链延迟到选定播放器后，
     // 直链不陈旧）：选中播放器后以 setPackage 重入分派
     var pendingExternalPlay by remember {
@@ -185,8 +190,6 @@ fun FileScreen(
     }
 
     val scope = rememberCoroutineScope()
-    val clipboardManager = LocalClipboard.current
-    val imageLoader = context.imageLoader
 
     val density = LocalDensity.current
     // 1. 设置 35dp 的防抖阈值
@@ -214,6 +217,15 @@ fun FileScreen(
                 else -> listState.asScrollState
             }
         }
+
+    // —— actions 冻结捕获桥接层（rememberUpdatedState holder）——
+    // contentActions 被长期 remember，其 lambda 内只允许捕获「终身引用」
+    // （ViewModel、MutableState、holder）；随重组变化的值一律经 holder
+    // 在点击时现取 .value。contentActions 的 remember 由此归零 key，
+    // 根治漏 key 导致的陈旧捕获。
+    val scrollStateHolder = rememberUpdatedState(currentScrollState)
+    val settingUiStateHolder = rememberUpdatedState(settingUiState)
+    val fileOpenerHolder = rememberUpdatedState(fileOpener)
 
     // 采用标准 Compose snapshotFlow 惯用法监听当前视图滚动触底状态并触发加载更多
     LaunchedEffect(currentScrollState) {
@@ -253,34 +265,28 @@ fun FileScreen(
     val lastClickTime = remember { longArrayOf(0L) }
 
 
-    val clickHandler = remember(
-        fileViewModel,
-        fileOpener,
-        settingUiState,
-        scope,
-        isPreviewActive,
-        isAutoImagePreview,
-        isGridScreen,
-        staggeredGrid,
-        gridState,
-        listState
-    ) {
-        FileClickHandler(
-            fileViewModel = fileViewModel,
-            fileOpener = fileOpener,
-            settingUiState = settingUiState,
-            coroutineScope = scope,
-            isPreviewActive = isPreviewActive,
-            isAutoImagePreview = isAutoImagePreview,
-            isExpandedScreen = isGridScreen,
-            staggeredGrid = staggeredGrid,
-            gridState = gridState,
-            listState = listState,
-            onTopBarShowChange = { isTopBarShow = it },
-            onBottomBarShowChange = { isBottomBarShow = it },
-            lastClickTime = lastClickTime
-        )
-    }
+    val clickHandler = FileClickHandler(
+        fileViewModel = fileViewModel,
+        fileOpener = fileOpener,
+        settingUiState = settingUiState,
+        coroutineScope = scope,
+        isPreviewActive = isPreviewActive,
+        isAutoImagePreview = isAutoImagePreview,
+        isExpandedScreen = isGridScreen,
+        staggeredGrid = staggeredGrid,
+        gridState = gridState,
+        listState = listState,
+        onTopBarShowChange = { isTopBarShow = it },
+        onBottomBarShowChange = { isBottomBarShow = it },
+        lastClickTime = lastClickTime,
+        // handler 每次重组新建且无状态：易变数据点击时实时读 viewModel/state。
+        // 约定：将来若给 handler 加内部可变状态，必须恢复 remember，否则 holder 换代丢状态
+        onNeedCaptcha = onNeedCaptcha
+    )
+    // 点击入口经 holder 转发：contentActions 冻结后仍触达当轮最新 handler
+    // 选择规则：组合体内直接消费 → 用 clickHandler（本轮实例，holder 的 .value
+    // 在组合内可能仍是上一轮）；喂给被 remember 冻结的 lambda → 用 holder
+    val clickHandlerHolder = rememberUpdatedState(clickHandler)
 
     showForceOpenDialogBean?.let { bean ->
         if (bean.isFolder) {
@@ -322,7 +328,7 @@ fun FileScreen(
             fileViewModel.externalPlayerLauncher.dispatchAndLaunch(
                 // 视频强制解析 API 取 CDN 直链（既有口径）；音频走 music API（AudioViewModel 单点）
                 urlProvider = {
-                    if (isVideo) fileOpener.fetchExternalVideoUrl(fileBean)
+                    if (isVideo) fileOpenerHolder.value.fetchExternalVideoUrl(fileBean)
                     else audioViewModel.fetchExternalAudioUrl(fileBean)
                 },
                 mimeType = if (isVideo) "video/*" else "audio/*",
@@ -334,6 +340,9 @@ fun FileScreen(
                 // ② 视频外部播放 vs 内置音频——堵既有双声道并发缺口。
                 // 视频自身播放器重设仍在 VideoActivity preLaunch，不受影响
                 onBeforeStart = { audioViewModel.yieldForExternalPlay() },
+                // 911 验证码钩子：视频/音频统一传（音频永不产生 911，零影响，
+                // 且为后续音乐 API 接入留位）
+                onNeedCaptcha = onNeedCaptcha,
             ) { list ->
                 // 选择器先弹零请求：清刷新态 + 弹 Sheet（默认播放器路径无此回调，
                 // 由 dispatch 返回后清理）
@@ -344,6 +353,9 @@ fun FileScreen(
             fileViewModel.setRefreshingStatus(false)
         }
     }
+
+    // 911 验证码弹窗宿主：与选择器宿主同模式，本层仅一行调用
+    CaptchaVideoDialogHost(captchaHolder)
 
     // 播放器选择器宿主：Dialog 承载收进 Host 内部，本层仅一行调用；
     // onPick 以 setPackage 重入 dispatchAndLaunch（绕过默认值判定，防死循环）；
@@ -356,17 +368,9 @@ fun FileScreen(
         }
     }
 
-    fun myItemOnClick(fileBean: FileBean) {
-        if (fileBean.isFolder) {
-            isBottomBarShow = true
-            isTopBarShow = true
-        }
-        clickHandler.myItemOnClick(fileBean)
-    }
-
-
     fun onMenuAria2Download(fileBean: FileBean) {
-        if (settingUiState.aria2Url.ifEmpty { ConfigKeyUtil.ARIA2_URL_DEFAULT_VALUE } == ConfigKeyUtil.ARIA2_URL_DEFAULT_VALUE) {
+        val setting = settingUiStateHolder.value
+        if (setting.aria2Url.ifEmpty { ConfigKeyUtil.ARIA2_URL_DEFAULT_VALUE } == ConfigKeyUtil.ARIA2_URL_DEFAULT_VALUE) {
             fileViewModel.openAria2Dialog()
         } else {
             fileViewModel.startSendAria2Service(fileBean)
@@ -481,7 +485,9 @@ fun FileScreen(
                     fileOpener.openRandomVideo(
                         pool,
                         isLoading = isLoading,
-                        shuffle = settingUiState.shuffleRandomQueue
+                        shuffle = settingUiState.shuffleRandomQueue,
+                        // 911 验证码：与同屏普通点播同口径弹窗（宿主就在原地，近零成本）
+                        onNeedCaptcha = onNeedCaptcha
                     )
                 }
             }
@@ -538,7 +544,7 @@ fun FileScreen(
             },
             onPathDoubleClick = {
                 scope.launch {
-                    currentScrollState.animateScrollToItem(0, 0)
+                    scrollStateHolder.value.animateScrollToItem(0, 0)
                 }
             },
             onPathLongClick = { name, cid ->
@@ -554,7 +560,7 @@ fun FileScreen(
                     if (state.currentCid != "0" && !state.isLongClickState && !state.isQueryState) {
                         fileViewModel.setListLocation(
                             state.source.paginationKey,
-                            currentScrollState
+                            scrollStateHolder.value
                         )
                     }
                     val targetName = state.pathList.firstOrNull { it.cid == targetCid }?.name ?: ""
@@ -567,7 +573,14 @@ fun FileScreen(
             onRefresh = {
                 refresh()
             },
-            onItemClick = ::myItemOnClick,
+            onItemClick = { fileBean ->
+                if (fileBean.isFolder) {
+                    isTopBarShow = true
+                    isBottomBarShow = true
+                }
+                // 经 holder 转发：contentActions 冻结期间仍触达当轮最新 handler
+                clickHandlerHolder.value.myItemOnClick(fileBean)
+            },
             onItemLongClick = ::itemOnLongClick,
             onCut = { fileViewModel.cut(it) },
             onDelete = { fileViewModel.delete(it) },
@@ -618,8 +631,9 @@ fun FileScreen(
                 // 字幕：规则单一事实源 audioViewModel.externalSubtitleFor（当前曲目 →
                 // 手动选择优先 → 留存匹配回退；非当前曲目 → 当前列表文件名匹配）；纯内存
                 // 过滤代价近零，点击时前置完成；取链延迟到分派内部（目标播放器确定后）
+                // 实时取值口径与 RANDOM_PLAY 分支一致：actions 冻结期间列表已在变
                 val subtitle =
-                    audioViewModel.externalSubtitleFor(fileBean, extractSubtitles(fileBeanList))
+                    audioViewModel.externalSubtitleFor(fileBean, extractSubtitles(fileViewModel.fileBeanList))
                 pendingExternalPlay = fileBean to subtitle
                 launchExternal(fileBean, subtitle, setPackage = null)
             },
@@ -632,23 +646,9 @@ fun FileScreen(
         )
     }
 
-    val contentActions = remember(
-        isGridScreen,
-        isPreviewActive,
-        staggeredGrid,
-        gridState,
-        listState,
-        imageLoader,
-        clipboardManager,
-        scope,
-        context,
-        // 新回调 onExternalPlay 捕获 fileOpener 与 fileBeanList（字幕匹配依赖当前列表）：
-        // 加入 key 保证实例变化时回调重建（新回调依赖的前置，非修复存量 bug）
-        fileOpener,
-        fileBeanList
-    ) {
-        fileContentActions()
-    }
+    // 零 key：所有 lambda 仅捕获终身引用（ViewModel、MutableState、桥接层 holder），
+    // 随重组变化的值在点击时经 holder 现取——无需维护 key，天然免疫漏 key 陈旧。
+    val contentActions = remember { fileContentActions() }
 
     val scaffoldState = FileScaffoldState(
         isLongClickState = contentState.isLongClickState,

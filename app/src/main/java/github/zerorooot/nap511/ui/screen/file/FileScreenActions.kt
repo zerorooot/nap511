@@ -34,7 +34,9 @@ class FileClickHandler(
     private val listState: LazyListState,
     private val onTopBarShowChange: (Boolean) -> Unit,
     private val onBottomBarShowChange: (Boolean) -> Unit,
-    private val lastClickTime: LongArray
+    private val lastClickTime: LongArray,
+    /** 911 验证码钩子：透传 openVideo（null = 无弹窗能力，911 回落失败 Toast） */
+    private val onNeedCaptcha: (suspend () -> Boolean)? = null
 ) {
     fun handleFolderClick(fileBean: FileBean) {
         onBottomBarShowChange(true)
@@ -66,7 +68,12 @@ class FileClickHandler(
 
     fun handleVideoClick(fileBean: FileBean, isForceOpen: Boolean = false) {
         coroutineScope.launch {
-            fileOpener.openVideo(fileBean, fileViewModel.fileBeanList, isForceOpen)
+            fileOpener.openVideo(
+                fileBean,
+                fileViewModel.fileBeanList,
+                isForceOpen,
+                onNeedCaptcha = onNeedCaptcha
+            )
             fileViewModel.setRefreshingStatus(false)
         }
     }

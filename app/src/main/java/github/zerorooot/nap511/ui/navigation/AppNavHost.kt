@@ -25,6 +25,7 @@ import github.zerorooot.nap511.data.model.OfflineTask
 import github.zerorooot.nap511.data.model.SubtitleItem
 import github.zerorooot.nap511.data.model.VideoBean
 import github.zerorooot.nap511.data.model.VideoStarAction
+import github.zerorooot.nap511.platform.ExternalUrlResult
 import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.terminal.ui.TerminalScreen
 import github.zerorooot.nap511.terminal.viewmodel.TerminalViewModel
@@ -114,7 +115,7 @@ fun AppNavHost(
                 audioViewModel.yieldForExternalPlay()
             }
 
-            override suspend fun fetchExternalAudioUrl(fileBean: FileBean): String? =
+            override suspend fun fetchExternalAudioUrl(fileBean: FileBean): ExternalUrlResult =
                 audioViewModel.fetchExternalAudioUrl(fileBean)
         }
     }

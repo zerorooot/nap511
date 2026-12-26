@@ -21,6 +21,7 @@ import github.zerorooot.nap511.data.repository.SubtitleRepository
 import github.zerorooot.nap511.platform.AudioEvent
 import github.zerorooot.nap511.platform.AudioEventBus
 import github.zerorooot.nap511.platform.ExternalPlayerLauncher
+import github.zerorooot.nap511.platform.ExternalUrlResult
 import github.zerorooot.nap511.platform.InstalledPlayer
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.service.AudioService
@@ -318,16 +319,21 @@ class AudioViewModel @Inject constructor(
 
     /**
      * 外部播放取链：115 音乐 API 直链（与内置 playAudio 的 fileRepository.music 同源）。
-     * 失败返 null——Toast 收拢进 Launcher，不在此重复；
+     * 失败（含空白直链）返回 Failure(0, "")——message 恒空：统一失败分支的追加逻辑
+     * 零触发，音频 Toast 与现状逐字一致；禁返 Success("")（空串漏进 Intent 是埋给
+     * 未来的雷，归类层收口）；诊断留 XLog。
+     * music API 无 code 字段，永不产生 911；后续 API 升级时在此一行映射
+     * CODE_NEED_CAPTCHA 即接入，调用方零改动。
      * CancellationException 原样上抛（页面离开的协程取消不是业务失败）。
      */
-    suspend fun fetchExternalAudioUrl(fileBean: FileBean): String? = try {
-        fileRepository.music(fileBean.pickCode).ifBlank { null }
+    suspend fun fetchExternalAudioUrl(fileBean: FileBean): ExternalUrlResult = try {
+        val url = fileRepository.music(fileBean.pickCode)
+        if (url.isBlank()) ExternalUrlResult.Failure(0, "") else ExternalUrlResult.Success(url)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         XLog.w("AudioViewModel: fetchExternalAudioUrl failed, pickCode=${fileBean.pickCode}, err=${e.message}")
-        null
+        ExternalUrlResult.Failure(0, "")
     }
 
     /**
