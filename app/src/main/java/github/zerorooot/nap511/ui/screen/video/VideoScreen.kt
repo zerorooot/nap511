@@ -3,6 +3,7 @@ package github.zerorooot.nap511.ui.screen.video
 import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Typeface
+import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -26,14 +27,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,9 +50,9 @@ import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSurface
 import com.shuyu.gsyvideoplayer.compose.native_.gsyGestureControl
 import com.shuyu.gsyvideoplayer.compose.native_.rememberGSYPlayerController
 import com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleStyle
+import com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleView
 import com.shuyu.gsyvideoplayer.utils.GSYVideoType
 import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
-import com.shuyu.gsyvideoplayer.video.base.GSYVideoControlView
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoView
 import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.data.model.VideoInfoBean
@@ -79,7 +80,7 @@ import kotlin.time.Duration.Companion.milliseconds
 private fun currentAddress(info: VideoInfoBean) = info.videoUrl.ifEmpty { info.downloadUrl }
 
 private fun titleOf(info: VideoInfoBean) = info.fileName
-
+private const val forwardRewindIncrementMs: Long = 15000L
 /**
  * 根组合：controller 生命周期、setUp/切集、事件编排、控制层/Sheet/验证码/Snackbar 编排。
  */
@@ -282,8 +283,8 @@ fun VideoScreen(
 
     // PIP 控制桥装配：悬浮窗 RemoteAction 广播 → Activity 接收器 → 此处 controller
     LaunchedEffect(controller, pipHolder) {
-        // PIP 悬浮窗快退/快进步进 10s（同 Mpv-infinity）；双击三区步进保持 15s
-        pipHolder.onRewind = { controller.seekRelative(-10000) }
+        // PIP 悬浮窗快退/快进步进 15s（与双击三区步进一致）
+        pipHolder.onRewind = { controller.seekRelative(-forwardRewindIncrementMs) }
         pipHolder.onToggle = {
             desiredPlaying = !controller.stateFlow.value.isPlaying
             controller.togglePlayPause()
@@ -293,7 +294,7 @@ fun VideoScreen(
             desiredPlaying = false
             controller.pause()
         }
-        pipHolder.onForward = { controller.seekRelative(10000) }
+        pipHolder.onForward = { controller.seekRelative(forwardRewindIncrementMs) }
         // 实时读宿主 currentState（快照有 500ms tick 延迟，PIP 图标刷新要求即时值）
         pipHolder.isPlaying = {
             controller.withHost { host ->
@@ -352,9 +353,9 @@ fun VideoScreen(
                             onDoubleTap = { off ->
                                 if (!locked) {
                                     when {
-                                        off.x < windowWidthPx * 0.3f -> seekFeedback(-15000L)
+                                        off.x < windowWidthPx * 0.3f -> seekFeedback(-forwardRewindIncrementMs)
                                         off.x < windowWidthPx * 0.6f -> controller.togglePlayPause()
-                                        else -> seekFeedback(15000L)
+                                        else -> seekFeedback(forwardRewindIncrementMs)
                                     }
                                     interactionTick++
                                 }
@@ -461,7 +462,9 @@ fun VideoScreen(
             ControlButton(
                 Icons.Rounded.LockOpen, "解锁",
                 onClick = { locked = false; unlockVisible = false; interactionTick++ },
-                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp),
             )
         }
 
@@ -549,7 +552,12 @@ private data class SnackMsg(
     val autoExitMs: Long? = null,
 )
 
-/** 字幕样式应用 + 字体/加粗反射桥（cast 放宽 TextView；失败降级仅 XLog） */
+/**
+ * 字幕样式应用：字号/颜色/背景走公开 [StandardGSYVideoPlayer.setSubtitleStyle]；
+ * 字体/加粗 GSY 公开 API 不支持，渲染视图 [GSYSubtitleView] 是 public 类且由
+ * initSubtitleView 直接 addView 到播放器上，遍历子 View 找到它后用公开
+ * setTypeface 设置（免字段反射，找不到时静默降级，与 setSubtitleStyle 行为一致）。
+ */
 private fun applySubtitleStyleCompat(player: StandardGSYVideoPlayer, style: SubtitleStyleBean) {
     player.setSubtitleStyle(
         GSYSubtitleStyle.Builder()
@@ -558,12 +566,21 @@ private fun applySubtitleStyleCompat(player: StandardGSYVideoPlayer, style: Subt
             .setBackgroundColor(style.backgroundColor)
             .build()
     )
-    runCatching {
-        val field = GSYVideoControlView::class.java.getDeclaredField("mSubtitleView")
-        field.isAccessible = true
-        (field.get(player) as? android.widget.TextView)?.setTypeface(
+    (player as? ViewGroup)?.let { root ->
+        val subtitleView = collectSubtitleView(root)
+        subtitleView?.setTypeface(
             style.fontFamily.typeface,
             if (style.isBold) Typeface.BOLD else Typeface.NORMAL,
         )
     }
+}
+
+/** 深度优先找播放器子树里的 GSYSubtitleView（层级浅，仅样式变更时触发一次） */
+private fun collectSubtitleView(root: ViewGroup): GSYSubtitleView? {
+    for (i in 0 until root.childCount) {
+        val child = root.getChildAt(i)
+        if (child is GSYSubtitleView) return child
+        if (child is ViewGroup) collectSubtitleView(child)?.let { return it }
+    }
+    return null
 }

@@ -564,10 +564,7 @@ class VideoActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * 旋转切换屏幕方向：
-     * 用户点击全屏/旋转按钮，立即进入 USER_LOCKED 锁定态，并取反当前朝向
-     */
+    /** Seek 预览悬浮层根视图（视图仅转发，抽帧与调度逻辑内聚于 VideoPreviewController） */
     private fun previewLayoutView(): View? = videoPlayer.findViewById(R.id.preview_layout)
 
     /** 浮层水平跟随滑块：seekbar 轨道矩形映射进播放器坐标系，仅平移已布局好的悬浮层 */

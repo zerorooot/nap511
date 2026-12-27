@@ -104,7 +104,7 @@ class PipHelper(
         val actions = listOf(
             RemoteAction(
                 Icon.createWithResource(activity, R.drawable.ic_pip_rewind),
-                "快退 10 秒", "快退 10 秒", broadcast(actPipRewind)),
+                "快退 15 秒", "快退 15 秒", broadcast(actPipRewind)),
             RemoteAction(
                 Icon.createWithResource(
                     activity, if (playing) R.drawable.ic_pip_pause else R.drawable.ic_pip_play),
@@ -112,7 +112,7 @@ class PipHelper(
                 broadcast(if (playing) actPipPause else actPipPlay)),
             RemoteAction(
                 Icon.createWithResource(activity, R.drawable.ic_pip_forward),
-                "快进 10 秒", "快进 10 秒", broadcast(actPipForward)),
+                "快进 15 秒", "快进 15 秒", broadcast(actPipForward)),
         )
         return PictureInPictureParams.Builder()
             .setAspectRatio(if (w > 0 && h > 0) Rational(w, h) else Rational(16, 9))

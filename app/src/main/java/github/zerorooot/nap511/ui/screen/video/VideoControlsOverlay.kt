@@ -70,7 +70,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
-/** 时间格式化（H:mm:ss / mm:ss），底栏与预览浮层共用 */
+/** 时间格式化（H:mm:ss / mm:ss），底栏、预览浮层与字幕时长共用 */
 internal fun formatTimeMs(ms: Long): String {
     if (ms < 0) return "00:00"
     val totalSec = ms / 1000

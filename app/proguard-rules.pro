@@ -144,10 +144,6 @@
     public <init>(android.content.Context, android.util.AttributeSet);
 }
 
-# 4) Compose 新页字幕反射桥依赖字段名 mSubtitleView（GSYVideoControlView），
-#    release 下 R8 不得重命名该类成员（方案 §10.3 R5 的反射桥通路）
--keep class com.shuyu.gsyvideoplayer.video.base.GSYVideoControlView { *; }
-
 # Media3 includes fine-grained consumer rules. Suppress warnings from optional extensions.
 -dontwarn androidx.media3.**
 -dontwarn com.google.android.exoplayer2.**

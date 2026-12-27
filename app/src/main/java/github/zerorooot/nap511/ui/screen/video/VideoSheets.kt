@@ -557,7 +557,7 @@ private fun SubtitleOptionRow(item: SubtitleItem, selected: Boolean, onClick: ()
                 )
                 if (item.durationMs > 0) {
                     Text(
-                        formatSubtitleDuration(item.durationMs),
+                        formatTimeMs(item.durationMs),
                         style = MaterialTheme.typography.labelSmall,
                         color = theme.onMuted,
                     )
@@ -904,16 +904,3 @@ private fun quantizeSpeed(value: Float): Float =
     (value.coerceIn(SPEED_MIN, SPEED_MAX) * 20).roundToInt() / 20f
 
 private fun formatOffset(ms: Long): String = if (ms >= 0) "+${ms}ms" else "${ms}ms"
-
-/** 字幕时长格式化：同旧 SubtitleAdapter 的 HH:MM:SS / MM:SS 口径 */
-private fun formatSubtitleDuration(durationMs: Long): String {
-    val totalSec = durationMs / 1000
-    val sec = totalSec % 60
-    val min = (totalSec / 60) % 60
-    val hour = totalSec / 3600
-    return if (hour > 0) {
-        String.format(Locale.US, "%02d:%02d:%02d", hour, min, sec)
-    } else {
-        String.format(Locale.US, "%02d:%02d", min, sec)
-    }
-}

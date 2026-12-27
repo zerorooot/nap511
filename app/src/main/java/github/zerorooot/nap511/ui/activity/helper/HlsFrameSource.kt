@@ -120,10 +120,6 @@ class HlsFrameSource(
 
     private fun fetchText(url: String): String? = runCatching {
         httpClient.newCall(newRequest(url)).execute().use { resp ->
-//            XLog.d(
-//                "HlsFrameSource: playlist code=${resp.code} " +
-//                        "type=${resp.body.contentType()} host=${Uri.parse(url).host}"
-//            )
             if (resp.isSuccessful) resp.body.string() else null
         }
     }.onFailure {
