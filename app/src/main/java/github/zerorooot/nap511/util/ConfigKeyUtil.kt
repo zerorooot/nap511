@@ -78,6 +78,11 @@ class ConfigKeyUtil {
         const val VIDEO_USE_COMPOSE = "videoUseCompose"
 
         /**
+         * 退到桌面自动进入画中画（默认关；仅 Compose 视频页生效；关时仅手动按钮触发）
+         */
+        const val VIDEO_PIP_AUTO = "videoPipAuto"
+
+        /**
          * 头像信息bean的json信息,包含头像url、过期时间、用户名、过期时间等
          * @see github.zerorooot.nap511.data.model.AvatarBean
          */

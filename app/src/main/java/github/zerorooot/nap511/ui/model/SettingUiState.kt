@@ -57,6 +57,9 @@ data class SettingUiState(
     /** 视频页是否使用 Compose 新版控制页（默认开；下次打开视频页生效） */
     @SerializedName(ConfigKeyUtil.VIDEO_USE_COMPOSE) val videoUseCompose: Boolean = true,
 
+    /** 退到桌面自动进入画中画（默认关；仅 Compose 视频页生效） */
+    @SerializedName(ConfigKeyUtil.VIDEO_PIP_AUTO) val videoPipAuto: Boolean = false,
+
     /** 是否启用应用动态配色（根据系统壁纸自动衍生应用配色，仅支持 Android 12+） */
     @SerializedName(ConfigKeyUtil.DYNAMIC_COLOR) val dynamicColorEnabled: Boolean = true,
 

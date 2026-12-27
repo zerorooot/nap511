@@ -6,6 +6,7 @@ import android.os.BatteryManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +23,9 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -52,11 +56,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureType
+import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSnapshot
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayState
-import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
-import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureType
 import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.activity.helper.repeatModeAbbrev
 import java.text.SimpleDateFormat
@@ -81,11 +85,12 @@ enum class VideoAction(val icon: ImageVector, val label: String) {
     SPEED(Icons.Rounded.Speed, "倍速"),
     REPEAT(Icons.Rounded.Repeat, "循环模式"),
     ASPECT(Icons.Rounded.AspectRatio, "画面比例"),
+    PIP(Icons.Rounded.PictureInPictureAlt, "画中画"),
     ;
 
     companion object {
         val BOTTOM_LEFT = listOf(ROTATE_SCREEN, SPEED, REPEAT)
-        val BOTTOM_RIGHT = listOf(ASPECT)
+        val BOTTOM_RIGHT = listOf(ASPECT, PIP)
     }
 }
 
@@ -98,12 +103,17 @@ class VideoControlCallbacks(
     val onExternal: () -> Unit,
     val onSubtitle: () -> Unit,
     val onMore: () -> Unit,
+    val onLock: () -> Unit,
     val onRotate: () -> Unit,
     val onSpeed: () -> Unit,
     val onRepeat: () -> Unit,
     val onAspect: () -> Unit,
     val onAction: (VideoAction) -> Unit,
 )
+
+/** 倍速格式化：整数去 .0（1x/2x），小数原样（1.25x/0.75x），图标旁徽标与 Sheet 共用 */
+internal fun formatSpeed(v: Float): String =
+    if (v % 1f == 0f) "${v.toInt()}x" else "${v}x"
 
 @Composable
 fun ControlButton(
@@ -113,6 +123,7 @@ fun ControlButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: androidx.compose.ui.unit.Dp = 45.dp,
+    badge: String? = null,
 ) {
     // 固定尺寸 Box + clip：IconButton 默认最小触控 48dp 会溢出槽位
     // 造成相邻圆交叉，clip 后溢出内容被裁掉，圆面恒等于 size
@@ -127,7 +138,19 @@ fun ControlButton(
             enabled = enabled,
             modifier = Modifier.matchParentSize(),
         ) {
-            Icon(icon, contentDescription = label, tint = if (enabled) Color.White else Color(0x66FFFFFF))
+            val tint = if (enabled) Color.White else Color(0x66FFFFFF)
+            if (badge == null) {
+                Icon(icon, contentDescription = label, tint = tint)
+            } else {
+                // 图标下方徽标小字（倍速等当前值，参考 Mpv-infinity 图标旁显值）
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+                    Text(badge, color = tint, fontSize = 9.sp)
+                }
+            }
         }
     }
 }
@@ -190,7 +213,8 @@ fun VideoControlsOverlay(
     state: VideoUiState,
     episodeCount: Int,
     repeatMode: String,
-    gestureToast: GSYGestureUpdate?,
+    speed: Float,
+    aspectName: String,
     hideLoading: Boolean,
     callbacks: VideoControlCallbacks,
     modifier: Modifier = Modifier,
@@ -242,9 +266,13 @@ fun VideoControlsOverlay(
                 Spacer(Modifier.width(8.dp))
                 ControlButton(Icons.Rounded.Subtitles, "字幕", onClick = callbacks.onSubtitle)
                 Spacer(Modifier.width(8.dp))
-                ControlButton(Icons.Rounded.MoreVert, "更多", onClick = callbacks.onMore)
+                ControlButton(Icons.Rounded.ViewList, "选集", onClick = callbacks.onMore)
+                Spacer(Modifier.width(8.dp))
+                ControlButton(Icons.Rounded.Lock, "锁定", onClick = callbacks.onLock)
             } else {
                 BatteryTimePill(Modifier.padding(start = 8.dp))
+                Spacer(Modifier.width(8.dp))
+                ControlButton(Icons.Rounded.Lock, "锁定", onClick = callbacks.onLock)
             }
         }
 
@@ -263,20 +291,6 @@ fun VideoControlsOverlay(
             }
         }
 
-        // 手势中央 toast（音量/亮度/快进快退）
-        gestureToast?.let { g ->
-            if (g.type != GSYGestureType.None) {
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .background(Color(0x99000000))
-                        .padding(12.dp)
-                ) {
-                    Text(gestureToastText(g), color = Color.White)
-                }
-            }
-        }
-
         // 功能按钮排：横屏两端对齐；竖屏全部按钮（实用组+动作组）横滚一排，
         // 置于进度条行上方（bottom 64dp 让位给同层的 VideoSeekBarRow）
         val bottomModifier = Modifier
@@ -288,12 +302,18 @@ fun VideoControlsOverlay(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VideoAction.BOTTOM_LEFT.forEach { action ->
                         ControlButton(action.icon, action.label,
+                            badge = if (action == VideoAction.SPEED && speed != 1f)
+                                formatSpeed(speed)
+                            else if (action == VideoAction.REPEAT)
+                                repeatModeAbbrev(repeatMode)
+                            else null,
                             onClick = { callbacks.onAction(action) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VideoAction.BOTTOM_RIGHT.forEach { action ->
                         ControlButton(action.icon, action.label,
+                            badge = if (action == VideoAction.ASPECT) aspectName else null,
                             onClick = { callbacks.onAction(action) })
                     }
                 }
@@ -307,9 +327,16 @@ fun VideoControlsOverlay(
                 // 高频动作在前（倍速/循环/比例/旋转），实用组在后
                 listOf(
                     VideoAction.SPEED, VideoAction.REPEAT,
-                    VideoAction.ASPECT, VideoAction.ROTATE_SCREEN,
+                    VideoAction.ASPECT, VideoAction.ROTATE_SCREEN, VideoAction.PIP,
                 ).forEach { action ->
                     ControlButton(action.icon, action.label,
+                        badge = if (action == VideoAction.SPEED && speed != 1f)
+                            formatSpeed(speed)
+                        else if (action == VideoAction.REPEAT)
+                            repeatModeAbbrev(repeatMode)
+                        else if (action == VideoAction.ASPECT)
+                            aspectName
+                        else null,
                         onClick = { callbacks.onAction(action) })
                 }
                 // 实用组（竖屏自顶栏下移）
@@ -320,22 +347,13 @@ fun VideoControlsOverlay(
                 ControlButton(Icons.Rounded.Delete, "删除", enabled = starEnabled, onClick = callbacks.onDiscard)
                 ControlButton(Icons.AutoMirrored.Rounded.OpenInNew, "外部播放", enabled = externalEnabled, onClick = callbacks.onExternal)
                 ControlButton(Icons.Rounded.Subtitles, "字幕", onClick = callbacks.onSubtitle)
-                ControlButton(Icons.Rounded.MoreVert, "更多", onClick = callbacks.onMore)
+                ControlButton(Icons.Rounded.ViewList, "选集", onClick = callbacks.onMore)
             }
         }
-
-        // 当前循环模式标签（动作排上方小字）
-        Text(
-            repeatModeAbbrev(repeatMode),
-            color = Color.White,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 20.dp, bottom = 120.dp),
-        )
     }
 }
 
-private fun gestureToastText(g: GSYGestureUpdate): String = when (g.type) {
+internal fun gestureToastText(g: GSYGestureUpdate): String = when (g.type) {
     GSYGestureType.Volume -> "音量 ${(g.progress * 100).toInt()}%"
     GSYGestureType.Brightness -> "亮度 ${(g.progress * 100).toInt()}%"
     GSYGestureType.Progress -> "拖动至 ${formatTimeMs(g.seekTimeMs)} / ${formatTimeMs(g.durationMs)}"

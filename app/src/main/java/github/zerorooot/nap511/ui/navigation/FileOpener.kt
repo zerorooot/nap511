@@ -379,7 +379,9 @@ class FileOpener(
             automaticSubtitle = settings.automaticSubtitle,
             // 循环模式随快照下发：播放中改设置不影响当前播放，下次打开生效
             videoRepeatMode = settings.videoRepeatMode,
-            seekPreview = settings.videoSeekPreview
+            seekPreview = settings.videoSeekPreview,
+            // 退桌面自动小窗随快照下发：播放中改设置不影响当前播放，下次打开生效
+            pipAuto = settings.videoPipAuto
         )
         val launchVideoParams = LaunchVideoParams(
             videoInfo = video,

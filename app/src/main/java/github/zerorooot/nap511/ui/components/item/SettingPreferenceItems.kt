@@ -351,6 +351,17 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
                 checked = uiState.videoUseCompose,
                 onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.VIDEO_USE_COMPOSE, it) }
             )
+        },
+        SettingEntry(
+            "桌面自动小窗",
+            "开启后按 Home/手势退到桌面时自动进入画中画继续播放（仅新版 Compose 视频页生效）；关闭时仅通过画中画按钮手动触发"
+        ) { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.videoPipAuto,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.VIDEO_PIP_AUTO, it) }
+            )
         }
     )
 )

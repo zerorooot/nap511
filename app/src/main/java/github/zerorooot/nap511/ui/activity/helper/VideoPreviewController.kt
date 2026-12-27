@@ -65,6 +65,9 @@ class VideoPreviewController(
     /** 主线程回调：帧 Bitmap（null=清除） */
     var onFrame: ((Bitmap?) -> Unit)? = null
 
+    /** 主线程回调：新目标帧已登记抽取（缓存未命中）——宿主可清除旧帧显示 loading */
+    var onFrameLoading: (() -> Unit)? = null
+
     /** 主线程回调：拖拽比例 0..1；null=结束（隐藏浮层） */
     var onDragRatio: ((Float?) -> Unit)? = null
 
@@ -177,6 +180,8 @@ class VideoPreviewController(
             prefetchAdjacent(url, positionMs, duration)
             return
         }
+        // 缓存未命中：通知宿主清除旧帧（浮层切 loading），杜绝旧图冒充新位置
+        onFrameLoading?.invoke()
         // 合并调度：只登记最新目标并唤醒 worker，抽帧期间新目标覆盖旧目标。
         // 彻底杜绝「每 tick 取消重开」抖动——旧方案下单帧永远跑不完被反复取消，
         // 上屏帧恒落后一个完整管线周期，预取也因从未成功而形同虚设

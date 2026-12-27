@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -32,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,12 +44,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.shuyu.gsyvideoplayer.GSYVideoManager
+import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureType
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerEvent
@@ -57,6 +59,7 @@ import com.shuyu.gsyvideoplayer.compose.native_.rememberGSYPlayerController
 import com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleStyle
 import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoControlView
+import com.shuyu.gsyvideoplayer.video.base.GSYVideoView
 import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.data.model.VideoInfoBean
 import github.zerorooot.nap511.data.network.client.UserSessionManager
@@ -101,8 +104,13 @@ fun VideoScreen(
     playerPicker: PlayerPickerHolder,
     launchExternalVideo: (String?) -> Unit,
     finishWithResult: (VideoUiEvent.FinishWithResult) -> Unit,
+    enterPip: () -> Unit,
+    pipActive: Boolean,
+    pipHolder: PipControlHolder,
 ) {
-    val controller = rememberGSYPlayerController(autoPauseResume = true)
+    // PiP 期间不桥接宿主 onPause（GSY KDoc：悬浮窗/PiP 需保持后台播放）；
+    // 退出 PiP 恢复桥接，普通退后台照旧暂停
+    val controller = rememberGSYPlayerController(autoPauseResume = !pipActive)
     val snap by controller.snapshot
     val state by viewModel.uiState.collectAsState()
     val scope = rememberCoroutineScope()
@@ -117,9 +125,24 @@ fun VideoScreen(
     var sheet by remember { mutableStateOf<VideoSheet?>(null) }
     var episodeListVersion by remember { mutableIntStateOf(0) }
     var repeatMode by remember { mutableStateOf(viewModel.videoRepeatMode) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var locked by remember { mutableStateOf(false) }
+    var aspectIndex by remember { mutableIntStateOf(0) }
+    // 锁定态下解锁按钮的瞬显态：点击任意处唤出，3.5s 无交互再隐（与控制层同语义）
+    var unlockVisible by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var gestureToast by remember { mutableStateOf<GSYGestureUpdate?>(null) }
     var snack by remember { mutableStateOf<SnackMsg?>(null) }
+
+    /** 双击跳变后构造合成 Progress 反馈（toast+细条；不触发预览） */
+    fun seekFeedback(deltaMs: Long) {
+        controller.seekRelative(deltaMs)
+        val st = controller.stateFlow.value
+        val dur = st.duration.coerceAtLeast(0L)
+        gestureToast = GSYGestureUpdate(
+            GSYGestureType.Progress, 0f,
+            (st.currentPosition + deltaMs).coerceIn(0L, dur), dur)
+    }
 
     fun playbackHeaders(): HashMap<String, String> = hashMapOf(
         "cookie" to UserSessionManager.cookie,
@@ -243,6 +266,48 @@ fun VideoScreen(
         }
     }
 
+    // 播放意图守卫：非 PIP 期快照即真相；PIP 内仅悬浮窗控制条可改意图。
+    // 进窗过渡期若仍被旧桥接暂停（onPause 早于回调），此处按意图补播，不与用户暂停打架
+    var desiredPlaying by remember { mutableStateOf(true) }
+    LaunchedEffect(snap.isPlaying, pipActive) {
+        if (!pipActive) desiredPlaying = snap.isPlaying
+    }
+    LaunchedEffect(pipActive, snap.isPlaying, desiredPlaying) {
+        // resume() 走 onVideoResume 保位路径；play() 是冷启动路径会从 0 重播
+        if (pipActive && desiredPlaying && !snap.isPlaying) controller.resume()
+    }
+
+    // 锁定态解锁按钮自动隐藏（同控制层 3.5s 语义）
+    LaunchedEffect(locked, unlockVisible, interactionTick) {
+        if (locked && unlockVisible) {
+            delay(3500.milliseconds)
+            unlockVisible = false
+        }
+    }
+
+    // PIP 控制桥装配：悬浮窗 RemoteAction 广播 → Activity 接收器 → 此处 controller
+    LaunchedEffect(controller, pipHolder) {
+        // PIP 悬浮窗快退/快进步进 10s（同 Mpv-infinity）；双击三区步进保持 15s
+        pipHolder.onRewind = { controller.seekRelative(-10000) }
+        pipHolder.onToggle = {
+            desiredPlaying = !controller.stateFlow.value.isPlaying
+            controller.togglePlayPause()
+        }
+        // X 关闭悬浮窗且未回前台：按非播放意图暂停（部分 ROM 不立即销毁 Activity）
+        pipHolder.onPauseRequested = {
+            desiredPlaying = false
+            controller.pause()
+        }
+        pipHolder.onForward = { controller.seekRelative(10000) }
+        // 实时读宿主 currentState（快照有 500ms tick 延迟，PIP 图标刷新要求即时值）
+        pipHolder.isPlaying = {
+            controller.withHost { host ->
+                host.currentState == GSYVideoView.CURRENT_STATE_PLAYING ||
+                    host.currentState == GSYVideoView.CURRENT_STATE_PLAYING_BUFFERING_START
+            } ?: false
+        }
+    }
+
     // 全部移出自退：仅超时→back（协程语义）；撤回/滑除不退
     LaunchedEffect(snack) {
         val s = snack ?: return@LaunchedEffect
@@ -271,25 +336,48 @@ fun VideoScreen(
             Box(
                 Modifier
                     .matchParentSize()
-                    .gsyGestureControl(
-                        controller,
-                        onGestureUpdate = { gestureToast = it; interactionTick++ })
+                    // 锁定后摘除手势层；tap 层保留但改为「唤出解锁按钮」语义
+                    .then(
+                        if (locked) Modifier
+                        else Modifier.gsyGestureControl(
+                            controller,
+                            onGestureUpdate = { g ->
+                                gestureToast = g
+                                interactionTick++
+                            })
+                    )
                     .pointerInput(controller) {
                         detectTapGestures(
                             onTap = {
-                                sheet?.let { sheet = null }
-                                    ?: run { controlsVisible = !controlsVisible }
-                                interactionTick++
+                                if (locked) {
+                                    unlockVisible = true
+                                    interactionTick++
+                                } else {
+                                    sheet?.let { sheet = null }
+                                        ?: run { controlsVisible = !controlsVisible }
+                                    interactionTick++
+                                }
                             },
-                            onDoubleTap = { off -> doubleTapZone(context, off, controller) },
+                            onDoubleTap = { off ->
+                                if (!locked) {
+                                    val w = context.resources.displayMetrics.widthPixels
+                                    when {
+                                        off.x < w * 0.3f -> seekFeedback(-15000L)
+                                        off.x < w * 0.6f -> controller.togglePlayPause()
+                                        else -> seekFeedback(15000L)
+                                    }
+                                    interactionTick++
+                                }
+                            },
                         )
-                    })
-        }
+                    }
+            )
+            }
 
         // 控制层与进度条同层级、随控显隐（不再常驻）；safeDrawing 上/下 insets
         // 避让刘海/状态栏与导航栏（同旧 VideoActivity 顶栏避让语义），视频画面保持全屏不垫边
-        // 显隐无动画（即时响应点击）
-        if (controlsVisible) {
+        // 显隐无动画（即时响应点击）；PIP 窗内与锁定态不渲染控制层
+        if (controlsVisible && !locked && !pipActive) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -303,9 +391,10 @@ fun VideoScreen(
                     controller = controller,
                     snap = snap,
                     state = state,
-                    episodeCount = viewModel.videoList.size,
-                    repeatMode = repeatMode,
-                    gestureToast = gestureToast,
+                episodeCount = viewModel.videoList.size,
+                repeatMode = repeatMode,
+                speed = speed,
+                aspectName = ASPECT_NAMES[aspectIndex],
                     hideLoading = viewModel.hideLoading,
                     callbacks = VideoControlCallbacks(
                         onBack = { viewModel.back(controller.stateFlow.value.currentPosition) },
@@ -317,9 +406,14 @@ fun VideoScreen(
                             viewModel.discardCurrentVideo(controller.stateFlow.value.currentPosition)
                         },
                         onExternal = { launchExternalVideo(null) },
-                        onSubtitle = { sheet = VideoSheet.SUBTITLE },
-                        onMore = { sheet = VideoSheet.MORE },
-                        onRotate = { orientation.onUserRotate(isCurrentlyLandscape()) },
+                    onSubtitle = { sheet = VideoSheet.SUBTITLE },
+                    onMore = { sheet = VideoSheet.MORE },
+                    onLock = {
+                        locked = true
+                        controlsVisible = false
+                        unlockVisible = false
+                    },
+                    onRotate = { orientation.onUserRotate(isCurrentlyLandscape()) },
                         onSpeed = { sheet = VideoSheet.SPEED },
                         onRepeat = { sheet = VideoSheet.REPEAT },
                         onAspect = { sheet = VideoSheet.SCALE },
@@ -332,6 +426,7 @@ fun VideoScreen(
                                 VideoAction.SPEED -> sheet = VideoSheet.SPEED
                                 VideoAction.REPEAT -> sheet = VideoSheet.REPEAT
                                 VideoAction.ASPECT -> sheet = VideoSheet.SCALE
+                                VideoAction.PIP -> enterPip()
                                 else -> Unit
                             }
                         },
@@ -365,6 +460,49 @@ fun VideoScreen(
             }
         }
 
+        // 锁定态：全层隐藏，仅留右上角解锁按钮（与锁定入口同角）
+        if (locked && unlockVisible) {
+            ControlButton(
+                Icons.Rounded.LockOpen, "解锁",
+                onClick = { locked = false; unlockVisible = false; interactionTick++ },
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            )
+        }
+
+        // 手势反馈层：中心 toast + 底部非交互细进度条 + 拖动缩略图预览；
+        // 独立于控制层显隐（控制层隐藏时横滑/双击也有反馈）
+        gestureToast?.let { g ->
+            if (g.type != GSYGestureType.None) {
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .background(Color(0x99000000))
+                        .padding(12.dp)
+                ) {
+                    Text(gestureToastText(g), color = Color.White)
+                }
+                // 细进度条：仅反馈期显示，非交互
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                        )
+                ) {
+                    val liveRatio = if (snap.duration > 0)
+                        (snap.currentPosition.toDouble() / snap.duration)
+                            .toFloat().coerceIn(0f, 1f) else 0f
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { liveRatio },
+                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                        color = Color.White,
+                        trackColor = Color(0x33FFFFFF),
+                    )
+                }
+            }
+        }
+
         VideoSheetsHost(
             sheet = sheet,
             onDismiss = { sheet = null },
@@ -374,8 +512,10 @@ fun VideoScreen(
                     controller.withHost { it.setSubtitleEnabled(false) }
                     viewModel.playVideoAtIndex(i, controller.stateFlow.value.currentPosition)
                 },
-                onSpeed = { v -> controller.setSpeed(v); sheet = null },
+                // 倍速实时生效、Sheet 保持打开（可拖拽/scrim 关闭）
+                onSpeed = { v -> controller.setSpeed(v); speed = v },
                 onAspect = { i ->
+                    aspectIndex = i
                     val types = intArrayOf(0, 1, 2, 3, 4)
                     controller.withHost { p ->
                         com.shuyu.gsyvideoplayer.utils.GSYVideoType.setShowType(types[i])
@@ -406,6 +546,7 @@ fun VideoScreen(
             episodeTitles = episodeTitles,
             episodeListVersion = episodeListVersion,
             repeatMode = repeatMode,
+            speed = speed,
             durationMs = snap.duration,
         )
 
@@ -444,16 +585,6 @@ private data class SnackMsg(
     val undo: Boolean = false,
     val autoExitMs: Long? = null,
 )
-
-/** 三区双击：左 -15s / 中 播放暂停 / 右 +15s（增量同旧 forwardRewindIncrementMs） */
-private fun doubleTapZone(context: Context, off: Offset, controller: GSYPlayerController) {
-    val w = context.resources.displayMetrics.widthPixels
-    when {
-        off.x < w * 0.3f -> controller.seekRelative(-15000)
-        off.x < w * 0.6f -> controller.togglePlayPause()
-        else -> controller.seekRelative(15000)
-    }
-}
 
 /** 字幕样式应用 + 字体/加粗反射桥（cast 放宽 TextView；失败降级仅 XLog） */
 private fun applySubtitleStyleCompat(player: StandardGSYVideoPlayer, style: SubtitleStyleBean) {
@@ -595,6 +726,8 @@ private fun VideoSeekBarRow(
     }
     LaunchedEffect(preview) {
         preview.onFrame = { previewFrame = it }
+        // 新目标帧登记抽取即清旧帧：浮层切 loading 占位，杜绝旧图冒充新位置
+        preview.onFrameLoading = { previewFrame = null }
         preview.onDragRatio = { previewRatio = it ?: -1f }
     }
     androidx.compose.runtime.DisposableEffect(preview) { onDispose { preview.release() } }

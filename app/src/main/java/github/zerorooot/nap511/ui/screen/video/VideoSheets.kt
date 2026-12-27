@@ -1,6 +1,8 @@
 package github.zerorooot.nap511.ui.screen.video
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,14 +11,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import github.zerorooot.nap511.R
+import kotlin.math.roundToInt
 import github.zerorooot.nap511.data.model.SubtitleItem
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean
 import github.zerorooot.nap511.ui.model.VideoUiState
@@ -54,20 +61,19 @@ class SheetCallbacks(
     val onOpenSheet: (VideoSheet) -> Unit,
 )
 
-private val SPEED_VALUES = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.25f, 2.5f, 3f)
-private val ASPECT_NAMES = listOf("默认", "16:9", "4:3", "全屏", "拉伸")
+internal val ASPECT_NAMES = listOf("默认", "16:9", "4:3", "全屏", "拉伸")
+private val SPEED_PRESETS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
+private const val SPEED_MIN = 0.5f
+private const val SPEED_MAX = 3f
 
-// 视频页为暗色画面，Sheet 固定深色容器（不随系统亮色主题白底，白字不可读）
-private val SheetContainer = Color(0xF51C1E22)
-private val SheetSelected = Color(0x33FFFFFF)
-private val SheetDragHandle = Color(0x66FFFFFF)
+// Expressive 主题化：Sheet 跟随 app 主题 token（colorScheme/shapes/typography），
+// 亮/暗模式自适应，容器与文字对比度由 token 保证（不再硬编码深底白字）
 
 @Composable
 private fun VideoSheetScaffold(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = SheetContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = SheetDragHandle) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         content = { content() },
     )
 }
@@ -81,6 +87,7 @@ fun VideoSheetsHost(
     episodeTitles: List<String>,
     episodeListVersion: Int,
     repeatMode: String,
+    speed: Float,
     durationMs: Long,
 ) {
     // 首次打开字幕 Sheet 触发搜索（旧抽屉同语义，VideoDrawerController:160-166）
@@ -93,10 +100,62 @@ fun VideoSheetsHost(
             EpisodeList(episodeTitles, state.fileBeanIndex, episodeListVersion, callbacks.onPickEpisode)
         }
 
+        // 倍速 Sheet 参考 Mpv-infinity PlaybackSpeedSheet：大字当前值 + 滑杆 + 预设 chips
         VideoSheet.SPEED -> VideoSheetScaffold(onDismiss) {
-            SheetColumn {
-                SPEED_VALUES.forEach { v ->
-                    SheetOption("${v}x") { callbacks.onSpeed(v) }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "播放速度",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    formatSpeed(speed),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                // 滑杆量化 0.05 步长（照抄 Mpv-infinity：拖动中预览量化值，杜绝 1.23234353x）
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = {
+                        callbacks.onSpeed(((speed - 0.05f).coerceAtLeast(SPEED_MIN) * 20)
+                            .roundToInt() / 20f)
+                    }) {
+                        Icon(Icons.Rounded.Remove, "减速")
+                    }
+                    Slider(
+                        value = speed,
+                        onValueChange = { v ->
+                            callbacks.onSpeed((v.coerceIn(SPEED_MIN, SPEED_MAX) * 20)
+                                .roundToInt() / 20f)
+                        },
+                        valueRange = SPEED_MIN..SPEED_MAX,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = {
+                        callbacks.onSpeed(((speed + 0.05f).coerceAtMost(SPEED_MAX) * 20)
+                            .roundToInt() / 20f)
+                    }) {
+                        Icon(Icons.Rounded.Add, "加速")
+                    }
+                }
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SPEED_PRESETS.forEach { v ->
+                        SheetOption(formatSpeed(v), fill = false, selected = speed == v) {
+                            callbacks.onSpeed(v)
+                        }
+                    }
                 }
             }
         }
@@ -145,7 +204,11 @@ private fun SheetColumn(content: @Composable androidx.compose.foundation.layout.
 /** 分组小标签（参考旧抽屉「字号:」等分区语义） */
 @Composable
 private fun SheetSectionLabel(text: String) {
-    Text(text, color = Color(0x99FFFFFF), fontSize = 12.sp)
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+    )
 }
 
 @Composable
@@ -153,13 +216,17 @@ private fun SheetOption(
     text: String,
     enabled: Boolean = true,
     selected: Boolean = false,
+    /** 纵排列表项撑满整行；横排 chips 传 false 包内容宽度（fillMaxWidth 在 Row 里会互挤溢出） */
+    fill: Boolean = true,
     onClick: () -> Unit,
 ) {
     Row(
         Modifier
-            .fillMaxWidth()
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier)
+            .clickable(enabled = enabled, onClick = onClick)
             .background(
-                if (selected) SheetSelected else Color.Transparent,
+                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                else Color.Transparent,
                 MaterialTheme.shapes.small,
             )
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -167,7 +234,11 @@ private fun SheetOption(
     ) {
         Text(
             text,
-            color = if (enabled) Color.White else Color(0x66FFFFFF),
+            color = when {
+                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                selected -> MaterialTheme.colorScheme.onSecondaryContainer
+                else -> MaterialTheme.colorScheme.onSurface
+            },
             modifier = Modifier.padding(end = 8.dp),
         )
     }
@@ -209,25 +280,18 @@ private fun SubtitleSheetBody(state: VideoUiState, callbacks: SheetCallbacks) {
                 onValueChange = { keyword = it },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("搜索字幕...") },
-                // 深色容器下的输入框配色（默认亮色主题在深底上不可读）
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedPlaceholderColor = Color(0x99FFFFFF),
-                    unfocusedPlaceholderColor = Color(0x99FFFFFF),
-                    focusedBorderColor = Color.White,
-                    unfocusedBorderColor = Color(0x44FFFFFF),
-                    cursorColor = Color.White,
-                ),
             )
             Button(onClick = { if (keyword.isNotBlank()) callbacks.onSubtitleSearch(keyword.trim()) }) {
                 Text("搜索")
             }
         }
         if (state.isSubtitleLoading) {
-            Text("正在搜索获取字幕...", color = Color.White)
+            Text("正在搜索获取字幕...", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (state.subtitles.isEmpty()) {
-            Text("'${state.defaultSearchKeyword}'未找到相关字幕，请尝试换别的关键字重新搜索", color = Color.White)
+            Text(
+                "'${state.defaultSearchKeyword}'未找到相关字幕，请尝试换别的关键字重新搜索",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         } else {
             LazyColumn(modifier = Modifier.fillMaxWidth().height(220.dp)) {
                 items(state.subtitles.size) { i ->
@@ -241,7 +305,10 @@ private fun SubtitleSheetBody(state: VideoUiState, callbacks: SheetCallbacks) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("偏移: ${state.subtitleOffsetMs}ms", color = Color.White)
+            Text(
+                "偏移: ${state.subtitleOffsetMs}ms",
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             Button(onClick = { callbacks.onOffsetDelta(-1000L) }) { Text("-1s") }
             Button(onClick = { callbacks.onOffsetDelta(-100L) }) { Text("-100ms") }
             Button(onClick = { callbacks.onOffsetDelta(100L) }) { Text("+100ms") }
@@ -252,7 +319,7 @@ private fun SubtitleSheetBody(state: VideoUiState, callbacks: SheetCallbacks) {
         val style = state.subtitleStyle
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(22f to "小", 24f to "中", 26f to "大").forEach { (size, label) ->
-                SheetOption(label, selected = style.textSizeSp == size) {
+                SheetOption(label, fill = false, selected = style.textSizeSp == size) {
                     callbacks.onSubtitleStyle(style.copy(textSizeSp = size))
                 }
             }
@@ -266,17 +333,20 @@ private fun SubtitleSheetBody(state: VideoUiState, callbacks: SheetCallbacks) {
                 android.graphics.Color.CYAN to "青",
             )
                 .forEach { (color, label) ->
-                    SheetOption(label, selected = style.textColor == color) {
+                    SheetOption(label, fill = false, selected = style.textColor == color) {
                         callbacks.onSubtitleStyle(style.copy(textColor = color))
                     }
                 }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SheetOption("加粗", selected = style.isBold) {
+            SheetOption(
+                "加粗", fill = false, selected = style.isBold,
+            ) {
                 callbacks.onSubtitleStyle(style.copy(isBold = !style.isBold))
             }
             SheetOption(
                 if (style.backgroundColor == android.graphics.Color.TRANSPARENT) "背景" else "背景·开",
+                fill = false,
                 selected = style.backgroundColor != android.graphics.Color.TRANSPARENT,
             ) {
                 callbacks.onSubtitleStyle(
