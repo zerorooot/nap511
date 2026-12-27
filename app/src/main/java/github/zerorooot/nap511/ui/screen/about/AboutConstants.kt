@@ -7,6 +7,7 @@ import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.platform.AndroidToastProvider
 import github.zerorooot.nap511.platform.ToastProvider
 import androidx.core.net.toUri
+import java.time.Year
 
 /**
  * 开源许可证微标类型（映射到 Material 3 色系语义）
@@ -74,9 +75,9 @@ object AboutConstants {
     const val GITHUB_RELEASES_URL = "https://github.com/zerorooot/nap511/releases"
     const val GITHUB_ISSUES_URL = "https://github.com/zerorooot/nap511/issues"
     const val GITHUB_API_LATEST_RELEASE = "https://api.github.com/repos/zerorooot/nap511/releases/latest"
-    
+
     const val APP_SLOGAN = "一个 Android 自用的 115 网盘客户端"
-    const val COPYRIGHT = "Copyright © 2024-2026 nap511 Contributors\nAll rights reserved."
+    val COPYRIGHT = "Copyright © 2024-${Year.now().value} nap511 Contributors\nAll rights reserved."
 
     /**
      * 语义化版本号对比工具
