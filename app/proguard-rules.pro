@@ -136,21 +136,17 @@
 -keep class tv.danmaku.ijk.media.exo2.** { *; }
 -dontwarn tv.danmaku.ijk.media.exo2.**
 
-# 3) GSYVideoPlayer reflection points (constructors & player/cache managers)
--keep class * extends com.shuyu.gsyvideoplayer.video.base.GSYBaseVideoPlayer {
-    public <init>(android.content.Context);
-    public <init>(android.content.Context, java.lang.Boolean);
+# 3) GSYVideoPlayer reflection hotspots (gsy-proguard-r8 skill):
+#    (Context)/(Context,Boolean) 全屏克隆构造器与 IPlayerManager/ICacheManager 无参构造器
+#    已由 16.0.0 AAR consumer-rules 覆盖（merged configuration 已核实），宿主不重复保留；
+#    仅补 consumer 未覆盖的 AttributeSet 构造器（MyGSYVideoPlayer 经 XML 布局实例化必需）
+-keepclassmembers class * extends com.shuyu.gsyvideoplayer.video.base.GSYBaseVideoPlayer {
     public <init>(android.content.Context, android.util.AttributeSet);
 }
--keep class * implements com.shuyu.gsyvideoplayer.player.IPlayerManager {
-    public <init>();
-}
--keep interface com.shuyu.gsyvideoplayer.player.IPlayerManager { *; }
 
--keep class * implements com.shuyu.gsyvideoplayer.cache.ICacheManager {
-    public <init>();
-}
--keep interface com.shuyu.gsyvideoplayer.cache.ICacheManager { *; }
+# 4) Compose 新页字幕反射桥依赖字段名 mSubtitleView（GSYVideoControlView），
+#    release 下 R8 不得重命名该类成员（方案 §10.3 R5 的反射桥通路）
+-keep class com.shuyu.gsyvideoplayer.video.base.GSYVideoControlView { *; }
 
 # Media3 includes fine-grained consumer rules. Suppress warnings from optional extensions.
 -dontwarn androidx.media3.**

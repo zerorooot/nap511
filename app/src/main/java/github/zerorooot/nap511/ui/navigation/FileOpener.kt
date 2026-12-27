@@ -20,6 +20,7 @@ import github.zerorooot.nap511.platform.ExternalPlayerLauncher
 import github.zerorooot.nap511.platform.ExternalUrlResult
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.activity.VideoActivity
+import github.zerorooot.nap511.ui.activity.ComposeVideoActivity
 import github.zerorooot.nap511.ui.model.AudioPlayerController
 import github.zerorooot.nap511.ui.model.FileDialogController
 import github.zerorooot.nap511.ui.model.MediaViewerStateHolder
@@ -388,7 +389,12 @@ class FileOpener(
             categoryId = fileBean.categoryId
         )
         val launchVideoParamsJson = Gson().toJson(launchVideoParams, LaunchVideoParams::class.java)
-        val intent = Intent(context, VideoActivity::class.java).apply {
+        // 单点分派：开关读取时刻=分派时刻 → 「下次打开视频页生效」自动成立
+        val intent = Intent(
+            context,
+            if (settings.videoUseCompose) ComposeVideoActivity::class.java
+            else VideoActivity::class.java
+        ).apply {
             putExtra("bean", launchVideoParamsJson)
         }
         onLaunchVideoIntent.invoke(intent)

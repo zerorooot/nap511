@@ -181,6 +181,7 @@ dependencies {
         exclude(group = "androidx.media3", module = "media3-cast")
         exclude(group = "io.github.carguo", module = "gsyvideoplayer-rtmp")
     }
+    implementation(libs.gsyvideoplayer.compose)
 //    implementation(libs.gsyvideoplayer.arm64)
     implementation(libs.core.splashscreen)
     // Baseline Profile 在低版本 API（<31）上的安装器：确保生成的 profile 被 ART 消费

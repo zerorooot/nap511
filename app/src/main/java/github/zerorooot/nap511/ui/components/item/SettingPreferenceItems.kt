@@ -340,6 +340,17 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
                 checked = uiState.videoSeekPreview,
                 onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.VIDEO_SEEK_PREVIEW, it) }
             )
+        },
+        SettingEntry(
+            "新版视频页面",
+            "开启后视频页使用全新 Compose 控制页（下次打开视频页生效）；关闭使用经典播放器页"
+        ) { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.videoUseCompose,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.VIDEO_USE_COMPOSE, it) }
+            )
         }
     )
 )

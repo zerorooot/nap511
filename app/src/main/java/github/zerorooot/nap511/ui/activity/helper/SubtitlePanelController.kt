@@ -31,6 +31,26 @@ class SubtitlePanelController(
 ) {
     private val ACTIVE_COLOR = "#42A5F5".toColorInt()
 
+    /** 字幕业务核心层（bridge 包 MyGSYVideoPlayer，View 视觉代码不动） */
+    private val core = SubtitleCore(
+        viewModel,
+        object : SubtitlePlayerBridge {
+            override fun applySource(source: GSYSubtitleSource) =
+                videoPlayer.setSubtitleSource(source)
+
+            override fun setEnabled(enabled: Boolean) =
+                videoPlayer.setSubtitleEnabled(enabled)
+
+            override fun setOffsetMs(ms: Long) =
+                videoPlayer.setSubtitleOffsetMs(ms)
+
+            override fun applyStyle(style: SubtitleStyleBean) =
+                videoPlayer.applySubtitleStyle(style)
+        },
+        toastProvider,
+        context.cacheDir
+    )
+
     val subtitleAdapter: SubtitleAdapter
 
     private val sizeMap = mapOf(
@@ -65,28 +85,7 @@ class SubtitlePanelController(
     }
 
     fun applySubtitle(subtitleItem: SubtitleItem, showToast: Boolean = true) {
-        viewModel.selectSubtitle(context.cacheDir, subtitleItem) { srtFile ->
-            if (srtFile == null) {
-                XLog.w("SubtitlePanelController: srtFile 为空，取消应用字幕: ${subtitleItem.simpleName}")
-                return@selectSubtitle
-            }
-            val source = GSYSubtitleSource.Builder(Uri.fromFile(srtFile).toString())
-                .setLabel(subtitleItem.simpleName)
-                .setId(subtitleItem.id)
-                .setMimeType(GSYSubtitleMime.APPLICATION_SUBRIP)
-                .setLanguage("zh")
-                .setCharsetName("UTF-8")
-                .setOffsetMs(viewModel.uiState.value.subtitleOffsetMs)
-                .setDefault(true)
-                .build()
-            videoPlayer.setSubtitleSource(source)
-            videoPlayer.setSubtitleEnabled(true)
-            if (showToast) {
-                toastProvider.showToast("字幕切换成功")
-            } else {
-                toastProvider.showToast("自动加载字幕: ${subtitleItem.simpleName}")
-            }
-        }
+        core.applySubtitle(subtitleItem, showToast)
     }
 
     private fun initSubtitleControls() {
@@ -169,8 +168,7 @@ class SubtitlePanelController(
         }
 
         onClick(R.id.btn_remove_subtitle) {
-            videoPlayer.setSubtitleEnabled(false)
-            viewModel.removeSubtitle()
+            core.remove()
             subtitleAdapter.updateSelectedId("")
         }
     }
@@ -186,9 +184,7 @@ class SubtitlePanelController(
 
         val tvOffsetLabel = videoPlayer.findViewById<TextView>(R.id.tv_subtitle_offset_label)
         tvOffsetLabel?.text = "偏移: ${state.subtitleOffsetMs}ms"
-        videoPlayer.setSubtitleOffsetMs(state.subtitleOffsetMs)
-
-        videoPlayer.applySubtitleStyle(state.subtitleStyle)
+        core.sync(state)
         updateSubtitleStyleButtonVisuals(state.subtitleStyle)
 
         val etSearch = videoPlayer.findViewById<EditText>(R.id.et_subtitle_search)

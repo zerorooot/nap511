@@ -54,6 +54,9 @@ data class SettingUiState(
     /** 是否开启视频进度预览（拖动进度条时从播放地址实时抽帧悬浮显示目标画面；消耗少量流量，可按需关闭） */
     @SerializedName(ConfigKeyUtil.VIDEO_SEEK_PREVIEW) val videoSeekPreview: Boolean = true,
 
+    /** 视频页是否使用 Compose 新版控制页（默认开；下次打开视频页生效） */
+    @SerializedName(ConfigKeyUtil.VIDEO_USE_COMPOSE) val videoUseCompose: Boolean = true,
+
     /** 是否启用应用动态配色（根据系统壁纸自动衍生应用配色，仅支持 Android 12+） */
     @SerializedName(ConfigKeyUtil.DYNAMIC_COLOR) val dynamicColorEnabled: Boolean = true,
 

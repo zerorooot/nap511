@@ -156,7 +156,12 @@ public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
     @Override
     public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
         super.onProgressChanged(seekBar, progress, fromUser);
-        if (mPreviewController != null) mPreviewController.onProgressChanged(seekBar, progress, fromUser);
+        // fromUser 过滤留在转发层：SeekBar 播放中每秒程序性刷新
+        // fromUser=false，不得触发预览
+        if (fromUser && mPreviewController != null) {
+            mPreviewController.onProgressChanged(
+                    (float) progress / Math.max(seekBar.getMax(), 1));
+        }
     }
 
     @Override

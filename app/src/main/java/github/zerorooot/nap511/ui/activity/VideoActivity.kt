@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.activity
 
 import android.annotation.SuppressLint
+import android.graphics.Rect
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -10,6 +11,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
@@ -324,9 +327,21 @@ class VideoActivity : AppCompatActivity() {
 
         // Seek 进度预览：数据源为当前播放 URL（切集自动跟随），请求头与播放请求同源；
         // 开关经视频属性快照下发（播放中改设置不影响当前播放，下次打开生效）
+        // 泛化接线：provider 接缝 + 浮层回调（行为等价，fromUser 过滤在转发层）
         videoPreviewController = VideoPreviewController(
-            videoPlayer, ::playbackHeaders, launchVideoParams.videoAttribute.seekPreview
-        )
+            { videoPlayer.playingUrl },
+            { videoPlayer.duration.toLong() },
+            videoPlayer.context.cacheDir,
+            ::playbackHeaders,
+            launchVideoParams.videoAttribute.seekPreview
+        ).apply {
+            onTrackingStarted = { previewLayoutView()?.isVisible = true }
+            onFrame = { bitmap ->
+                previewLayoutView()?.findViewById<ImageView>(R.id.preview_image)
+                    ?.setImageBitmap(bitmap)
+            }
+            onDragRatio = ::positionPreviewByRatio
+        }
         videoPlayer.setVideoPreviewController(videoPreviewController)
 
         // ----------------------------------------------------
@@ -547,6 +562,32 @@ class VideoActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * 旋转切换屏幕方向：
+     * 用户点击全屏/旋转按钮，立即进入 USER_LOCKED 锁定态，并取反当前朝向
+     */
+    private fun previewLayoutView(): View? = videoPlayer.findViewById(R.id.preview_layout)
+
+    /** 浮层水平跟随滑块：seekbar 轨道矩形映射进播放器坐标系，仅平移已布局好的悬浮层 */
+    private fun positionPreviewByRatio(ratio: Float?) {
+        val overlay = previewLayoutView() ?: return
+        if (ratio == null) {
+            overlay.isVisible = false
+            return
+        }
+        val seekBar = videoPlayer.findViewById<SeekBar>(R.id.progress) ?: return
+        val parent = overlay.parent as? ViewGroup ?: return
+        val rect = Rect().also { seekBar.getDrawingRect(it) }
+        parent.offsetDescendantRectToMyCoords(seekBar, rect)
+        val trackWidth =
+            (rect.width() - seekBar.paddingLeft - seekBar.paddingRight).coerceAtLeast(0)
+        val thumbX = rect.left + seekBar.paddingLeft + (trackWidth * ratio).toInt()
+        val travel = (parent.width - overlay.width).coerceAtLeast(0)
+        // 悬浮层默认水平居中（静止位 = travel/2），translationX 相对静止位偏移
+        val left = (thumbX - overlay.width / 2).coerceIn(0, travel)
+        overlay.translationX = (left - travel / 2).toFloat()
     }
 
     /**

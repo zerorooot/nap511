@@ -73,6 +73,11 @@ class ConfigKeyUtil {
         const val VIDEO_SEEK_PREVIEW = "videoSeekPreview"
 
         /**
+         * 视频页是否使用 Compose 新版控制页（默认开；下次打开视频页生效；关→经典播放器页）
+         */
+        const val VIDEO_USE_COMPOSE = "videoUseCompose"
+
+        /**
          * 头像信息bean的json信息,包含头像url、过期时间、用户名、过期时间等
          * @see github.zerorooot.nap511.data.model.AvatarBean
          */

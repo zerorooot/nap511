@@ -21,7 +21,13 @@ class DirectFrameSource(
     override suspend fun frameAt(url: String, positionMs: Long): Bitmap? = runCatching {
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(url, headerProvider())
+            // 本地文件 URI 上 MMS 不接受 headers 参数（setDataSource failed），
+            // 失败时回落无 headers 重载（headers 仅对 http 防盗链有意义）
+            try {
+                retriever.setDataSource(url, headerProvider())
+            } catch (e: Exception) {
+                retriever.setDataSource(url)
+            }
             // CLOSEST_SYNC：对齐最近关键帧，牺牲少量精度换取远程抽帧速度
             retriever.getFrameAtTime(
                 positionMs * 1000,

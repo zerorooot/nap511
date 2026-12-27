@@ -59,6 +59,7 @@ compose-zoom = { module = "com.github.SmartToolFactory:Compose-Zoom", version.re
 converter-gson = { module = "com.squareup.retrofit2:converter-gson", version.ref = "converterGson" }
 gsyvideoplayer-exo2 = { module = "io.github.carguo:gsyvideoplayer-exo2", version.ref = "gsyvideoplayerJava" }
 gsyvideoplayer-java = { module = "io.github.carguo:gsyvideoplayer-java", version.ref = "gsyvideoplayerJava" }
+gsyvideoplayer-compose = { module = "io.github.carguo:gsyvideoplayer-compose", version.ref = "gsyvideoplayerJava" }
 core-splashscreen = { module = "androidx.core:core-splashscreen", version = "1.2.0" }
 
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
@@ -122,4 +123,3 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt-android = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
-

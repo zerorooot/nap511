@@ -134,6 +134,8 @@ class DataStoreSettingsRepository @Inject constructor(
                     ?: default.autoJumpRetry,
                 videoSeekPreview = pref[booleanPreferencesKey(ConfigKeyUtil.VIDEO_SEEK_PREVIEW)]
                     ?: default.videoSeekPreview,
+                videoUseCompose = pref[booleanPreferencesKey(ConfigKeyUtil.VIDEO_USE_COMPOSE)]
+                    ?: default.videoUseCompose,
                 dynamicColorEnabled = pref[booleanPreferencesKey(ConfigKeyUtil.DYNAMIC_COLOR)]
                     ?: default.dynamicColorEnabled,
                 themeMode = pref[stringPreferencesKey(ConfigKeyUtil.THEME_MODE)]
