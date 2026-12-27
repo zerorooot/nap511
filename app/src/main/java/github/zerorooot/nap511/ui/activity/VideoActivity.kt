@@ -36,6 +36,7 @@ import github.zerorooot.nap511.R
 import github.zerorooot.nap511.ui.activity.helper.ExoPlayerInitializer
 import github.zerorooot.nap511.ui.activity.helper.SubtitlePanelController
 import github.zerorooot.nap511.ui.activity.helper.VideoDrawerController
+import github.zerorooot.nap511.ui.activity.helper.VideoPreviewController
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import github.zerorooot.nap511.data.model.LaunchVideoParams
@@ -93,6 +94,9 @@ class VideoActivity : AppCompatActivity() {
 
     /** 侧边抽屉面板控制器（负责选集列表、画面设置、字幕面板等抽屉交互） */
     private lateinit var videoDrawerController: VideoDrawerController
+
+    /** Seek 进度预览悬浮控制器（播放 URL 实时抽帧，请求头与播放请求同源） */
+    private lateinit var videoPreviewController: VideoPreviewController
 
     /** 115 账号安全验证码弹窗状态持有者（Dialog 承载由 CaptchaVideoDialogHost 内部封装，镜像播放器选择器宿主模式） */
     private val captchaHolder = CaptchaHolder()
@@ -172,6 +176,15 @@ class VideoActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 播放请求头单一来源：播放器 setUp 与预览抽帧（[VideoPreviewController]）共用，
+     * 115 防盗链必需 Cookie + User-Agent；调用时现取，cookie 刷新自动跟随
+     */
+    private fun playbackHeaders(): HashMap<String, String> = hashMapOf(
+        "cookie" to UserSessionManager.cookie,
+        "User-Agent" to ConfigKeyUtil.USER_AGENT
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // 启用 Edge-to-Edge 边缘到边缘全面屏设计
         enableEdgeToEdge()
@@ -204,11 +217,8 @@ class VideoActivity : AppCompatActivity() {
         viewModel.initParams(launchVideoParams)
 
         val videoInfo = launchVideoParams.videoInfo
-        // 构建视频请求的网络 Http Header（携带 Cookie 和 User-Agent）
-        val headerMap = hashMapOf(
-            "cookie" to UserSessionManager.cookie,
-            "User-Agent" to ConfigKeyUtil.USER_AGENT
-        )
+        // 构建视频请求的网络 Http Header（单一来源 playbackHeaders，与预览抽帧共用）
+        val headerMap = playbackHeaders()
         // 播放地址优先选择在线播放链接，若为空则退而使用下载链接
         val address = videoInfo.videoUrl.ifEmpty { videoInfo.downloadUrl }
         val title = videoInfo.fileName
@@ -311,6 +321,13 @@ class VideoActivity : AppCompatActivity() {
         // 绑定 GSY 播放回调并开始播放
         videoPlayer.setVideoAllCallBack(gSYErrorCallBack)
         videoPlayer.startPlayLogic()
+
+        // Seek 进度预览：数据源为当前播放 URL（切集自动跟随），请求头与播放请求同源；
+        // 开关经视频属性快照下发（播放中改设置不影响当前播放，下次打开生效）
+        videoPreviewController = VideoPreviewController(
+            videoPlayer, ::playbackHeaders, launchVideoParams.videoAttribute.seekPreview
+        )
+        videoPlayer.setVideoPreviewController(videoPreviewController)
 
         // ----------------------------------------------------
         // 6. 控制器初始化（字幕与侧边抽屉）
@@ -745,6 +762,7 @@ class VideoActivity : AppCompatActivity() {
     override fun onDestroy() {
         activeSnackbar?.dismiss()
         activeSnackbar = null
+        videoPreviewController.release()
         GSYVideoManager.releaseAllVideos()
         super.onDestroy()
     }

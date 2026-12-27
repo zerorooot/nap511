@@ -345,7 +345,7 @@ class FileOpener(
         var video = resolveVideoUrl(fileBean, fileBeanIndex)
 
         // 911 风控：交 UI 层弹窗验证；取消 → 静默中止（与取消选择器/外跳路径同口径，
-        // 验收 3 零副作用——用户自己取消，不得误报「获取失败」）。
+        // 零副作用——用户自己取消，不得误报「获取失败」）。
         // 编排语义与 ExternalPlayerLauncher.dispatchAndLaunch 的 911 分支互为镜像，
         // 改一处须同步另一处
         if ((video == null || !video.state) && video?.isNeedCaptcha == true
@@ -377,7 +377,8 @@ class FileOpener(
             positionAfterAt = settings.positionAfterAt,
             automaticSubtitle = settings.automaticSubtitle,
             // 循环模式随快照下发：播放中改设置不影响当前播放，下次打开生效
-            videoRepeatMode = settings.videoRepeatMode
+            videoRepeatMode = settings.videoRepeatMode,
+            seekPreview = settings.videoSeekPreview
         )
         val launchVideoParams = LaunchVideoParams(
             videoInfo = video,

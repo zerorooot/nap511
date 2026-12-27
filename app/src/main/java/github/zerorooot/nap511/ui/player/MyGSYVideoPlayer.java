@@ -11,6 +11,7 @@ import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.constraintlayout.widget.ConstraintLayout;
@@ -29,6 +30,7 @@ import java.util.Locale;
 import java.util.Objects;
 
 import github.zerorooot.nap511.R;
+import github.zerorooot.nap511.ui.activity.helper.VideoPreviewController;
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean;
 
 public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
@@ -132,6 +134,37 @@ public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
         this.mOnDrawerOpenListener = listener;
     }
 
+    // ==================== Seek 进度预览（抽帧与悬浮层逻辑内聚于 VideoPreviewController，视图仅转发） ====================
+
+    private VideoPreviewController mPreviewController;
+
+    public void setVideoPreviewController(VideoPreviewController controller) {
+        this.mPreviewController = controller;
+    }
+
+    /** 当前播放地址（预览实时抽帧数据源；mOriginUrl 为 setUp 下发的原始 URL，切集后自动跟随） */
+    public String getPlayingUrl() {
+        return mOriginUrl == null ? "" : mOriginUrl;
+    }
+
+    @Override
+    public void onStartTrackingTouch(SeekBar seekBar) {
+        super.onStartTrackingTouch(seekBar);
+        if (mPreviewController != null) mPreviewController.onStartTracking();
+    }
+
+    @Override
+    public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+        super.onProgressChanged(seekBar, progress, fromUser);
+        if (mPreviewController != null) mPreviewController.onProgressChanged(seekBar, progress, fromUser);
+    }
+
+    @Override
+    public void onStopTrackingTouch(SeekBar seekBar) {
+        super.onStopTrackingTouch(seekBar);
+        if (mPreviewController != null) mPreviewController.onStopTracking();
+    }
+
     /**
      * 获取当前打开的抽屉类型
      */
@@ -231,6 +264,8 @@ public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         stopClockTimer();
+        // 视图脱离窗口（如小窗克隆交接）时收起预览并取消在途抽帧，完整释放由宿主 onDestroy 驱动
+        if (mPreviewController != null) mPreviewController.onStopTracking();
     }
 
     private void startClockTimer() {

@@ -329,6 +329,17 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
                 checked = uiState.hideLoadingView,
                 onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.HIDE_LOADING_VIEW, it) }
             )
+        },
+        SettingEntry(
+            "视频进度预览",
+            "拖动进度条时从播放地址实时抽帧，悬浮显示目标位置的画面缩略图；会额外消耗少量流量，移动数据下可按需关闭"
+        ) { title, summary ->
+            SwitchPreferenceItem(
+                title = title,
+                summary = summary,
+                checked = uiState.videoSeekPreview,
+                onCheckedChange = { actions.onSaveConfig(ConfigKeyUtil.VIDEO_SEEK_PREVIEW, it) }
+            )
         }
     )
 )

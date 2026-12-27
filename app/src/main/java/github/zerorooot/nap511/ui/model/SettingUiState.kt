@@ -51,6 +51,9 @@ data class SettingUiState(
     /** 是否开启自动跳转重试（未开启“视频解析模式”时生效。若播放提示“视频地址错误”，自动重新解析并获取正确链接） */
     @SerializedName(ConfigKeyUtil.AUTO_JUMP_RETRY) val autoJumpRetry: Boolean = true,
 
+    /** 是否开启视频进度预览（拖动进度条时从播放地址实时抽帧悬浮显示目标画面；消耗少量流量，可按需关闭） */
+    @SerializedName(ConfigKeyUtil.VIDEO_SEEK_PREVIEW) val videoSeekPreview: Boolean = true,
+
     /** 是否启用应用动态配色（根据系统壁纸自动衍生应用配色，仅支持 Android 12+） */
     @SerializedName(ConfigKeyUtil.DYNAMIC_COLOR) val dynamicColorEnabled: Boolean = true,
 

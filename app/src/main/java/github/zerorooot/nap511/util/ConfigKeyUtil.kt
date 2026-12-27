@@ -66,6 +66,13 @@ class ConfigKeyUtil {
         const val AUTO_JUMP_RETRY = "autoJumpRetry"
 
         /**
+         * 播放页是否开启 Seek 进度预览（拖动进度条时从播放地址实时抽帧悬浮显示目标画面）。
+         * 默认开启：抽帧流量受防抖/缓存/预取队列上限约束，且与播放本身的连续分片下载同源同域；
+         * 移动数据敏感用户可在设置中关闭
+         */
+        const val VIDEO_SEEK_PREVIEW = "videoSeekPreview"
+
+        /**
          * 头像信息bean的json信息,包含头像url、过期时间、用户名、过期时间等
          * @see github.zerorooot.nap511.data.model.AvatarBean
          */

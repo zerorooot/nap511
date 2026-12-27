@@ -96,4 +96,24 @@
     <!-- 8. 右侧通用抽屉面板 (独立模块: layout_video_drawer.xml) -->
     <include layout="@layout/layout_video_drawer" />
 
+    <!-- 9. Seek 进度预览悬浮层 (VideoPreviewController 驱动可见性与水平跟随定位) -->
+    <FrameLayout
+        android:id="@+id/preview_layout"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginBottom="132dp"
+        android:background="@drawable/bg_seek_preview"
+        android:padding="4dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/preview_image"
+            android:layout_width="160dp"
+            android:layout_height="90dp"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+    </FrameLayout>
+
 </RelativeLayout>
