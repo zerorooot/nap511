@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -527,16 +528,23 @@ fun TxtReaderScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // 3. 字号调节
+                // 新版 Slider 以 SliderState 承载滑块位置（同 MusicPlayerComponents.PlaybackProgress 模式）：
+                // 拖动时先写回 state 再改 fontSizeSp；底栏 ± 按钮等外部变更单向同步滑块位置。
                 Text(
                     text = "字号大小 (${fontSizeSp.toInt()} sp)",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
+                val fontSizeSliderState = rememberSliderState(
+                    value = fontSizeSp, steps = 18, trackRange = 12f..30f
+                )
+                LaunchedEffect(fontSizeSp) { fontSizeSliderState.value = fontSizeSp }
                 Slider(
-                    value = fontSizeSp,
-                    onValueChange = { fontSizeSp = it },
-                    valueRange = 12f..30f,
-                    steps = 18
+                    state = fontSizeSliderState,
+                    onValueChange = {
+                        fontSizeSliderState.value = it
+                        fontSizeSp = it
+                    },
                 )
 
                 // 4. 行距调节
@@ -545,11 +553,16 @@ fun TxtReaderScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
+                val lineHeightSliderState = rememberSliderState(
+                    value = lineHeightMultiplier, steps = 10, trackRange = 1.2f..2.2f
+                )
+                LaunchedEffect(lineHeightMultiplier) { lineHeightSliderState.value = lineHeightMultiplier }
                 Slider(
-                    value = lineHeightMultiplier,
-                    onValueChange = { lineHeightMultiplier = it },
-                    valueRange = 1.2f..2.2f,
-                    steps = 10
+                    state = lineHeightSliderState,
+                    onValueChange = {
+                        lineHeightSliderState.value = it
+                        lineHeightMultiplier = it
+                    },
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))

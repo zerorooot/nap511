@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 /**
  * Seek 进度预览悬浮控制器（单一职责：拖动进度条时展示目标位置的画面缩略图）
  *
- * 泛化：对宿主的依赖收敛为 url/duration 提供者 + 三个主线程回调接缝，
+ * 泛化设计：对宿主的依赖收敛为 url/duration 提供者 + 三个主线程回调接缝，
  * View 页与 Compose 页共用同一抽帧管线；浮层定位由宿主自行实现。
  *
  * ## 职责分层：本类只管「调度」，帧来源走 [FrameSource] 接缝
@@ -213,7 +213,7 @@ class VideoPreviewController(
             .toLong().coerceIn(FRAME_GRANULARITY_MS, MAX_PREFETCH_LEAD_MS)
         for (bucket in 0 until PREFETCH_BUCKETS) {
             val targetMs = positionMs + dragDirection * (leadMs + bucket * FRAME_GRANULARITY_MS)
-            if (targetMs < 0 || targetMs >= duration) continue
+            if (targetMs !in 0..<duration) continue
             if (frameCache.get("$url@${targetMs / FRAME_GRANULARITY_MS}") != null) continue
             if (prefetchQueue.size >= PREFETCH_QUEUE_MAX) break
             prefetchQueue.offer(targetMs)

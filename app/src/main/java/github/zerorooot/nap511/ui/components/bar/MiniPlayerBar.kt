@@ -29,7 +29,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +96,12 @@ fun MiniPlayerBarContent(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 1. 顶部进度条 / 拖动快进快退条
+            // 新版 Slider 以 SliderState 承载滑块位置（同 MusicPlayerComponents.PlaybackProgress 模式）：
+            // 用户拖拽时先写回 state 再回调 onSeekChange；非拖拽状态下由播放器进度单向同步滑块位置。
+            val seekSliderState = rememberSliderState(value = progress.coerceIn(0f, 1f))
+            LaunchedEffect(progress, isUserSeeking) {
+                if (!isUserSeeking) seekSliderState.value = progress.coerceIn(0f, 1f)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -125,11 +133,12 @@ fun MiniPlayerBarContent(
                 }
 
                 Slider(
-                    value = progress.coerceIn(0f, 1f),
+                    state = seekSliderState,
                     onValueChange = {
                         if (!isUserSeeking) {
                             onClickEvent.invoke("onSeekStart")
                         }
+                        seekSliderState.value = it
                         onSeekChange(it)
                     },
                     onValueChangeFinished = {

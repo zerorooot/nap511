@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,28 +15,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.ViewList
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,15 +53,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureType
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
+import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayState
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSnapshot
-import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayState
-import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.activity.helper.repeatModeAbbrev
+import github.zerorooot.nap511.ui.model.VideoUiState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,14 +79,13 @@ internal fun formatTimeMs(ms: Long): String {
     else String.format(Locale.US, "%02d:%02d", m, s)
 }
 
-/** 按钮动作枚举 = 映射表唯一事实源（置灰/未实现项已按需求删除，仅保留可用动作） */
+/** 按钮动作枚举：可用动作唯一事实源（置灰/未实现项已按需求删除） */
 enum class VideoAction(val icon: ImageVector, val label: String) {
     ROTATE_SCREEN(Icons.Rounded.ScreenRotation, "旋转屏幕"),
     SPEED(Icons.Rounded.Speed, "倍速"),
     REPEAT(Icons.Rounded.Repeat, "循环模式"),
     ASPECT(Icons.Rounded.AspectRatio, "画面比例"),
-    PIP(Icons.Rounded.PictureInPictureAlt, "画中画"),
-    ;
+    PIP(Icons.Rounded.PictureInPictureAlt, "画中画");
 
     companion object {
         val BOTTOM_LEFT = listOf(ROTATE_SCREEN, SPEED, REPEAT)
@@ -97,17 +96,12 @@ enum class VideoAction(val icon: ImageVector, val label: String) {
 /** 控制层回调集合（VideoScreen 装配，Overlay 内 when 直分发） */
 class VideoControlCallbacks(
     val onBack: () -> Unit,
-    val onTitle: () -> Unit,
     val onStar: () -> Unit,
     val onDiscard: () -> Unit,
     val onExternal: () -> Unit,
     val onSubtitle: () -> Unit,
     val onMore: () -> Unit,
     val onLock: () -> Unit,
-    val onRotate: () -> Unit,
-    val onSpeed: () -> Unit,
-    val onRepeat: () -> Unit,
-    val onAspect: () -> Unit,
     val onAction: (VideoAction) -> Unit,
 )
 
@@ -119,10 +113,10 @@ internal fun formatSpeed(v: Float): String =
 fun ControlButton(
     icon: ImageVector,
     label: String,
-    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 45.dp,
+    enabled: Boolean = true,
+    size: Dp = 45.dp,
     badge: String? = null,
 ) {
     // 固定尺寸 Box + clip：IconButton 默认最小触控 48dp 会溢出槽位
@@ -131,14 +125,14 @@ fun ControlButton(
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (enabled) Color(0x66FFFFFF) else Color(0x33FFFFFF)),
+            .background(if (enabled) VideoUiColors.WHITE_40 else VideoUiColors.WHITE_20),
     ) {
         IconButton(
             onClick = onClick,
             enabled = enabled,
             modifier = Modifier.matchParentSize(),
         ) {
-            val tint = if (enabled) Color.White else Color(0x66FFFFFF)
+            val tint = if (enabled) Color.White else VideoUiColors.WHITE_40
             if (badge == null) {
                 Icon(icon, contentDescription = label, tint = tint)
             } else {
@@ -147,7 +141,12 @@ fun ControlButton(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+                    Icon(
+                        icon,
+                        contentDescription = label,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Text(badge, color = tint, fontSize = 9.sp)
                 }
             }
@@ -182,7 +181,7 @@ private fun BatteryTimePill(modifier: Modifier = Modifier) {
     }
     Row(
         modifier
-            .background(Color(0x66000000), CircleShape)
+            .background(VideoUiColors.BLACK_40, CircleShape)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -194,10 +193,10 @@ private fun BatteryTimePill(modifier: Modifier = Modifier) {
         Icon(
             if (charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
             contentDescription = "电量",
-            tint = if (charging) Color(0xFF80CBC4) else Color(0xCCFFFFFF),
+            tint = if (charging) VideoUiColors.ACCENT else VideoUiColors.WHITE_80,
             modifier = Modifier.size(14.dp),
         )
-        Text(batteryText, color = Color(0xCCFFFFFF), fontSize = 12.sp)
+        Text(batteryText, color = VideoUiColors.WHITE_80, fontSize = 12.sp)
     }
 }
 
@@ -244,7 +243,7 @@ fun VideoControlsOverlay(
                 Box(
                     Modifier
                         .widthIn(max = 260.dp)
-                        .background(Color(0x66FFFFFF), CircleShape)
+                        .background(VideoUiColors.WHITE_40, CircleShape)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -260,13 +259,27 @@ fun VideoControlsOverlay(
                     onClick = callbacks.onStar,
                 )
                 Spacer(Modifier.width(8.dp))
-                ControlButton(Icons.Rounded.Delete, "删除", enabled = starEnabled, onClick = callbacks.onDiscard)
+                ControlButton(
+                    Icons.Rounded.Delete,
+                    "删除",
+                    enabled = starEnabled,
+                    onClick = callbacks.onDiscard
+                )
                 Spacer(Modifier.width(8.dp))
-                ControlButton(Icons.AutoMirrored.Rounded.OpenInNew, "外部播放", enabled = externalEnabled, onClick = callbacks.onExternal)
+                ControlButton(
+                    Icons.AutoMirrored.Rounded.OpenInNew,
+                    "外部播放",
+                    enabled = externalEnabled,
+                    onClick = callbacks.onExternal
+                )
                 Spacer(Modifier.width(8.dp))
                 ControlButton(Icons.Rounded.Subtitles, "字幕", onClick = callbacks.onSubtitle)
                 Spacer(Modifier.width(8.dp))
-                ControlButton(Icons.Rounded.ViewList, "选集", onClick = callbacks.onMore)
+                ControlButton(
+                    Icons.AutoMirrored.Rounded.ViewList,
+                    "选集",
+                    onClick = callbacks.onMore
+                )
                 Spacer(Modifier.width(8.dp))
                 ControlButton(Icons.Rounded.Lock, "锁定", onClick = callbacks.onLock)
             } else {
@@ -280,13 +293,21 @@ fun VideoControlsOverlay(
         Box(Modifier.align(Alignment.Center)) {
             when (snap.state) {
                 GSYPlayState.Paused, GSYPlayState.Error -> ControlButton(
-                    Icons.Rounded.PlayArrow, "播放", onClick = controller::togglePlayPause)
+                    Icons.Rounded.PlayArrow, "播放", onClick = controller::togglePlayPause
+                )
+
                 GSYPlayState.Completed -> ControlButton(
-                    Icons.Rounded.Replay, "重播", onClick = controller::togglePlayPause)
+                    Icons.Rounded.Replay, "重播", onClick = controller::togglePlayPause
+                )
+
                 GSYPlayState.Preparing, GSYPlayState.Buffering ->
                     if (!hideLoading) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(42.dp))
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            modifier = Modifier.size(42.dp)
+                        )
                     }
+
                 else -> Unit
             }
         }
@@ -301,18 +322,20 @@ fun VideoControlsOverlay(
             Row(bottomModifier, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VideoAction.BOTTOM_LEFT.forEach { action ->
-                        ControlButton(action.icon, action.label,
-                            badge = if (action == VideoAction.SPEED && speed != 1f)
-                                formatSpeed(speed)
-                            else if (action == VideoAction.REPEAT)
-                                repeatModeAbbrev(repeatMode)
-                            else null,
+                        ControlButton(
+                            action.icon, action.label,
+                            badge = when (action) {
+                                VideoAction.SPEED if speed != 1f -> formatSpeed(speed)
+                                VideoAction.REPEAT -> repeatModeAbbrev(repeatMode)
+                                else -> null
+                            },
                             onClick = { callbacks.onAction(action) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VideoAction.BOTTOM_RIGHT.forEach { action ->
-                        ControlButton(action.icon, action.label,
+                        ControlButton(
+                            action.icon, action.label,
                             badge = if (action == VideoAction.ASPECT) aspectName else null,
                             onClick = { callbacks.onAction(action) })
                     }
@@ -329,14 +352,14 @@ fun VideoControlsOverlay(
                     VideoAction.SPEED, VideoAction.REPEAT,
                     VideoAction.ASPECT, VideoAction.ROTATE_SCREEN, VideoAction.PIP,
                 ).forEach { action ->
-                    ControlButton(action.icon, action.label,
-                        badge = if (action == VideoAction.SPEED && speed != 1f)
-                            formatSpeed(speed)
-                        else if (action == VideoAction.REPEAT)
-                            repeatModeAbbrev(repeatMode)
-                        else if (action == VideoAction.ASPECT)
-                            aspectName
-                        else null,
+                    ControlButton(
+                        action.icon, action.label,
+                        badge = when (action) {
+                            VideoAction.SPEED if speed != 1f -> formatSpeed(speed)
+                            VideoAction.REPEAT -> repeatModeAbbrev(repeatMode)
+                            VideoAction.ASPECT -> aspectName
+                            else -> null
+                        },
                         onClick = { callbacks.onAction(action) })
                 }
                 // 实用组（竖屏自顶栏下移）
@@ -344,10 +367,24 @@ fun VideoControlsOverlay(
                     if (state.isCurrentVideoStar) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     "加星", enabled = starEnabled, onClick = callbacks.onStar,
                 )
-                ControlButton(Icons.Rounded.Delete, "删除", enabled = starEnabled, onClick = callbacks.onDiscard)
-                ControlButton(Icons.AutoMirrored.Rounded.OpenInNew, "外部播放", enabled = externalEnabled, onClick = callbacks.onExternal)
+                ControlButton(
+                    Icons.Rounded.Delete,
+                    "删除",
+                    enabled = starEnabled,
+                    onClick = callbacks.onDiscard
+                )
+                ControlButton(
+                    Icons.AutoMirrored.Rounded.OpenInNew,
+                    "外部播放",
+                    enabled = externalEnabled,
+                    onClick = callbacks.onExternal
+                )
                 ControlButton(Icons.Rounded.Subtitles, "字幕", onClick = callbacks.onSubtitle)
-                ControlButton(Icons.Rounded.ViewList, "选集", onClick = callbacks.onMore)
+                ControlButton(
+                    Icons.AutoMirrored.Rounded.ViewList,
+                    "选集",
+                    onClick = callbacks.onMore
+                )
             }
         }
     }

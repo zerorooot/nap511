@@ -1,58 +1,47 @@
 package github.zerorooot.nap511.ui.screen.video
 
 import android.app.Activity
-import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.shuyu.gsyvideoplayer.GSYVideoManager
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureType
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
-import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
-import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerEvent
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSurface
 import com.shuyu.gsyvideoplayer.compose.native_.gsyGestureControl
 import com.shuyu.gsyvideoplayer.compose.native_.rememberGSYPlayerController
@@ -63,18 +52,14 @@ import com.shuyu.gsyvideoplayer.video.base.GSYVideoView
 import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.data.model.VideoInfoBean
 import github.zerorooot.nap511.data.network.client.UserSessionManager
-import github.zerorooot.nap511.data.network.client.VideoErrorMapper
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.activity.helper.ExoPlayerInitializer
 import github.zerorooot.nap511.ui.activity.helper.OrientationCoordinator
 import github.zerorooot.nap511.ui.activity.helper.SubtitleCore
 import github.zerorooot.nap511.ui.activity.helper.SubtitlePlayerBridge
-import github.zerorooot.nap511.ui.activity.helper.VideoPreviewController
-import github.zerorooot.nap511.ui.activity.helper.buildEpisodeTitles
 import github.zerorooot.nap511.ui.dialog.CaptchaHolder
 import github.zerorooot.nap511.ui.dialog.CaptchaVideoDialogHost
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean
-import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.player.PlayerPickerHolder
 import github.zerorooot.nap511.ui.player.PlayerPickerHost
 import github.zerorooot.nap511.ui.viewmodel.VideoUiEvent
@@ -116,9 +101,13 @@ fun VideoScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    // 调用时刻实时读朝向（Resources 实例可变，不冻结首次组合）
+    // configuration-aware：配置变化驱动重组，组合内读到的始终是当前窗口朝向
+    val configuration = LocalConfiguration.current
     fun isCurrentlyLandscape() =
-        context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    // 窗口宽度（px）：composition-aware，分屏/折叠变化随窗口刷新（双击三区划分用）
+    val windowWidthPx = LocalWindowInfo.current.containerSize.width
 
     var currentUrl by remember { mutableStateOf(currentAddress(params.videoInfo)) }
     var controlsVisible by remember { mutableStateOf(true) }
@@ -187,7 +176,7 @@ fun VideoScreen(
             ?.let { subtitleCore.applySubtitle(it, showToast = false) }
     }
 
-    // 拦截器初始化先于 setUp Effect（回调读 stateFlow）
+    // 拦截器初始化先于 setUp Effect；回调读 stateFlow 避免快照值冻结
     LaunchedEffect(viewModel) {
         ExoPlayerInitializer.initGSYExoPlayerWithOkHttp { url, ct, body ->
             viewModel.handleInterceptorError(
@@ -228,32 +217,34 @@ fun VideoScreen(
     VideoPlayerEventEffects(
         controller = controller, viewModel = viewModel, orientation = orientation,
         captchaHolder = captchaHolder, toastProvider = toastProvider,
-        onPlayNext = { url, title, isSwitch ->
-            currentUrl = url
-            setUpUrl(url, title)
-            if (isSwitch) loadMatchingSubtitle(title)
-        },
-        onSheetClosed = { sheet = null },
-        onEpisodeListChanged = { episodeListVersion++ },
-        onShowCaptcha = { showCaptchaDialog() },
-        onSingleDiscarded = { snack = SnackMsg("已移出列表", undo = true) },
-        onAllDiscarded = { delayMs ->
-            controller.pause()
-            snack = SnackMsg(
-                "已全部移出列表，${delayMs / 1000}秒后自动退出",
-                undo = true,
-                autoExitMs = delayMs
-            )
-        },
-        onDismissSnackbars = { snack = null },
-        onFinishWithResult = finishWithResult,
-        onUserRotate = { orientation.onUserRotate(isCurrentlyLandscape()) },
+        callbacks = VideoEventCallbacks(
+            onPlayNext = { url, title, isSwitch ->
+                currentUrl = url
+                setUpUrl(url, title)
+                if (isSwitch) loadMatchingSubtitle(title)
+            },
+            onSheetClosed = { sheet = null },
+            onEpisodeListChanged = { episodeListVersion++ },
+            onShowCaptcha = { showCaptchaDialog() },
+            onSingleDiscarded = { snack = SnackMsg("已移出列表", undo = true) },
+            onAllDiscarded = { delayMs ->
+                controller.pause()
+                snack = SnackMsg(
+                    "已全部移出列表，${delayMs / 1000}秒后自动退出",
+                    undo = true,
+                    autoExitMs = delayMs
+                )
+            },
+            onDismissSnackbars = { snack = null },
+            onFinishWithResult = finishWithResult,
+            onUserRotate = { orientation.onUserRotate(isCurrentlyLandscape()) },
+        ),
     )
 
     // 自动隐藏：播放中 3.5s 无交互隐藏；任何交互复位
     LaunchedEffect(controlsVisible, snap.isPlaying, sheet, interactionTick) {
         if (controlsVisible && snap.isPlaying && sheet == null) {
-            delay(3500.milliseconds); controlsVisible = false
+            delay(VideoTiming.CONTROLS_AUTO_HIDE_MS.milliseconds); controlsVisible = false
         }
     }
 
@@ -261,7 +252,7 @@ fun VideoScreen(
     // 连续手势期间更新流重置计时，停止 1s 后清除
     LaunchedEffect(gestureToast) {
         if (gestureToast != null) {
-            delay(1000.milliseconds)
+            delay(VideoTiming.FEEDBACK_HOLD_MS.milliseconds)
             gestureToast = null
         }
     }
@@ -280,7 +271,7 @@ fun VideoScreen(
     // 锁定态解锁按钮自动隐藏（同控制层 3.5s 语义）
     LaunchedEffect(locked, unlockVisible, interactionTick) {
         if (locked && unlockVisible) {
-            delay(3500.milliseconds)
+            delay(VideoTiming.CONTROLS_AUTO_HIDE_MS.milliseconds)
             unlockVisible = false
         }
     }
@@ -308,7 +299,7 @@ fun VideoScreen(
         }
     }
 
-    // 全部移出自退：仅超时→back（协程语义）；撤回/滑除不退
+    // 全部移出自退：仅超时→back；撤回/滑除不退
     LaunchedEffect(snack) {
         val s = snack ?: return@LaunchedEffect
         if (s.autoExitMs != null) {
@@ -321,10 +312,6 @@ fun VideoScreen(
     BackHandler {
         if (sheet != null) sheet = null
         else viewModel.back(controller.stateFlow.value.currentPosition)
-    }
-
-    val episodeTitles = remember(episodeListVersion, viewModel.videoList.size) {
-        buildEpisodeTitles(viewModel.videoList)
     }
 
     Box(Modifier
@@ -360,10 +347,9 @@ fun VideoScreen(
                             },
                             onDoubleTap = { off ->
                                 if (!locked) {
-                                    val w = context.resources.displayMetrics.widthPixels
                                     when {
-                                        off.x < w * 0.3f -> seekFeedback(-15000L)
-                                        off.x < w * 0.6f -> controller.togglePlayPause()
+                                        off.x < windowWidthPx * 0.3f -> seekFeedback(-15000L)
+                                        off.x < windowWidthPx * 0.6f -> controller.togglePlayPause()
                                         else -> seekFeedback(15000L)
                                     }
                                     interactionTick++
@@ -391,14 +377,13 @@ fun VideoScreen(
                     controller = controller,
                     snap = snap,
                     state = state,
-                episodeCount = viewModel.videoList.size,
-                repeatMode = repeatMode,
-                speed = speed,
-                aspectName = ASPECT_NAMES[aspectIndex],
+                    episodeCount = viewModel.videoList.size,
+                    repeatMode = repeatMode,
+                    speed = speed,
+                    aspectName = ASPECT_NAMES[aspectIndex],
                     hideLoading = viewModel.hideLoading,
                     callbacks = VideoControlCallbacks(
                         onBack = { viewModel.back(controller.stateFlow.value.currentPosition) },
-                        onTitle = { sheet = VideoSheet.EPISODE },
                         onStar = { viewModel.toggleCurrentVideoStar() },
                         onDiscard = {
                             sheet = null
@@ -406,17 +391,13 @@ fun VideoScreen(
                             viewModel.discardCurrentVideo(controller.stateFlow.value.currentPosition)
                         },
                         onExternal = { launchExternalVideo(null) },
-                    onSubtitle = { sheet = VideoSheet.SUBTITLE },
-                    onMore = { sheet = VideoSheet.MORE },
-                    onLock = {
-                        locked = true
-                        controlsVisible = false
-                        unlockVisible = false
-                    },
-                    onRotate = { orientation.onUserRotate(isCurrentlyLandscape()) },
-                        onSpeed = { sheet = VideoSheet.SPEED },
-                        onRepeat = { sheet = VideoSheet.REPEAT },
-                        onAspect = { sheet = VideoSheet.SCALE },
+                        onSubtitle = { sheet = VideoSheet.SUBTITLE },
+                        onMore = { sheet = VideoSheet.MORE },
+                        onLock = {
+                            locked = true
+                            controlsVisible = false
+                            unlockVisible = false
+                        },
                         onAction = { action ->
                             when (action) {
                                 VideoAction.ROTATE_SCREEN -> orientation.onUserRotate(
@@ -427,7 +408,6 @@ fun VideoScreen(
                                 VideoAction.REPEAT -> sheet = VideoSheet.REPEAT
                                 VideoAction.ASPECT -> sheet = VideoSheet.SCALE
                                 VideoAction.PIP -> enterPip()
-                                else -> Unit
                             }
                         },
                     ),
@@ -442,6 +422,7 @@ fun VideoScreen(
                     seekPreviewEnabled = params.videoAttribute.seekPreview,
                     state = state,
                     snap = snap,
+                    callbacks = VideoSeekBarCallbacks(
                     onInteract = { interactionTick++ },
                     onPrev = {
                         viewModel.playNextVideo(
@@ -455,6 +436,7 @@ fun VideoScreen(
                             controller.stateFlow.value.currentPosition
                         )
                     },
+                ),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -469,39 +451,7 @@ fun VideoScreen(
             )
         }
 
-        // 手势反馈层：中心 toast + 底部非交互细进度条 + 拖动缩略图预览；
-        // 独立于控制层显隐（控制层隐藏时横滑/双击也有反馈）
-        gestureToast?.let { g ->
-            if (g.type != GSYGestureType.None) {
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .background(Color(0x99000000))
-                        .padding(12.dp)
-                ) {
-                    Text(gestureToastText(g), color = Color.White)
-                }
-                // 细进度条：仅反馈期显示，非交互
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-                        )
-                ) {
-                    val liveRatio = if (snap.duration > 0)
-                        (snap.currentPosition.toDouble() / snap.duration)
-                            .toFloat().coerceIn(0f, 1f) else 0f
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { liveRatio },
-                        modifier = Modifier.fillMaxWidth().height(3.dp),
-                        color = Color.White,
-                        trackColor = Color(0x33FFFFFF),
-                    )
-                }
-            }
-        }
+        VideoFeedbackLayer(gestureToast, snap.currentPosition, snap.duration)
 
         VideoSheetsHost(
             sheet = sheet,
@@ -540,14 +490,13 @@ fun VideoScreen(
                     viewModel.updateSubtitleStyle(st)
                     subtitleCore.sync(viewModel.uiState.value)
                 },
-                onOpenSheet = { sheet = it },
             ),
             state = state,
-            episodeTitles = episodeTitles,
+            episodes = viewModel.videoList,
             episodeListVersion = episodeListVersion,
             repeatMode = repeatMode,
             speed = speed,
-            durationMs = snap.duration,
+            aspectIndex = aspectIndex
         )
 
         CaptchaVideoDialogHost(captchaHolder)
@@ -572,7 +521,7 @@ fun VideoScreen(
                 Text(s.message, color = Color.White)
                 if (s.undo) {
                     TextButton(onClick = { snack = null; viewModel.undoDiscard() }) {
-                        Text("撤回", color = Color(0xFF80CBC4))
+                        Text("撤回", color = VideoUiColors.ACCENT)
                     }
                 }
             }
@@ -602,211 +551,5 @@ private fun applySubtitleStyleCompat(player: StandardGSYVideoPlayer, style: Subt
             style.fontFamily.typeface,
             if (style.isBold) Typeface.BOLD else Typeface.NORMAL,
         )
-    }
-}
-
-/**
- * 事件编排收纳：uiEvent 收集 + events 收集 + 尺寸兜底。
- * 不按值接收快照，事件时刻读 controller.stateFlow.value。
- */
-@Composable
-private fun VideoPlayerEventEffects(
-    controller: GSYPlayerController,
-    viewModel: VideoViewModel,
-    orientation: OrientationCoordinator,
-    captchaHolder: CaptchaHolder,
-    toastProvider: ToastProvider,
-    onPlayNext: (String, String, Boolean) -> Unit,
-    onSheetClosed: () -> Unit,
-    onEpisodeListChanged: () -> Unit,
-    onShowCaptcha: () -> Unit,
-    onSingleDiscarded: () -> Unit,
-    onAllDiscarded: (Long) -> Unit,
-    onDismissSnackbars: () -> Unit,
-    onFinishWithResult: (VideoUiEvent.FinishWithResult) -> Unit,
-    onUserRotate: () -> Unit,
-) {
-    val snap by controller.snapshot   // 委托实时读，仅供尺寸兜底键
-    // uiEvent 收集（Channel 单消费者；键稳定，严禁切集期间重建）
-    LaunchedEffect(controller, viewModel) {
-        viewModel.uiEvent.collect { event ->
-            when (event) {
-                is VideoUiEvent.RequestOrientation -> orientation.onRequest(event.targetIsLandscape)
-                is VideoUiEvent.PlayNext -> {
-                    if (event.isEpisodeSwitch) {
-                        orientation.onEpisodeSwitch()   // 切集复位
-                        onSheetClosed()                 // 同旧 hideAllDrawers
-                    }
-                    if (event.videoUrl.isEmpty()) {
-                        // 不再 setUp("")
-                        toastProvider.showToast("获取视频链接失败，视频可能被删除，请刷新重试！")
-                        viewModel.onEpisodeLoadError()
-                    } else {
-                        onPlayNext(event.videoUrl, event.title, event.isEpisodeSwitch)
-                    }
-                }
-
-                is VideoUiEvent.Toast -> toastProvider.showToast(event.message)
-                is VideoUiEvent.RotateScreen -> onUserRotate()
-                is VideoUiEvent.ShowCaptchaDialog -> onShowCaptcha()
-                is VideoUiEvent.EpisodeListUpdated -> onEpisodeListChanged()
-                is VideoUiEvent.SingleVideoDiscarded -> onSingleDiscarded()
-                is VideoUiEvent.AllVideosDiscarded -> onAllDiscarded(event.autoExitDelayMs)
-                is VideoUiEvent.FinishWithResult -> {
-                    onDismissSnackbars(); onFinishWithResult(event)
-                }
-            }
-        }
-    }
-    // events 边沿事件（replay=0，单一收集点）
-    LaunchedEffect(controller, viewModel) {
-        controller.events.collect { event ->
-            when {
-                event is GSYPlayerEvent.AutoComplete && !captchaHolder.show.value ->
-                    viewModel.onPlaybackCompleted(controller.stateFlow.value.duration)
-
-                event is GSYPlayerEvent.Prepared -> {
-                    viewModel.onEpisodeLoaded()
-                    controller.withHost { p ->
-                        viewModel.onRealVideoDimensionsLoaded(
-                            p.currentVideoWidth, p.currentVideoHeight, 0
-                        )
-                    }
-                }
-
-                event is GSYPlayerEvent.Error -> {
-                    viewModel.onEpisodeLoadError()
-                    if (captchaHolder.show.value) return@collect
-                    val errorStatus = if (event.hasBackendCodes)
-                        VideoErrorMapper.getErrorMessage(event.what) else "UNKNOWN_ERROR"
-                    viewModel.back(controller.stateFlow.value.currentPosition, errorStatus)
-                }
-            }
-        }
-    }
-    // 晚到尺寸兜底（snapshot 500ms tick 携带 videoWidth/Height）
-    LaunchedEffect(snap.videoWidth, snap.videoHeight) {
-        if (snap.videoWidth > 0 && snap.videoHeight > 0)
-            viewModel.onRealVideoDimensionsLoaded(snap.videoWidth, snap.videoHeight, 0)
-    }
-}
-
-/**
- * 底栏行：播控三连 [PREV][PLAY_PAUSE][NEXT] + 时间 + Slider + 总时长（复议）；
- * 持有 preview controller 与 Slider 状态。
- */
-@Composable
-private fun VideoSeekBarRow(
-    controller: GSYPlayerController,
-    urlProvider: () -> String,
-    cacheDir: java.io.File,
-    headersProvider: () -> Map<String, String>,
-    seekPreviewEnabled: Boolean,
-    state: VideoUiState,
-    snap: com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSnapshot,
-    onInteract: () -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth(),
-) {
-    var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
-    var previewRatio by remember { mutableFloatStateOf(-1f) }
-    var draggingRatio by remember { mutableFloatStateOf(-1f) }
-
-    // provider 不捕获入参值——durationProvider 读 stateFlow，
-    // urlProvider 为 VideoScreen 委托 lambda（实时读，切集跟随）
-    val preview = remember(controller, seekPreviewEnabled) {
-        VideoPreviewController(
-            urlProvider = urlProvider,
-            durationProvider = { controller.stateFlow.value.duration },
-            cacheDir = cacheDir,
-            headerProvider = headersProvider,
-            enabled = seekPreviewEnabled,
-        )
-    }
-    LaunchedEffect(preview) {
-        preview.onFrame = { previewFrame = it }
-        // 新目标帧登记抽取即清旧帧：浮层切 loading 占位，杜绝旧图冒充新位置
-        preview.onFrameLoading = { previewFrame = null }
-        preview.onDragRatio = { previewRatio = it ?: -1f }
-    }
-    androidx.compose.runtime.DisposableEffect(preview) { onDispose { preview.release() } }
-
-    val durationMs = snap.duration.coerceAtLeast(0L)
-    val livedProgress = if (durationMs > 0)
-        (snap.currentPosition.toDouble() / durationMs).toFloat().coerceIn(0f, 1f) else 0f
-    // 无上一集/下一集时直接隐藏按钮（不保留置灰态）
-    val prevVisible = state.hasPrev && !state.isLoadingEpisode
-    val nextVisible = state.hasNext && !state.isLoadingEpisode
-
-    Box(modifier) {
-        VideoPreviewOverlay(
-            bitmap = previewFrame, ratio = previewRatio, durationMs = durationMs,
-            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 56.dp),
-        )
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (prevVisible) {
-                ControlButton(
-                    Icons.Rounded.SkipPrevious, "上一集",
-                    onClick = { onPrev(); onInteract() },
-                    size = 40.dp,
-                )
-            }
-            ControlButton(
-                if (snap.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                "播放/暂停",
-                onClick = { controller.togglePlayPause(); onInteract() },
-                size = 40.dp,
-            )
-            if (nextVisible) {
-                ControlButton(
-                    Icons.Rounded.SkipNext, "下一集",
-                    onClick = { onNext(); onInteract() },
-                    size = 40.dp,
-                )
-            }
-            Text(
-                formatTimeMs(snap.currentPosition), color = Color.White,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-            Box(Modifier.weight(1f)) {
-                val buffer = (snap.bufferPercent / 100f).coerceIn(0f, 1f)
-                androidx.compose.material3.LinearProgressIndicator(
-                    progress = { buffer },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(2.dp),
-                    color = Color(0x66FFFFFF),
-                    trackColor = Color.Transparent,
-                )
-                Slider(
-                    value = if (draggingRatio >= 0f) draggingRatio else livedProgress,
-                    onValueChange = { v ->
-                        if (draggingRatio < 0f) preview.onStartTracking()   // 首帧激活
-                        draggingRatio = v
-                        preview.onProgressChanged(v)
-                        onInteract()
-                    },
-                    onValueChangeFinished = {
-                        val v = draggingRatio; draggingRatio = -1f
-                        preview.onStopTracking()
-                        if (v >= 0f) controller.seekTo((v * durationMs).toLong())
-                    },
-                    valueRange = 0f..1f,
-                )
-            }
-            Text(
-                formatTimeMs(durationMs), color = Color.White,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-        }
     }
 }
