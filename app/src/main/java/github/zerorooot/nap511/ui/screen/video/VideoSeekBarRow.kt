@@ -95,7 +95,8 @@ internal fun VideoSeekBarRow(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                // 底部留白略大于顶部：与系统手势条之间多一分呼吸感
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {

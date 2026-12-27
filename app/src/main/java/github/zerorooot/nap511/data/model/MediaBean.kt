@@ -57,7 +57,11 @@ data class VideoAttributeBean(
     /** 是否开启 Seek 进度预览（随 Intent 快照下发，播放中改变设置不影响当前播放，下次打开生效） */
     val seekPreview: Boolean = true,
     /** 退到桌面自动进入画中画（随 Intent 快照下发，仅 Compose 视频页消费，下次打开生效） */
-    val pipAuto: Boolean = false
+    val pipAuto: Boolean = false,
+    /** 主题颜色模式（随 Intent 快照下发，与设置「主题颜色模式」同口径；播放中改设置不影响当前播放页） */
+    val themeMode: String = "跟随系统",
+    /** 应用动态配色（随 Intent 快照下发，对应设置「应用动态配色」开关） */
+    val themeDynamicColor: Boolean = true
 )
 
 @Immutable

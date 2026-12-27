@@ -343,7 +343,7 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
         },
         SettingEntry(
             "新版视频页面",
-            "开启后视频页使用全新 Compose 控制页（下次打开视频页生效）；关闭使用经典播放器页"
+            "开启后使用新版 Compose 播放器，关闭则回退至经典 XML 页面（下次播放生效，XML 页面将于下版本移除）"
         ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,

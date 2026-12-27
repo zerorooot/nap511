@@ -18,12 +18,6 @@ object VideoUiColors {
 
     /** 青 accent：充电指示/撤回等操作强调 */
     val ACCENT = Color(0xFF80CBC4)
-
-    /** 80% 白：电量胶囊文字 */
-    val WHITE_80 = Color(0xCCFFFFFF)
-
-    /** 40% 黑：电量胶囊底 */
-    val BLACK_40 = Color(0x66000000)
 }
 
 object VideoTiming {

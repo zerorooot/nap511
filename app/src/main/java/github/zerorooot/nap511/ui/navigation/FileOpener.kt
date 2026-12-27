@@ -381,7 +381,10 @@ class FileOpener(
             videoRepeatMode = settings.videoRepeatMode,
             seekPreview = settings.videoSeekPreview,
             // 退桌面自动小窗随快照下发：播放中改设置不影响当前播放，下次打开生效
-            pipAuto = settings.videoPipAuto
+            pipAuto = settings.videoPipAuto,
+            // 主题配色随快照下发：与 MainActivity 同口径，播放页弹窗背景跟随全局主题
+            themeMode = settings.themeMode,
+            themeDynamicColor = settings.dynamicColorEnabled
         )
         val launchVideoParams = LaunchVideoParams(
             videoInfo = video,

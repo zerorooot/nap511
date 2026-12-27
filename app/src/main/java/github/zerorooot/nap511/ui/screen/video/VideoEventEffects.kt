@@ -1,10 +1,15 @@
 package github.zerorooot.nap511.ui.screen.video
 
+import android.graphics.Color
+import android.widget.ProgressBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.isVisible
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerEvent
+import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.network.client.VideoErrorMapper
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.activity.helper.OrientationCoordinator
@@ -83,6 +88,15 @@ internal fun VideoPlayerEventEffects(
                         viewModel.onRealVideoDimensionsLoaded(
                             p.currentVideoWidth, p.currentVideoHeight, 0
                         )
+                        // GSY 自带底部进度条（默认蓝色、贴底全宽）与 Compose VideoSeekBarRow
+                        // 及其缓冲指示重复，新纯 Compose 页隐藏之（旧 View 页保留原样）。
+                        // 注意：hideAllWidget() 会在控制视图每次自动隐藏时把它翻回 VISIBLE，
+                        // 单次 GONE 会输掉竞争；故同时换透明 drawable——库只翻 visibility、
+                        // 从不重置 drawable，翻回 VISIBLE 也画不出任何东西
+                        p.findViewById<ProgressBar>(R.id.bottom_progressbar)?.apply {
+                            isVisible = false
+                            progressDrawable = Color.TRANSPARENT.toDrawable()
+                        }
                     }
                 }
 

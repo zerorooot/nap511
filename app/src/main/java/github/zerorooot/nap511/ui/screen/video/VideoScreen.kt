@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +49,7 @@ import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSurface
 import com.shuyu.gsyvideoplayer.compose.native_.gsyGestureControl
 import com.shuyu.gsyvideoplayer.compose.native_.rememberGSYPlayerController
 import com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleStyle
+import com.shuyu.gsyvideoplayer.utils.GSYVideoType
 import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoControlView
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoView
@@ -360,15 +364,25 @@ fun VideoScreen(
             )
             }
 
-        // 控制层与进度条同层级、随控显隐（不再常驻）；safeDrawing 上/下 insets
-        // 避让刘海/状态栏与导航栏（同旧 VideoActivity 顶栏避让语义），视频画面保持全屏不垫边
+        // 控制层与进度条同层级、随控显隐（不再常驻）；视频画面保持全屏不垫边。
+        // 顶栏避让对齐旧 VideoActivity 语义且用「常量」insets：竖屏按忽略可见性的
+        // statusBars/cutout 高度避让刘海，横屏 top 恒 0（仅避底部导航栏）——
+        // safeDrawing 对系统栏可见性敏感，sheet 的 Popup 子窗口唤出状态栏时
+        // top inset 会从 0 跳变为状态栏高度，导致顶栏下移。
         // 显隐无动画（即时响应点击）；PIP 窗内与锁定态不渲染控制层
         if (controlsVisible && !locked && !pipActive) {
+            val controlsInsets = if (isCurrentlyLandscape()) {
+                WindowInsets.navigationBars
+            } else {
+                WindowInsets.statusBarsIgnoringVisibility
+                    .union(WindowInsets.displayCutout)
+                    .union(WindowInsets.navigationBars)
+            }
             Box(
                 Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
+                        controlsInsets.only(
                             WindowInsetsSides.Top + WindowInsetsSides.Bottom
                         )
                     )
@@ -467,8 +481,8 @@ fun VideoScreen(
                 onAspect = { i ->
                     aspectIndex = i
                     val types = intArrayOf(0, 1, 2, 3, 4)
-                    controller.withHost { p ->
-                        com.shuyu.gsyvideoplayer.utils.GSYVideoType.setShowType(types[i])
+                    controller.withHost {
+                        GSYVideoType.setShowType(types[i])
                     }
                     controller.changeTextureViewShowType()
                     sheet = null

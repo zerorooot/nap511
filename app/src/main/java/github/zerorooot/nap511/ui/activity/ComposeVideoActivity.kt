@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -30,6 +31,7 @@ import github.zerorooot.nap511.ui.dialog.awaitVerification
 import github.zerorooot.nap511.ui.player.PlayerPickerHolder
 import github.zerorooot.nap511.ui.screen.video.PipControlHolder
 import github.zerorooot.nap511.ui.screen.video.VideoScreen
+import github.zerorooot.nap511.ui.theme.Nap511Theme
 import github.zerorooot.nap511.ui.viewmodel.VideoUiEvent
 import github.zerorooot.nap511.ui.viewmodel.VideoViewModel
 import kotlinx.coroutines.launch
@@ -121,19 +123,29 @@ class ComposeVideoActivity : ComponentActivity() {
         pip.register()
 
         setContent {
-            VideoScreen(
-                params = launchVideoParams,
-                viewModel = viewModel,
-                orientation = orientation,
-                toastProvider = toastProvider,
-                captchaHolder = captchaHolder,
-                playerPicker = playerPicker,
-                launchExternalVideo = ::launchExternalVideo,
-                finishWithResult = ::finishWithResult,
-                enterPip = { pip.enterPip() },
-                pipActive = pipActive.value,
-                pipHolder = pipHolder,
-            )
+            // 主题配色走启动快照（FileOpener 分派时读取，与 MainActivity 同口径），
+            // 使本页弹窗（VideoSheets 五个面板）背景色跟随全局主题 token
+            val themeAttribute = launchVideoParams.videoAttribute
+            val darkTheme = when (themeAttribute.themeMode) {
+                "亮色模式" -> false
+                "暗色模式" -> true
+                else -> isSystemInDarkTheme()
+            }
+            Nap511Theme(dynamicColor = themeAttribute.themeDynamicColor, darkTheme = darkTheme) {
+                VideoScreen(
+                    params = launchVideoParams,
+                    viewModel = viewModel,
+                    orientation = orientation,
+                    toastProvider = toastProvider,
+                    captchaHolder = captchaHolder,
+                    playerPicker = playerPicker,
+                    launchExternalVideo = ::launchExternalVideo,
+                    finishWithResult = ::finishWithResult,
+                    enterPip = { pip.enterPip() },
+                    pipActive = pipActive.value,
+                    pipHolder = pipHolder,
+                )
+            }
         }
     }
 

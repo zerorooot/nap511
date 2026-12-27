@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -147,23 +149,31 @@ fun ControlButton(
                         tint = tint,
                         modifier = Modifier.size(20.dp)
                     )
-                    Text(badge, color = tint, fontSize = 9.sp)
+                    // lineHeight 显式钉死：不依赖主题默认文本样式的行高，避免图标与小字被撑开
+                    Text(badge, color = tint, fontSize = 9.sp, lineHeight = 10.sp)
                 }
             }
         }
     }
 }
 
+/** 时间/电量胶囊文本：统一一档字号字重，两段信息读作一个整体标签而非零碎小字 */
+private val PillTextSize = 12.sp
+private val PillTextWeight = FontWeight.Medium
+
 /**
- * 时间+电量胶囊（顶栏右侧）：深色半透玻璃底（亮/暗画面下均高对比），
- * 时间 medium 字重 + 电池图标/百分比（充电态青色）（数据源同旧 MyGSYVideoPlayer:286-306）。
+ * 时间+电量胶囊（顶栏右侧）：与标题胶囊/圆形按钮同一套磨砂白语言（WHITE_40 底），
+ * 作为「状态标签」与旁边「操作按钮」分工；时间/电量统一一档字号字重与纯白前景，
+ * 读起来是一个不可分割的整体；充电态青色、低电量（<20% 且未充电）柔红
+ * （数据源同旧 MyGSYVideoPlayer:286-306）。
  */
 @Composable
 private fun BatteryTimePill(modifier: Modifier = Modifier) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var timeText by remember { mutableStateOf("") }
     var batteryText by remember { mutableStateOf("") }
     var charging by remember { mutableStateOf(false) }
+    var lowBattery by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -174,29 +184,50 @@ private fun BatteryTimePill(modifier: Modifier = Modifier) {
                         BatteryManager.BATTERY_STATUS_CHARGING
                 val pct = if (scale > 0) level * 100 / scale else 100
                 batteryText = "$pct%"
+                lowBattery = pct < 20
             }
             timeText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             kotlinx.coroutines.delay(1000.milliseconds)
         }
     }
+    val batteryTint = when {
+        charging -> VideoUiColors.ACCENT
+        lowBattery -> Color(0xFFEF9A9A)
+        else -> Color.White
+    }
     Row(
         modifier
-            .background(VideoUiColors.BLACK_40, CircleShape)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .background(VideoUiColors.WHITE_40, CircleShape)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // 时间/电量同档字号字重 + 同色前景，两者读作一个整体标签
         Text(
-            timeText, color = Color.White, fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            timeText,
+            color = Color.White,
+            fontSize = PillTextSize,
+            fontWeight = PillTextWeight,
+        )
+        // 时间/电量分组间的细弱分隔线（白底上微亮，不抢视觉）
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(12.dp)
+                .background(Color.White.copy(alpha = 0.5f), CircleShape),
         )
         Icon(
             if (charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
             contentDescription = "电量",
-            tint = if (charging) VideoUiColors.ACCENT else VideoUiColors.WHITE_80,
+            tint = batteryTint,
             modifier = Modifier.size(14.dp),
         )
-        Text(batteryText, color = VideoUiColors.WHITE_80, fontSize = 12.sp)
+        Text(
+            batteryText,
+            color = Color.White,
+            fontSize = PillTextSize,
+            fontWeight = PillTextWeight,
+        )
     }
 }
 
@@ -237,12 +268,12 @@ fun VideoControlsOverlay(
             Spacer(Modifier.width(8.dp))
             // 横屏标题定宽胶囊；竖屏标题随剩余宽度收缩（防截断）
             Box(
-                if (isLandscape) Modifier.widthIn(max = 260.dp)
+                if (isLandscape) Modifier.widthIn(max = 360.dp)
                 else Modifier.weight(1f),
             ) {
                 Box(
                     Modifier
-                        .widthIn(max = 260.dp)
+                        .widthIn(max = 360.dp)
                         .background(VideoUiColors.WHITE_40, CircleShape)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
@@ -349,8 +380,8 @@ fun VideoControlsOverlay(
             ) {
                 // 高频动作在前（倍速/循环/比例/旋转），实用组在后
                 listOf(
-                    VideoAction.SPEED, VideoAction.REPEAT,
-                    VideoAction.ASPECT, VideoAction.ROTATE_SCREEN, VideoAction.PIP,
+                    VideoAction.ROTATE_SCREEN, VideoAction.SPEED, VideoAction.REPEAT,
+                    VideoAction.ASPECT, VideoAction.PIP,
                 ).forEach { action ->
                     ControlButton(
                         action.icon, action.label,
