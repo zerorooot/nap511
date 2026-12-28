@@ -27,7 +27,9 @@ import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import github.zerorooot.nap511.R;
 import github.zerorooot.nap511.ui.activity.helper.VideoPreviewController;
@@ -135,6 +137,9 @@ public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
     }
 
     // ==================== Seek 进度预览（抽帧与悬浮层逻辑内聚于 VideoPreviewController，视图仅转发） ====================
+
+    /** 切集时现取播放请求头（宿主注入 Cookie + UA；null 时保持原行为） */
+    private Supplier<Map<String, String>> mHeadDataProvider;
 
     private VideoPreviewController mPreviewController;
 
@@ -446,7 +451,17 @@ public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {
         return (mIntrinsicRotation + mCustomRotation) % 360;
     }
 
+    public void setHeadDataProvider(Supplier<Map<String, String>> provider) {
+        mHeadDataProvider = provider;
+    }
+
     public void playNext(String url, String title) {
+        // 115 防盗链：切集必须重新下发 Cookie + UA。
+        // GSY 内核在 pendingHeaders 与 stagedHeaders 均为空时把 mMapHeadData
+        // 清成空 Map，无头请求被 115 判为异常并返回错误体，进而触发
+        // VideoErrorInterceptor → 「视频地址错误」。provider 由宿主注入，
+        // 现取而非缓存首播值（账号 cookie 刷新后自动跟随）。
+        if (mHeadDataProvider != null) setMapHeadData(mHeadDataProvider.get());
         setUp(url, mCache, null, title, true);
         mTitleTextView.setText(title);
         startPlayLogic();

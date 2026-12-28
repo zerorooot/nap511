@@ -288,6 +288,8 @@ class VideoActivity : AppCompatActivity() {
             seekRatio = 10f // 设置滑动手势快进/快退的灵敏比例
             backButton.visibility = View.VISIBLE
             isShowFullAnimation = false // 关闭全屏切换默认动画
+            // 切集补头：playNext 现取 Cookie + UA（115 防盗链），provider 单点复用 playbackHeaders
+            setHeadDataProvider { playbackHeaders() }
 
             // 全屏/旋转屏幕按钮
             fullscreenButton.setOnClickListener {

@@ -487,7 +487,7 @@ private fun SubtitleSheetBody(state: VideoUiState, callbacks: SheetCallbacks) {
 
 // ============================ 列表 ============================
 
-/** 选集网格：自适应列数（手机单列、横屏/平板/折叠屏双列），listVersion 驱动重组合（videoList 非快照状态） */
+/** 选集网格：恒单列（用户要求；平板下变长需滚动），listVersion 驱动重组合（videoList 非快照状态） */
 @Composable
 private fun EpisodeList(
     episodes: List<VideoBean>,
@@ -503,7 +503,7 @@ private fun EpisodeList(
     }
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(minSize = 300.dp),
+        columns = GridCells.Fixed(1),
         modifier = Modifier
             .fillMaxWidth()
             .height(360.dp),

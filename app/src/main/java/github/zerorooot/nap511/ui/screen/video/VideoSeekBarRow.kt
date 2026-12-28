@@ -38,6 +38,10 @@ class VideoSeekBarCallbacks(
     val onInteract: () -> Unit,
     val onPrev: () -> Unit,
     val onNext: () -> Unit,
+    /** 拖动中：目标时刻 + 相对拖起点的增量 + 总时长（与横滑共用 SeekFeedbackOverlay） */
+    val onSeekPreview: (targetMs: Long, deltaMs: Long, durationMs: Long) -> Unit,
+    /** 拖动结束：清除 seek 反馈 */
+    val onSeekPreviewEnd: () -> Unit,
 )
 
 /**
@@ -59,6 +63,8 @@ internal fun VideoSeekBarRow(
     var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
     var previewRatio by remember { mutableFloatStateOf(-1f) }
     var draggingRatio by remember { mutableFloatStateOf(-1f) }
+    /** 本次拖动的起点比例：算「快进了多少」的基准 */
+    var dragStartRatio by remember { mutableFloatStateOf(0f) }
 
     // provider 不捕获入参值——durationProvider 读 stateFlow，
     // urlProvider 为宿主委托 lambda（实时读，切集跟随）
@@ -144,15 +150,26 @@ internal fun VideoSeekBarRow(
                 Slider(
                     state = seekSliderState,
                     onValueChange = { v ->
-                        if (draggingRatio < 0f) preview.onStartTracking()   // 首帧激活
+                        // draggingRatio < 0 是「首次进入拖动」的唯一判定点：在此记拖起比例
+                        if (draggingRatio < 0f) {
+                            preview.onStartTracking()
+                            dragStartRatio = v
+                        }
                         draggingRatio = v
                         seekSliderState.value = v
                         preview.onProgressChanged(v)
+                        // Slider 与横滑共用 seek 反馈（目标时刻 + 本次增量）
+                        callbacks.onSeekPreview(
+                            (v * durationMs).toLong(),
+                            ((v - dragStartRatio) * durationMs).toLong(),
+                            durationMs,
+                        )
                         callbacks.onInteract()
                     },
                     onValueChangeFinished = {
                         val v = draggingRatio; draggingRatio = -1f
                         preview.onStopTracking()
+                        callbacks.onSeekPreviewEnd()
                         if (v >= 0f) controller.seekTo((v * durationMs).toLong())
                     },
                 )

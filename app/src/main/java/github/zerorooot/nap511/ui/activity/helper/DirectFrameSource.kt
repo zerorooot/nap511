@@ -10,6 +10,9 @@ import com.elvishew.xlog.XLog
  *
  * [FrameSource] 实现 A：适用于非 HLS URL；HLS 场景见 [HlsFrameSource]。
  * 扩展接缝说明与契约见 [FrameSource] KDoc。
+ *
+ * MMS 网络层不可控（无法限流、取消粒度差），故本管线不做流量收敛；
+ * HLS 是主流场景，流量收敛全部在 [HlsFrameSource] 侧完成。
  */
 class DirectFrameSource(
     /** 抽帧请求头（与播放请求同源：Cookie + User-Agent，115 防盗链必需） */

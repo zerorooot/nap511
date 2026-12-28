@@ -3,7 +3,6 @@ package github.zerorooot.nap511.ui.activity.helper
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.LruCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +12,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * Seek 进度预览悬浮控制器（单一职责：拖动进度条时展示目标位置的画面缩略图）
@@ -22,17 +20,17 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * View 页与 Compose 页共用同一抽帧管线；浮层定位由宿主自行实现。
  *
  * ## 职责分层：本类只管「调度」，帧来源走 [FrameSource] 接缝
- * - 本类：拖动防抖、合并 worker、速度自适应预取、2 秒粒度内存缓存、追踪生命周期；
+ * - 本类：拖动防抖、合并 worker（抽帧并发恒为 1）、帧粒度内存缓存、追踪生命周期；
  * - [FrameSource]：帧从哪来——默认双管线 [HlsFrameSource]（HLS）/ [DirectFrameSource]
  *   （普通直连），按 URL 类型由 [FrameSource.supports] 自动选用。
  *
  * 播放地址经 [urlProvider] 动态读取，切集后自动跟随（Compose 页传 `{ currentUrl }` 委托实时读）。
  *
- * 性能策略（低延迟套件，原样保留）：
+ * 性能策略（请求量优先：预览曾触发 115 风控，故只做「不多下一次」的优化，
+ * 不做「提前多下几片」的投机预取）：
  * - 拖动防抖：[DEBOUNCE_MS] 内的连续回调只取最后一次目标位置抽帧；
  * - 按下预热：onStartTracking 即预热各 [FrameSource]（预拉 Playlist 等），首帧免网络往返；
- * - 滚动预取：沿拖动方向预取前方桶（距离随滑块速度自适应），滑块滑到时缓存直出即时显示；
- * - 内存缓存：按「URL + 2 秒粒度」键控 [LruCache]，同区间往复拖动即时命中；
+ * - 内存缓存：按「URL + 帧粒度」键控 [LruCache]，同区间往复拖动即时命中；
  * - 合并调度：worker 只消费最新目标，抽帧期间新目标自动覆盖旧目标，杜绝取消抖动；
  * - 静默降级：抽帧失败仅不显示预览，绝不影响播放。
  */
@@ -71,30 +69,18 @@ class VideoPreviewController(
     /** 主线程回调：拖拽比例 0..1；null=结束（隐藏浮层） */
     var onDragRatio: ((Float?) -> Unit)? = null
 
-    /** 秒级粒度缩略图内存缓存（12 张 ≈ 12 秒窗口，往返拖动零抽帧） */
+    /** 帧缩略图内存缓存（12 张 × 5 秒粒度 ≈ 60 秒窗口，往返拖动零抽帧） */
     private val frameCache = LruCache<String, Bitmap>(CACHE_SIZE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var tracking = false
     private var workerJob: Job? = null
-    private var prefetchJob: Job? = null
     private var warmJob: Job? = null
     private var pendingRequest: Runnable? = null
 
     /** 待处理最新目标位置：worker 合并消费，抽帧期间新目标自动覆盖旧目标 */
     private var latestTargetMs = -1L
-
-    /** 待预取目标队列：预取 worker 按序消费，天然去抖且支持多桶领先 */
-    private val prefetchQueue = ConcurrentLinkedQueue<Long>()
-
-    /** 滑块速度估计（视频毫秒/真实毫秒，指数平滑）与上一 tick 时刻：驱动自适应预取距离 */
-    private var lastTickAtMs = 0L
-    private var thumbVelocity = 0f
-
-    /** 上一次目标位置与拖动方向（+1 正向 / -1 反向），驱动相邻桶滚动预取 */
-    private var lastTargetMs = -1L
-    private var dragDirection = 0
 
     // ================================================================
     // 由宿主转发的追踪回调（fromUser 过滤留在调用方）
@@ -106,11 +92,6 @@ class VideoPreviewController(
         val url = urlProvider()
         if (url.isEmpty() || durationProvider() <= 0) return
         tracking = true
-        lastTargetMs = -1
-        dragDirection = 0
-        lastTickAtMs = 0
-        thumbVelocity = 0f
-        prefetchQueue.clear()
         onTrackingStarted?.invoke()
         // 按下即预热数据源（如 HLS 预拉 Playlist 时间轴）：首个防抖 tick 免网络往返
         warmJob?.cancel()
@@ -135,9 +116,7 @@ class VideoPreviewController(
         tracking = false
         pendingRequest?.let(mainHandler::removeCallbacks)
         workerJob?.cancel()
-        prefetchJob?.cancel()
         latestTargetMs = -1L
-        prefetchQueue.clear()
         onDragRatio?.invoke(null)
     }
 
@@ -150,41 +129,24 @@ class VideoPreviewController(
     }
 
     // ================================================================
-    // 内部实现：调度与缓存（原管线原样保留）
+    // 内部实现：调度与缓存（单一 worker 串行消费，抽帧并发恒为 1）
     // ================================================================
 
-    /** 缓存命中即时显示并预取相邻桶；未命中则交给合并 worker 后台抽帧 */
+    /** 缓存命中即时显示；未命中则交给合并 worker 后台抽帧 */
     private fun requestFrame(positionMs: Long) {
         val url = urlProvider()
         if (url.isEmpty()) return
-        val duration = durationProvider()
-        // 拖动方向与速度估计：速度（视频毫秒/真实毫秒）决定预取领先距离，
-        // 快拖时预取落到滑块前方而非身后，消除「预取追不上滑块」的空窗
-        val now = SystemClock.uptimeMillis()
-        if (lastTargetMs >= 0 && positionMs != lastTargetMs) {
-            dragDirection = if (positionMs > lastTargetMs) 1 else -1
-            if (lastTickAtMs > 0) {
-                val dtMs = now - lastTickAtMs
-                if (dtMs > 0) {
-                    val instant = (positionMs - lastTargetMs).toFloat() / dtMs
-                    thumbVelocity =
-                        if (thumbVelocity == 0f) instant else 0.7f * thumbVelocity + 0.3f * instant
-                }
-            }
-        }
-        lastTickAtMs = now
-        lastTargetMs = positionMs
         val key = "$url@${positionMs / FRAME_GRANULARITY_MS}"
         frameCache.get(key)?.let {
             showFrame(it)
-            prefetchAdjacent(url, positionMs, duration)
             return
         }
         // 缓存未命中：通知宿主清除旧帧（浮层切 loading），杜绝旧图冒充新位置
         onFrameLoading?.invoke()
         // 合并调度：只登记最新目标并唤醒 worker，抽帧期间新目标覆盖旧目标。
         // 彻底杜绝「每 tick 取消重开」抖动——旧方案下单帧永远跑不完被反复取消，
-        // 上屏帧恒落后一个完整管线周期，预取也因从未成功而形同虚设
+        // 上屏帧恒落后一个完整管线周期。
+        // 单一 worker 天然串行 = 抽帧并发恒为 1，无需额外信号量限流
         latestTargetMs = positionMs
         if (workerJob?.isActive != true) {
             workerJob = scope.launch(Dispatchers.IO) {
@@ -200,36 +162,6 @@ class VideoPreviewController(
                 }
             }
         }
-        // 预取与 worker 并行：沿拖动方向领先滑块
-        prefetchAdjacent(url, positionMs, duration)
-    }
-
-    /** 沿拖动方向投机预取前方 [PREFETCH_BUCKETS] 个桶（距离随滑块速度自适应）：
-     * 预取命中后滑块到达即零延迟显示；队列化投递天然去抖，不重启协程 */
-    private fun prefetchAdjacent(url: String, positionMs: Long, duration: Long) {
-        if (!tracking || dragDirection == 0) return
-        // 自适应领先距离 ≈ 速度 × 预估管线延迟，夹在 [1 桶, 上限] 区间
-        val leadMs = (thumbVelocity * PREFETCH_LATENCY_MS)
-            .toLong().coerceIn(FRAME_GRANULARITY_MS, MAX_PREFETCH_LEAD_MS)
-        for (bucket in 0 until PREFETCH_BUCKETS) {
-            val targetMs = positionMs + dragDirection * (leadMs + bucket * FRAME_GRANULARITY_MS)
-            if (targetMs !in 0..<duration) continue
-            if (frameCache.get("$url@${targetMs / FRAME_GRANULARITY_MS}") != null) continue
-            if (prefetchQueue.size >= PREFETCH_QUEUE_MAX) break
-            prefetchQueue.offer(targetMs)
-        }
-        if (prefetchQueue.isEmpty()) return
-        if (prefetchJob?.isActive != true) {
-            prefetchJob = scope.launch(Dispatchers.IO) {
-                while (tracking) {
-                    val target = prefetchQueue.poll() ?: break
-                    val key = "$url@${target / FRAME_GRANULARITY_MS}"
-                    if (frameCache.get(key) == null) {
-                        extractFrame(url, target)?.let { frameCache.put(key, it) }
-                    }
-                }
-            }
-        }
     }
 
     /** 经 [FrameSource] 接缝抽帧：按 URL 类型取第一个匹配数据源，无匹配或失败返回 null */
@@ -241,23 +173,12 @@ class VideoPreviewController(
     }
 
     companion object {
-        /** 拖动防抖窗口：连续拖动时每 60ms 最多发起一次抽帧请求 */
-        private const val DEBOUNCE_MS = 60L
+        /** 拖动防抖窗口：连续拖动时每 120ms 最多发起一次抽帧请求 */
+        private const val DEBOUNCE_MS = 120L
 
-        /** 预取距离估计用的管线延迟假设（毫秒）：领先距离 = 滑块速度 × 该值 */
-        private const val PREFETCH_LATENCY_MS = 800L
-
-        /** 自适应预取领先距离上限：8 秒 */
-        private const val MAX_PREFETCH_LEAD_MS = 8000L
-
-        /** 每次 tick 预取的桶数：覆盖转向后的连续落点 */
-        private const val PREFETCH_BUCKETS = 2
-
-        /** 预取队列容量上限：限制后台流量，防长时间拖动无限堆积 */
-        private const val PREFETCH_QUEUE_MAX = 4
-
-        /** 缓存粒度：同一 2 秒区间内复用同一帧，提高往返拖动命中率 */
-        private const val FRAME_GRANULARITY_MS = 2000L
+        /** 缓存粒度：同一 5 秒区间内复用同一帧。预览图仅 160dp 宽，5s 粒度肉眼无差，
+         * 抽帧次数比 2s 粒度降约 60% */
+        private const val FRAME_GRANULARITY_MS = 5000L
 
         private const val CACHE_SIZE = 12
     }

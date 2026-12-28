@@ -12,6 +12,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
+import androidx.core.net.toUri
+import androidx.core.graphics.scale
 
 /**
  * HLS（.m3u8）抽帧管线：OkHttp 拉取 Playlist → 定位目标分片 → 下载 → MMS 本地抽帧。
@@ -26,6 +28,8 @@ import java.util.concurrent.TimeUnit
  * - 时间轴 TTL 缓存：拖动期间只拉一次 Playlist，避免重复请求触发 115 风控；
  * - 最低带宽变体优先：预览仅需小图，低码率分片下载与解码更快；
  * - 分片持有复用：连续目标点落在同一分片时免下载，仅付解码成本；
+ * - 分片磁盘缓存：跨拖动会话复用已下载分片（token 无关键），二次拖同一集零网络；
+ * - 预览帧降采样：抽出的位图立即缩到预览宽度，LruCache 内存降约 90%；
  * - 双重检查持有 + 延时删除：并发双下载安全，临时文件无竞态。
  *
  * 扩展接缝说明与契约见 [FrameSource] KDoc。
@@ -43,6 +47,11 @@ class HlsFrameSource(
 
     /** 时间轴缓存条目（切集后 Playlist 地址变化自动失效） */
     private var timelineCache: TimelineCacheEntry? = null
+
+    /** 分片磁盘缓存目录：与 held 临时文件（cacheDir 根下）分开，故 release 需两条删除路径 */
+    private val segmentCacheDir by lazy {
+        File(cacheDir, SEGMENT_CACHE_DIR_NAME).apply { if (!exists()) mkdirs() }
+    }
 
     /** 当前持有的已下载分片：连续目标点多落在同一分片，复用时免下载仅付解码成本 */
     private var heldSegment: HeldSegment? = null
@@ -63,12 +72,20 @@ class HlsFrameSource(
         resolveTimeline(url)
     }
 
+    /**
+     * 释放：清空时间轴、held 分片与整个磁盘缓存目录。
+     *
+     * 先由调用方 stopTracking 取消 worker，但已在 [getFrameAtTime] 阻塞的调用不受协程取消影响，
+     * 删正被打开的文件只会让该次抽帧静默失败，无崩溃。
+     * 两条删除路径各有其址（held 临时文件在 cacheDir 根、缓存在子目录），并非重复。
+     */
     override fun release() {
         timelineCache = null
         synchronized(heldLock) {
             heldSegment?.file?.delete()
             heldSegment = null
         }
+        segmentCacheDir.deleteRecursively()
     }
 
     // ================================================================
@@ -142,7 +159,11 @@ class HlsFrameSource(
                     // 相对分片地址必须按 Playlist 基址解析为绝对地址
                     val resolved = playlistUrl.toHttpUrlOrNull()?.resolve(line)
                     if (resolved != null) {
-                        segments.add(HlsSegment(accumulatedMs, durationMs, resolved.toString()))
+                        // 下标即天然分片序号（add 前的 size）
+                        val cacheKey = segmentCacheKey(playlistUrl, segments.size)
+                        segments.add(
+                            HlsSegment(accumulatedMs, durationMs, resolved.toString(), cacheKey)
+                        )
                         accumulatedMs += durationMs
                     }
                     pendingDurationSec = -1.0
@@ -180,38 +201,25 @@ class HlsFrameSource(
     // 分片下载与本地抽帧
     // ================================================================
 
-    /** 分片时间轴 → 下载覆盖目标时刻的分片 → MMS 本地按片内偏移抽帧 */
+    /** 分片时间轴 → 取/下载覆盖目标时刻的分片 → MMS 本地按片内偏移抽帧 */
     private fun extractFromSegment(segments: List<HlsSegment>, positionMs: Long): Bitmap? {
         val segment = segments.firstOrNull {
             positionMs in it.startMs until it.startMs + it.durationMs
         } ?: segments.last()
 
-        // 分片复用：拖动中连续目标点多落在同一分片，命中即免下载仅付解码成本
+        // 取文件顺序：held（同 cacheKey 命中，免磁盘 I/O）→ 磁盘缓存（跨会话复用）→ 下载
         val held = synchronized(heldLock) { heldSegment }
-        val segmentFile = if (held != null && held.segment.url == segment.url) {
-            held.file
-        } else {
-            // 独立临时文件：被取消的旧任务其同步下载不立即终止，
-            // 共享文件名会被旧任务的 delete 竞态删除（does not exist）
-            val fresh = File.createTempFile(SEGMENT_FILE_PREFIX, ".ts", cacheDir)
-            if (!runCatching { downloadSegment(segment.url, fresh) }.getOrDefault(false)) {
-                fresh.delete()
-                return null
+        val cachedFile = segmentCacheFile(segment)
+        val segmentFile = when {
+            held != null && held.segment.cacheKey == segment.cacheKey -> held.file
+            cachedFile.exists() -> {
+                // 缓存文件不登记 held：它归 segmentCacheDir 生命周期管，
+                // 卷进 deleteLater/release 会误删跨会话共享的缓存
+                XLog.d("HlsFrameSource: 分片磁盘命中 ${segment.cacheKey}")
+                cachedFile
             }
-            // 双重检查接管持有：并发双下载时后到者复用先到者的文件并丢弃自己的，
-            // 被替换的旧分片延时释放（给在途 MMS 打开留安全窗口）
-            val replaced = synchronized(heldLock) {
-                val existing = heldSegment
-                if (existing != null && existing.segment.url == segment.url) {
-                    fresh.delete()
-                    existing
-                } else {
-                    heldSegment = HeldSegment(fresh, segment)
-                    existing?.also { deleteLater(it.file) }
-                    heldSegment!!
-                }
-            }
-            replaced.file
+
+            else -> downloadNewSegment(segment) ?: return null
         }
 
         return runCatching {
@@ -221,12 +229,17 @@ class HlsFrameSource(
                 // 片内偏移 = 目标时刻 - 分片起始时刻
                 val offsetUs = (positionMs - segment.startMs) * 1000
                 // TS 分片以关键帧开头；CLOSEST_SYNC 未命中时逐级降级
-                retriever.getFrameAtTime(offsetUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                val frame = retriever.getFrameAtTime(
+                    offsetUs,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                )
                     ?: retriever.getFrameAtTime(
                         offsetUs,
                         MediaMetadataRetriever.OPTION_PREVIOUS_SYNC
                     )
-                    ?: retriever.getFrameAtTime()
+                    ?: retriever.frameAtTime
+                // 降采样：预览仅 160dp 宽，320px 已足够 @2x 屏
+                frame?.let { downsample(it) }
             } finally {
                 runCatching { retriever.release() }
                 // 注意：不在此删除 segmentFile——它是当前持有分片，供后续目标点复用
@@ -236,14 +249,59 @@ class HlsFrameSource(
         }.getOrNull()
     }
 
-    /** 下载分片至临时文件（携带播放同源请求头） */
+    /**
+     * 下载新分片：先落磁盘缓存（跨会话复用），再登记为 held。
+     * 返回 held 文件路径；下载失败返回 null。
+     */
+    private fun downloadNewSegment(segment: HlsSegment): File? {
+        // 独立临时文件：被取消的旧任务其同步下载不立即终止，
+        // 共享文件名会被旧任务的 delete 竞态删除（does not exist）
+        val fresh = File.createTempFile(SEGMENT_FILE_PREFIX, ".ts", cacheDir)
+        if (!downloadSegment(segment.url, fresh)) {
+            fresh.delete()
+            return null
+        }
+        // 落盘缓存：复制一份而非改名——held 临时文件必须留在 cacheDir 根下，
+        // 与缓存子目录分址，release() 的两条删除路径才各管其址
+        val cacheFile = segmentCacheFile(segment)
+        runCatching { fresh.copyTo(cacheFile, overwrite = true) }.onFailure {
+            XLog.w("HlsFrameSource: 分片缓存落盘失败，本次仅用临时文件")
+        }
+        // 双重检查接管持有：并发双下载时后到者复用先到者的文件并丢弃自己的，
+        // 被替换的旧分片延时释放（给在途 MMS 打开留安全窗口）
+        val replaced = synchronized(heldLock) {
+            val existing = heldSegment
+            if (existing != null && existing.segment.cacheKey == segment.cacheKey) {
+                fresh.delete()
+                existing
+            } else {
+                heldSegment = HeldSegment(fresh, segment)
+                existing?.also { deleteLater(it.file) }
+                heldSegment!!
+            }
+        }
+        return replaced.file
+    }
+
+    /**
+     * 下载分片至临时文件（携带播放同源请求头）。
+     *
+     * 403 双重自愈：① token 过期 → 清空时间轴强制重拉 Playlist；
+     * ② 已缓存分片可能指向过期资源 → 一并清掉，下次重下。
+     * 失效模式从「串图」降级为「偶尔不命中」。
+     */
     private fun downloadSegment(url: String, target: File): Boolean {
         httpClient.newCall(newRequest(url)).execute().use { resp ->
             if (!resp.isSuccessful) {
                 XLog.w(
                     "HlsFrameSource: 分片响应 code=${resp.code} " +
-                            "host=${Uri.parse(url).host}"
+                            "host=${url.toUri().host}"
                 )
+                if (resp.code == 403) {
+                    timelineCache = null
+                    segmentCacheDir.listFiles()?.forEach { it.delete() }
+                    XLog.w("HlsFrameSource: 403 已清空时间轴与分片缓存")
+                }
                 return false
             }
             resp.body.byteStream().use { input ->
@@ -251,6 +309,19 @@ class HlsFrameSource(
             }
             return true
         }
+    }
+
+    /** 分片缓存文件名：`seg_{cacheKey}.ts`（cacheKey 本身可读，可直接看出哪视频哪一段） */
+    private fun segmentCacheFile(segment: HlsSegment): File =
+        File(segmentCacheDir, "seg_${segment.cacheKey}.ts")
+
+    /** 抽出的帧降采样到 [PREVIEW_WIDTH] 宽并回收原图：预览仅 160dp，1080p 原图是纯浪费 */
+    private fun downsample(bitmap: Bitmap): Bitmap {
+        if (bitmap.width <= PREVIEW_WIDTH) return bitmap
+        val scaled =
+            bitmap.scale(PREVIEW_WIDTH, bitmap.height * PREVIEW_WIDTH / bitmap.width, false)
+        if (scaled != bitmap) bitmap.recycle()
+        return scaled
     }
 
     /** 延时删除被替换的旧分片文件：在途 MMS 按路径打开需安全窗口（POSIX unlink 对已打开 fd 安全） */
@@ -262,7 +333,19 @@ class HlsFrameSource(
     // 内部数据结构与常量
     // ================================================================
 
-    private class HlsSegment(val startMs: Long, val durationMs: Long, val url: String)
+    /**
+     * 分片时间轴条目。
+     *
+     * [cacheKey] 是「Playlist 文件名 + 分片下标」：115 分片地址带短效 token，
+     * 用整串 URL 作缓存键则 Playlist 重拉后全部失配、命中率恒为 0。
+     * 这两个成分都不含 token，跨重拉稳定，且零哈希、零碰撞、文件名可读。
+     */
+    private class HlsSegment(
+        val startMs: Long,
+        val durationMs: Long,
+        val url: String,
+        val cacheKey: String,
+    )
 
     /** 时间轴缓存条目：media Playlist 地址 + 解析时刻 + 分片时间轴 */
     private class TimelineCacheEntry(
@@ -286,5 +369,27 @@ class HlsFrameSource(
 
         /** 被替换旧分片文件的延时释放窗口 */
         private const val SEGMENT_DELETE_DELAY_MS = 5_000L
+
+        /** 分片磁盘缓存目录名（cacheDir 子目录，与 held 临时文件分址） */
+        private const val SEGMENT_CACHE_DIR_NAME = "hls_frame"
+
+        /** 预览帧降采样目标宽度：160dp 浮层 @2x 屏刚好 */
+        private const val PREVIEW_WIDTH = 320
     }
+}
+
+/**
+ * 分片磁盘缓存键：`{Playlist 文件名}_{分片下标}`。
+ *
+ * 为何不用分片 URL 作键：115 分片地址带短效 token（在 query 或 path 皆有可能），
+ * Playlist 重拉后 URL 变 → 以 URL 为键的持久缓存命中率恒为 0。
+ * 这两个成分都与 token 无关，且天然按视频（pickCode 唯一）与分片（下标单调）隔离。
+ *
+ * 独立成纯函数以便单测覆盖；实现处只负责拼文件名。
+ */
+internal fun segmentCacheKey(playlistUrl: String, index: Int): String {
+    // 取 path 末段作文件名成分：走 OkHttp 解析（query/fragment 天然不入 pathSegments），
+    // 手剥 '?' 再截 path 会被 "https://" 的斜杠骗过，取到目录名而非文件名
+    val fileName = playlistUrl.toHttpUrlOrNull()?.pathSegments?.lastOrNull().orEmpty()
+    return "${fileName}_$index"
 }

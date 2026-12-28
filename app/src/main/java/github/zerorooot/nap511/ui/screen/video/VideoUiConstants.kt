@@ -20,6 +20,12 @@ object VideoUiColors {
     val ACCENT = Color(0xFF80CBC4)
 }
 
+/** 手势参数收口（与色值/时长同理，避免魔法值散落各文件） */
+object VideoGesture {
+    /** 横滑灵敏度倍率：0.5f = 两屏宽拖完全片时长（库原生为一屏宽 = 全时长） */
+    const val SEEK_SCALE_FACTOR = 0.5f
+}
+
 object VideoTiming {
     /** 控制层自动隐藏窗口 */
     const val CONTROLS_AUTO_HIDE_MS = 3500L

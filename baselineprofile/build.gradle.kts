@@ -87,9 +87,15 @@ fun hasConnectedPhysicalDevice(): Boolean {
         System.getenv("ANDROID_SDK_ROOT"),
     ).filterNotNull().first()
     val adbPath = File(sdkDir, "platform-tools/adb").absolutePath
-    return providers.exec {
+    // ignoreExitValue：adb 在 server 未启动/USB 瞬时异常等情况下会以非零码退出，
+    // 但 stdout 仍可能带有效设备列表；默认 exec 遇非零码直接抛异常，
+    // 会让整个构建在配置期失败（连普通编译都被连坐）。设备检测只是优化项，
+    // 探测失败应降级为「无真机」走 GMD 模拟器，而非阻断构建。
+    val devicesText = providers.exec {
         commandLine(adbPath, "devices")
-    }.standardOutput.asText.get().lineSequence()
+        isIgnoreExitValue = true
+    }.standardOutput.asText.map { it }.get()
+    return devicesText.lineSequence()
         .drop(1) // 跳过 "List of devices attached" 头行
         .any { line ->
             val parts = line.trim().split(Regex("\\s+"))

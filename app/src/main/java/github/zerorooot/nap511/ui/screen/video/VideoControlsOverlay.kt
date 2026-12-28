@@ -58,8 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureType
-import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayState
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSnapshot
@@ -419,11 +417,4 @@ fun VideoControlsOverlay(
             }
         }
     }
-}
-
-internal fun gestureToastText(g: GSYGestureUpdate): String = when (g.type) {
-    GSYGestureType.Volume -> "音量 ${(g.progress * 100).toInt()}%"
-    GSYGestureType.Brightness -> "亮度 ${(g.progress * 100).toInt()}%"
-    GSYGestureType.Progress -> "拖动至 ${formatTimeMs(g.seekTimeMs)} / ${formatTimeMs(g.durationMs)}"
-    GSYGestureType.None -> ""
 }

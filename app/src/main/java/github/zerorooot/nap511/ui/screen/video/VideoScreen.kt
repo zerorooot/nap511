@@ -7,14 +7,13 @@ import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
@@ -23,8 +22,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -126,16 +128,32 @@ fun VideoScreen(
     var unlockVisible by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var gestureToast by remember { mutableStateOf<GSYGestureUpdate?>(null) }
-    var snack by remember { mutableStateOf<SnackMsg?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    /** 双击跳变后构造合成 Progress 反馈（toast+细条；不触发预览） */
-    fun seekFeedback(deltaMs: Long) {
+    /**
+     * 全部移出的自退凭据：null = 无待退；非 null 时 [autoExitEffect] 倒计时，
+     * 撤回/退页置 null 即取消。**退页语句只存在于该 Effect 一处**。
+     */
+    var autoExit by remember { mutableStateOf<Long?>(null) }
+
+    /** seek 反馈（横滑/Slider/双击共用单一出口渲染，见 SeekFeedbackOverlay） */
+    var seekFeedback by remember { mutableStateOf<SeekFeedback?>(null) }
+
+    /** seek 反馈自动清除：与手势 toast 同窗口（连续更新重置计时） */
+    LaunchedEffect(seekFeedback) {
+        if (seekFeedback != null) {
+            delay(VideoTiming.FEEDBACK_HOLD_MS.milliseconds)
+            seekFeedback = null
+        }
+    }
+
+    /** 双击跳变：先 seek 再写反馈（不触发预览抽帧） */
+    fun seekFeedbackMs(deltaMs: Long) {
         controller.seekRelative(deltaMs)
         val st = controller.stateFlow.value
         val dur = st.duration.coerceAtLeast(0L)
-        gestureToast = GSYGestureUpdate(
-            GSYGestureType.Progress, 0f,
-            (st.currentPosition + deltaMs).coerceIn(0L, dur), dur)
+        val target = (st.currentPosition + deltaMs).coerceIn(0L, dur)
+        seekFeedback = SeekFeedback(target, dur, deltaMs)
     }
 
     fun playbackHeaders(): HashMap<String, String> = hashMapOf(
@@ -219,6 +237,26 @@ fun VideoScreen(
         }
     }
 
+    /**
+     * 弹出移出提示。**绝不触发退页**（退页只在 [autoExit] 的 LaunchedEffect 一处）——
+     * 这条不变量靠函数边界保证，内联到调用处就无法一眼确认。
+     *
+     * duration 用 Indefinite：库枚举无法表达业务的 3000ms，真实时长由 autoExit 的 Effect 控。
+     * onUndo 非空即带「撤回」按钮，其副作用在 ActionPerformed 时执行。
+     */
+    fun showDiscardSnack(message: String, onUndo: (() -> Unit)? = null) {
+        scope.launch {
+            // 顶替旧提示：showSnackbar 内部是 mutex，不先 dismiss 则第二条会排队迟到
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = if (onUndo == null) null else "撤回",
+                duration = SnackbarDuration.Indefinite,
+            )
+            if (result == SnackbarResult.ActionPerformed) onUndo?.invoke()
+        }
+    }
+
     VideoPlayerEventEffects(
         controller = controller, viewModel = viewModel, orientation = orientation,
         captchaHolder = captchaHolder, toastProvider = toastProvider,
@@ -231,16 +269,21 @@ fun VideoScreen(
             onSheetClosed = { sheet = null },
             onEpisodeListChanged = { episodeListVersion++ },
             onShowCaptcha = { showCaptchaDialog() },
-            onSingleDiscarded = { snack = SnackMsg("已移出列表", undo = true) },
+            onSingleDiscarded = {
+                showDiscardSnack("已移出列表") { viewModel.undoDiscard() }
+            },
             onAllDiscarded = { delayMs ->
                 controller.pause()
-                snack = SnackMsg(
-                    "已全部移出列表，${delayMs / 1000}秒后自动退出",
-                    undo = true,
-                    autoExitMs = delayMs
-                )
+                showDiscardSnack("已全部移出列表，${delayMs / 1000}秒后自动退出") {
+                    viewModel.undoDiscard()
+                    autoExit = null   // 撤回即取消倒计时
+                }
+                autoExit = delayMs
             },
-            onDismissSnackbars = { snack = null },
+            onDismissSnackbars = {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                autoExit = null   // 退页前取消倒计时，杜绝二次 back
+            },
             onFinishWithResult = finishWithResult,
             onUserRotate = { orientation.onUserRotate(isCurrentlyLandscape()) },
         ),
@@ -304,13 +347,12 @@ fun VideoScreen(
         }
     }
 
-    // 全部移出自退：仅超时→back；撤回/滑除不退
-    LaunchedEffect(snack) {
-        val s = snack ?: return@LaunchedEffect
-        if (s.autoExitMs != null) {
-            delay(s.autoExitMs.milliseconds)
-            viewModel.back(controller.stateFlow.value.currentPosition)
-        }
+    // 全部移出自退：唯一退页出口。滑除只收起胶囊、不动 autoExit，故倒计时继续、到点仍退页
+    //（与旧页 VideoActivity 的 SWIPE/TIMEOUT 都 performBack 语义一致）
+    LaunchedEffect(autoExit) {
+        val delayMs = autoExit ?: return@LaunchedEffect
+        delay(delayMs.milliseconds)
+        viewModel.back(controller.stateFlow.value.currentPosition)
     }
 
     // back：Sheet 优先关闭；否则存历史退出
@@ -328,18 +370,31 @@ fun VideoScreen(
             Box(
                 Modifier
                     .matchParentSize()
-                    // 锁定后摘除手势层；tap 层保留但改为「唤出解锁按钮」语义
+                    // 库只管纵向（音量/亮度）；横向 seek 与 tap 归本仓单层
+                    // （分两层必现「横滑误触双击」，见 videoSeekAndTapGestures KDoc）
                     .then(
                         if (locked) Modifier
                         else Modifier.gsyGestureControl(
                             controller,
+                            enableSeek = false,
                             onGestureUpdate = { g ->
-                                gestureToast = g
-                                interactionTick++
+                                // enableSeek=false 时库不发 Progress，此处过滤是防御
+                                if (g.type != GSYGestureType.Progress) {
+                                    gestureToast = g
+                                    interactionTick++
+                                }
                             })
                     )
-                    .pointerInput(controller) {
-                        detectTapGestures(
+                    .then(
+                        if (locked) Modifier
+                        else Modifier.videoSeekAndTapGestures(
+                            controller = controller,
+                            scaleFactor = VideoGesture.SEEK_SCALE_FACTOR,
+                            onSeekUpdate = { target, delta, dur ->
+                                seekFeedback = SeekFeedback(target, dur, delta)
+                                interactionTick++
+                            },
+                            onSeekEnd = { controller.seekTo(it) },
                             onTap = {
                                 if (locked) {
                                     unlockVisible = true
@@ -353,15 +408,17 @@ fun VideoScreen(
                             onDoubleTap = { off ->
                                 if (!locked) {
                                     when {
-                                        off.x < windowWidthPx * 0.3f -> seekFeedback(-forwardRewindIncrementMs)
-                                        off.x < windowWidthPx * 0.6f -> controller.togglePlayPause()
-                                        else -> seekFeedback(forwardRewindIncrementMs)
+                                        off.x < windowWidthPx * 0.3f ->
+                                            seekFeedbackMs(-forwardRewindIncrementMs)
+                                        off.x < windowWidthPx * 0.6f ->
+                                            controller.togglePlayPause()
+                                        else -> seekFeedbackMs(forwardRewindIncrementMs)
                                     }
                                     interactionTick++
                                 }
                             },
                         )
-                    }
+                    )
             )
             }
 
@@ -451,6 +508,10 @@ fun VideoScreen(
                             controller.stateFlow.value.currentPosition
                         )
                     },
+                    onSeekPreview = { target, delta, dur ->
+                        seekFeedback = SeekFeedback(target, dur, delta)
+                    },
+                    onSeekPreviewEnd = { seekFeedback = null },
                 ),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
@@ -469,6 +530,7 @@ fun VideoScreen(
         }
 
         VideoFeedbackLayer(gestureToast, snap.currentPosition, snap.duration)
+        seekFeedback?.let { SeekFeedbackOverlay(it) }
 
         VideoSheetsHost(
             sheet = sheet,
@@ -519,38 +581,33 @@ fun VideoScreen(
         CaptchaVideoDialogHost(captchaHolder)
         PlayerPickerHost(playerPicker) { pkg -> launchExternalVideo(pkg) }
 
-        // Snackbar：右下角半透明胶囊（bg_discard_capsule 视觉等价）；滑除仅收起不退
-        snack?.let { s ->
-            Row(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = 120.dp)
-                    .background(Color(0xCC424242), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .pointerInput(s) {
+        // Snackbar：底部居中、锚在控制栏上方（本页无 Scaffold，故手动置入根 Box）
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 96.dp),
+            snackbar = { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = VideoUiColors.BLACK_60,
+                    contentColor = Color.White,
+                    actionColor = VideoUiColors.ACCENT,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.pointerInput(data) {
+                        // M3 Snackbar 本身无滑除能力，滑除是本仓自造交互；
+                        // 沿用原手写实现的 40px 阈值与「滑除即收起」语义
                         detectHorizontalDragGestures { change, drag ->
                             change.consume()
-                            if (abs(drag) > 40f) snack = null
+                            if (abs(drag) > 40f) data.dismiss()
                         }
                     },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(s.message, color = Color.White)
-                if (s.undo) {
-                    TextButton(onClick = { snack = null; viewModel.undoDiscard() }) {
-                        Text("撤回", color = VideoUiColors.ACCENT)
-                    }
-                }
-            }
-        }
+                )
+            },
+        )
     }
 }
-
-private data class SnackMsg(
-    val message: String,
-    val undo: Boolean = false,
-    val autoExitMs: Long? = null,
-)
 
 /**
  * 字幕样式应用：字号/颜色/背景走公开 [StandardGSYVideoPlayer.setSubtitleStyle]；
