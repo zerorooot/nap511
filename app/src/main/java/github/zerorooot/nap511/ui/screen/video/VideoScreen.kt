@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,13 +43,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.shuyu.gsyvideoplayer.GSYVideoManager
-import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureType
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSurface
-import com.shuyu.gsyvideoplayer.compose.native_.gsyGestureControl
 import com.shuyu.gsyvideoplayer.compose.native_.rememberGSYPlayerController
 import com.shuyu.gsyvideoplayer.utils.GSYVideoType
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoView
@@ -69,7 +69,7 @@ import github.zerorooot.nap511.ui.screen.video.foundation.VideoGesture
 import github.zerorooot.nap511.ui.screen.video.foundation.VideoTiming
 import github.zerorooot.nap511.ui.screen.video.gesture.VideoEventCallbacks
 import github.zerorooot.nap511.ui.screen.video.gesture.VideoPlayerEventEffects
-import github.zerorooot.nap511.ui.screen.video.gesture.videoSeekAndTapGestures
+import github.zerorooot.nap511.ui.screen.video.gesture.videoGestures
 import github.zerorooot.nap511.ui.screen.video.overlay.SeekFeedback
 import github.zerorooot.nap511.ui.screen.video.overlay.SeekFeedbackHost
 import github.zerorooot.nap511.ui.screen.video.overlay.VideoAction
@@ -99,6 +99,7 @@ private fun currentAddress(info: VideoInfoBean) = info.videoUrl.ifEmpty { info.d
 
 private fun titleOf(info: VideoInfoBean) = info.fileName
 private const val forwardRewindIncrementMs: Long = 15000L
+
 /**
  * 根组合：controller 生命周期、setUp/切集、事件编排、控制层/Sheet/验证码/Snackbar 编排。
  */
@@ -131,6 +132,11 @@ fun VideoScreen(
 
     // 窗口宽度（px）：composition-aware，分屏/折叠变化随窗口刷新（双击三区划分用）
     val windowWidthPx = LocalWindowInfo.current.containerSize.width
+
+    // Snackbar 宽度上限：随窗口宽度按比例（60%）缩放并以 320dp 兜底，
+    // 长文案在宽屏获得成比例空间（composition-aware，分屏/折叠随窗口刷新）
+    val snackMaxWidth = with(LocalDensity.current) { windowWidthPx.toDp() * 0.6f }
+        .coerceAtLeast(320.dp)
 
     var currentUrl by remember { mutableStateOf(currentAddress(params.videoInfo)) }
     var controlsVisible by remember { mutableStateOf(true) }
@@ -358,7 +364,7 @@ fun VideoScreen(
         pipHolder.isPlaying = {
             controller.withHost { host ->
                 host.currentState == GSYVideoView.CURRENT_STATE_PLAYING ||
-                    host.currentState == GSYVideoView.CURRENT_STATE_PLAYING_BUFFERING_START
+                        host.currentState == GSYVideoView.CURRENT_STATE_PLAYING_BUFFERING_START
             } ?: false
         }
     }
@@ -377,257 +383,258 @@ fun VideoScreen(
         else viewModel.back(controller.stateFlow.value.currentPosition)
     }
 
-    Box(Modifier
-        .fillMaxSize()
-        .background(Color.Black)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
         // 浮层语义 token 注入：视频控制层叠在画面上，需要与常规页面相反的
         // 「压暗内容」语言（见 VideoOverlayColors KDoc）；子树内统一取 token，
         // 不再散落 WHITE_40/BLACK_60 之类按透明度命名的色值
         VideoOverlayTheme.Colors {
-        // 手势+tap 为 Surface 之上 sibling 叠加层（顶层 Compose 节点先收触摸）
-        Box(Modifier.matchParentSize()) {
-            GSYPlayerSurface(controller, Modifier.matchParentSize())
-            Box(
-                Modifier
-                    .matchParentSize()
-                    // 库只管纵向（音量/亮度）；横向 seek 与 tap 归本仓单层
-                    // （分两层必现「横滑误触双击」，见 videoSeekAndTapGestures KDoc）
-                    .then(
-                        if (locked) Modifier
-                        else Modifier.gsyGestureControl(
-                            controller,
-                            enableSeek = false,
-                            onGestureUpdate = { g ->
-                                // enableSeek=false 时库不发 Progress，此处过滤是防御
-                                if (g.type != GSYGestureType.Progress) {
+            // 手势+tap 为 Surface 之上 sibling 叠加层（顶层 Compose 节点先收触摸）
+            Box(Modifier.matchParentSize()) {
+                GSYPlayerSurface(controller, Modifier.matchParentSize())
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        // 三向手势（横滑 seek / 纵滑音量亮度 / tap）全归本仓单层：
+                        // 库 gsyGestureControl 纵向灵敏度写死（音量一屏 300%）不可调，
+                        // 已整体弃用；分两层必现「横滑误触双击」，见 videoGestures KDoc
+                        .then(
+                            if (locked) Modifier
+                            else Modifier.videoGestures(
+                                controller = controller,
+                                scaleFactor = VideoGesture.SEEK_SCALE_FACTOR,
+                                volumeScaleFactor = VideoGesture.VOLUME_SCALE_FACTOR,
+                                brightnessScaleFactor = VideoGesture.BRIGHTNESS_SCALE_FACTOR,
+                                onSeekUpdate = { target, delta, dur ->
+                                    seekFeedback = SeekFeedback(target, dur, delta)
+                                    interactionTick++
+                                },
+                                onSeekEnd = { controller.seekTo(it) },
+                                onLevelUpdate = { g ->
                                     gestureToast = g
                                     interactionTick++
-                                }
-                            })
-                    )
-                    .then(
-                        if (locked) Modifier
-                        else Modifier.videoSeekAndTapGestures(
-                            controller = controller,
-                            scaleFactor = VideoGesture.SEEK_SCALE_FACTOR,
-                            onSeekUpdate = { target, delta, dur ->
-                                seekFeedback = SeekFeedback(target, dur, delta)
-                                interactionTick++
-                            },
-                            onSeekEnd = { controller.seekTo(it) },
-                            onTap = {
-                                if (locked) {
-                                    unlockVisible = true
-                                    interactionTick++
-                                } else {
-                                    sheet?.let { sheet = null }
-                                        ?: run { controlsVisible = !controlsVisible }
-                                    interactionTick++
-                                }
-                            },
-                            onDoubleTap = { off ->
-                                if (!locked) {
-                                    when {
-                                        off.x < windowWidthPx * 0.3f ->
-                                            seekFeedbackMs(-forwardRewindIncrementMs)
-                                        off.x < windowWidthPx * 0.6f ->
-                                            controller.togglePlayPause()
-                                        else -> seekFeedbackMs(forwardRewindIncrementMs)
+                                },
+                                onTap = {
+                                    if (locked) {
+                                        unlockVisible = true
+                                        interactionTick++
+                                    } else {
+                                        sheet?.let { sheet = null }
+                                            ?: run { controlsVisible = !controlsVisible }
+                                        interactionTick++
                                     }
-                                    interactionTick++
+                                },
+                                onDoubleTap = { off ->
+                                    if (!locked) {
+                                        when {
+                                            off.x < windowWidthPx * 0.3f ->
+                                                seekFeedbackMs(-forwardRewindIncrementMs)
+
+                                            off.x < windowWidthPx * 0.6f ->
+                                                controller.togglePlayPause()
+
+                                            else -> seekFeedbackMs(forwardRewindIncrementMs)
+                                        }
+                                        interactionTick++
+                                    }
+                                },
+                            )
+                        )
+                )
+            }
+
+            // 控制层与进度条同层级、随控显隐（不再常驻）；视频画面保持全屏不垫边。
+            // 顶栏避让对齐旧 VideoActivity 语义且用「常量」insets：竖屏按忽略可见性的
+            // statusBars/cutout 高度避让刘海，横屏 top 恒 0（仅避底部导航栏）——
+            // safeDrawing 对系统栏可见性敏感，sheet 的 Popup 子窗口唤出状态栏时
+            // top inset 会从 0 跳变为状态栏高度，导致顶栏下移。
+            // 显隐无动画（即时响应点击）；PIP 窗内与锁定态不渲染控制层
+            if (controlsVisible && !locked && !pipActive) {
+                val controlsInsets = if (isCurrentlyLandscape()) {
+                    WindowInsets.navigationBars
+                } else {
+                    WindowInsets.statusBarsIgnoringVisibility
+                        .union(WindowInsets.displayCutout)
+                        .union(WindowInsets.navigationBars)
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(
+                            controlsInsets.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.Bottom
+                            )
+                        )
+                ) {
+                    VideoControlsOverlay(
+                        controller = controller,
+                        snap = snap,
+                        state = state,
+                        episodeCount = viewModel.videoList.size,
+                        repeatMode = repeatMode,
+                        speed = speed,
+                        aspectName = ASPECT_NAMES[aspectIndex],
+                        hideLoading = viewModel.hideLoading,
+                        callbacks = VideoControlCallbacks(
+                            onBack = { viewModel.back(controller.stateFlow.value.currentPosition) },
+                            onStar = { viewModel.toggleCurrentVideoStar() },
+                            onDiscard = {
+                                sheet = null
+                                controller.withHost { it.setSubtitleEnabled(false) }
+                                viewModel.discardCurrentVideo(controller.stateFlow.value.currentPosition)
+                            },
+                            onExternal = { launchExternalVideo(null) },
+                            onSubtitle = { sheet = VideoSheet.SUBTITLE },
+                            onMore = { sheet = VideoSheet.MORE },
+                            onLock = {
+                                locked = true
+                                controlsVisible = false
+                                unlockVisible = false
+                            },
+                            onAction = { action ->
+                                when (action) {
+                                    VideoAction.ROTATE_SCREEN -> orientation.onUserRotate(
+                                        isCurrentlyLandscape()
+                                    )
+
+                                    VideoAction.SPEED -> sheet = VideoSheet.SPEED
+                                    VideoAction.REPEAT -> sheet = VideoSheet.REPEAT
+                                    VideoAction.ASPECT -> sheet = VideoSheet.SCALE
+                                    VideoAction.PIP -> enterPip()
                                 }
                             },
-                        )
+                        ),
+                        modifier = Modifier.fillMaxSize(),
                     )
-            )
-            }
 
-        // 控制层与进度条同层级、随控显隐（不再常驻）；视频画面保持全屏不垫边。
-        // 顶栏避让对齐旧 VideoActivity 语义且用「常量」insets：竖屏按忽略可见性的
-        // statusBars/cutout 高度避让刘海，横屏 top 恒 0（仅避底部导航栏）——
-        // safeDrawing 对系统栏可见性敏感，sheet 的 Popup 子窗口唤出状态栏时
-        // top inset 会从 0 跳变为状态栏高度，导致顶栏下移。
-        // 显隐无动画（即时响应点击）；PIP 窗内与锁定态不渲染控制层
-        if (controlsVisible && !locked && !pipActive) {
-            val controlsInsets = if (isCurrentlyLandscape()) {
-                WindowInsets.navigationBars
-            } else {
-                WindowInsets.statusBarsIgnoringVisibility
-                    .union(WindowInsets.displayCutout)
-                    .union(WindowInsets.navigationBars)
-            }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        controlsInsets.only(
-                            WindowInsetsSides.Top + WindowInsetsSides.Bottom
-                        )
-                    )
-            ) {
-                VideoControlsOverlay(
-                    controller = controller,
-                    snap = snap,
-                    state = state,
-                    episodeCount = viewModel.videoList.size,
-                    repeatMode = repeatMode,
-                    speed = speed,
-                    aspectName = ASPECT_NAMES[aspectIndex],
-                    hideLoading = viewModel.hideLoading,
-                    callbacks = VideoControlCallbacks(
-                        onBack = { viewModel.back(controller.stateFlow.value.currentPosition) },
-                        onStar = { viewModel.toggleCurrentVideoStar() },
-                        onDiscard = {
-                            sheet = null
-                            controller.withHost { it.setSubtitleEnabled(false) }
-                            viewModel.discardCurrentVideo(controller.stateFlow.value.currentPosition)
-                        },
-                        onExternal = { launchExternalVideo(null) },
-                        onSubtitle = { sheet = VideoSheet.SUBTITLE },
-                        onMore = { sheet = VideoSheet.MORE },
-                        onLock = {
-                            locked = true
-                            controlsVisible = false
-                            unlockVisible = false
-                        },
-                        onAction = { action ->
-                            when (action) {
-                                VideoAction.ROTATE_SCREEN -> orientation.onUserRotate(
-                                    isCurrentlyLandscape()
+                    VideoSeekBarRow(
+                        controller = controller,
+                        urlProvider = { currentUrl },
+                        cacheDir = context.cacheDir,
+                        headersProvider = ::playbackHeaders,
+                        seekPreviewEnabled = params.videoAttribute.seekPreview,
+                        state = state,
+                        snap = snap,
+                        callbacks = VideoSeekBarCallbacks(
+                            onInteract = { interactionTick++ },
+                            onPrev = {
+                                viewModel.playNextVideo(
+                                    false,
+                                    controller.stateFlow.value.currentPosition
                                 )
+                            },
+                            onNext = {
+                                viewModel.playNextVideo(
+                                    true,
+                                    controller.stateFlow.value.currentPosition
+                                )
+                            },
+                            onSeekPreview = { target, delta, dur ->
+                                seekFeedback = SeekFeedback(target, dur, delta)
+                            },
+                            onSeekPreviewEnd = { seekFeedback = null },
+                        ),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
 
-                                VideoAction.SPEED -> sheet = VideoSheet.SPEED
-                                VideoAction.REPEAT -> sheet = VideoSheet.REPEAT
-                                VideoAction.ASPECT -> sheet = VideoSheet.SCALE
-                                VideoAction.PIP -> enterPip()
-                            }
-                        },
-                    ),
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                VideoSeekBarRow(
-                    controller = controller,
-                    urlProvider = { currentUrl },
-                    cacheDir = context.cacheDir,
-                    headersProvider = ::playbackHeaders,
-                    seekPreviewEnabled = params.videoAttribute.seekPreview,
-                    state = state,
-                    snap = snap,
-                    callbacks = VideoSeekBarCallbacks(
-                    onInteract = { interactionTick++ },
-                    onPrev = {
-                        viewModel.playNextVideo(
-                            false,
-                            controller.stateFlow.value.currentPosition
-                        )
-                    },
-                    onNext = {
-                        viewModel.playNextVideo(
-                            true,
-                            controller.stateFlow.value.currentPosition
-                        )
-                    },
-                    onSeekPreview = { target, delta, dur ->
-                        seekFeedback = SeekFeedback(target, dur, delta)
-                    },
-                    onSeekPreviewEnd = { seekFeedback = null },
-                ),
-                    modifier = Modifier.align(Alignment.BottomCenter),
+            // 锁定态：全层隐藏，仅留右上角解锁按钮（与锁定入口同角）
+            if (locked && unlockVisible) {
+                VideoControlButton(
+                    Icons.Rounded.LockOpen, "解锁",
+                    onClick = { locked = false; unlockVisible = false; interactionTick++ },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp),
                 )
             }
-        }
 
-        // 锁定态：全层隐藏，仅留右上角解锁按钮（与锁定入口同角）
-        if (locked && unlockVisible) {
-            VideoControlButton(
-                Icons.Rounded.LockOpen, "解锁",
-                onClick = { locked = false; unlockVisible = false; interactionTick++ },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(12.dp),
+            VideoFeedbackLayer(gestureToast)
+            SeekFeedbackHost(seekFeedback != null, seekFeedback)
+
+            VideoSheetsHost(
+                sheet = sheet,
+                onDismiss = { sheet = null },
+                callbacks = SheetCallbacks(
+                    onPickEpisode = { i ->
+                        sheet = null
+                        controller.withHost { it.setSubtitleEnabled(false) }
+                        viewModel.playVideoAtIndex(i, controller.stateFlow.value.currentPosition)
+                    },
+                    // 倍速实时生效、Sheet 保持打开（可拖拽/scrim 关闭）
+                    onSpeed = { v -> controller.setSpeed(v); speed = v },
+                    onAspect = { i ->
+                        aspectIndex = i
+                        val types = intArrayOf(0, 1, 2, 3, 4)
+                        controller.withHost {
+                            GSYVideoType.setShowType(types[i])
+                        }
+                        controller.changeTextureViewShowType()
+                        sheet = null
+                    },
+                    onRepeat = { mode ->
+                        viewModel.setVideoRepeatMode(mode); repeatMode = mode; sheet = null
+                    },
+                    onSubtitleSearch = { keyword ->
+                        subtitleCore.ensureInitialLoaded(state.searchedSubtitle, snap.duration)
+                        if (keyword.isNotBlank()) viewModel.searchSubtitlesByName(
+                            keyword,
+                            snap.duration
+                        )
+                    },
+                    onPickSubtitle = { item -> subtitleCore.applySubtitle(item) },
+                    onOffsetDelta = { d -> viewModel.addSubtitleOffset(d) },
+                    onOffsetReset = { viewModel.setSubtitleOffset(0L) },
+                    onSubtitleStyle = { st ->
+                        viewModel.updateSubtitleStyle(st)
+                        subtitleCore.sync(viewModel.uiState.value)
+                    },
+                ),
+                state = state,
+                episodes = viewModel.videoList,
+                episodeListVersion = episodeListVersion,
+                repeatMode = repeatMode,
+                speed = speed,
+                aspectIndex = aspectIndex
             )
-        }
 
-        VideoFeedbackLayer(gestureToast, snap.currentPosition, snap.duration)
-        SeekFeedbackHost(seekFeedback != null, seekFeedback)
+            CaptchaVideoDialogHost(captchaHolder)
+            PlayerPickerHost(playerPicker) { pkg -> launchExternalVideo(pkg) }
 
-        VideoSheetsHost(
-            sheet = sheet,
-            onDismiss = { sheet = null },
-            callbacks = SheetCallbacks(
-                onPickEpisode = { i ->
-                    sheet = null
-                    controller.withHost { it.setSubtitleEnabled(false) }
-                    viewModel.playVideoAtIndex(i, controller.stateFlow.value.currentPosition)
-                },
-                // 倍速实时生效、Sheet 保持打开（可拖拽/scrim 关闭）
-                onSpeed = { v -> controller.setSpeed(v); speed = v },
-                onAspect = { i ->
-                    aspectIndex = i
-                    val types = intArrayOf(0, 1, 2, 3, 4)
-                    controller.withHost {
-                        GSYVideoType.setShowType(types[i])
-                    }
-                    controller.changeTextureViewShowType()
-                    sheet = null
-                },
-                onRepeat = { mode ->
-                    viewModel.setVideoRepeatMode(mode); repeatMode = mode; sheet = null
-                },
-                onSubtitleSearch = { keyword ->
-                    subtitleCore.ensureInitialLoaded(state.searchedSubtitle, snap.duration)
-                    if (keyword.isNotBlank()) viewModel.searchSubtitlesByName(
-                        keyword,
-                        snap.duration
+            // Snackbar：底部靠右、锚在控制栏上方（本页无 Scaffold，故手动置入根 Box）；
+            // 宽度按比例上限收窄，避免通栏拉伸导致文案与「撤回」之间的大片空白
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(bottom = 96.dp),
+                snackbar = { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        // Snackbar 同样取浮层 token：与本页其它浮层同源，
+                        // 不再单点硬编码 BLACK_60/ACCENT
+                        containerColor = videoOverlayColors.gestureContainer,
+                        contentColor = videoOverlayColors.content,
+                        actionColor = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .widthIn(max = snackMaxWidth)
+                            .pointerInput(data) {
+                                // M3 Snackbar 本身无滑除能力，滑除是本仓自造交互；
+                                // 沿用原手写实现的 40px 阈值与「滑除即收起」语义
+                                detectHorizontalDragGestures { change, drag ->
+                                    change.consume()
+                                    if (abs(drag) > 40f) data.dismiss()
+                                }
+                            },
                     )
                 },
-                onPickSubtitle = { item -> subtitleCore.applySubtitle(item) },
-                onOffsetDelta = { d -> viewModel.addSubtitleOffset(d) },
-                onOffsetReset = { viewModel.setSubtitleOffset(0L) },
-                onSubtitleStyle = { st ->
-                    viewModel.updateSubtitleStyle(st)
-                    subtitleCore.sync(viewModel.uiState.value)
-                },
-            ),
-            state = state,
-            episodes = viewModel.videoList,
-            episodeListVersion = episodeListVersion,
-            repeatMode = repeatMode,
-            speed = speed,
-            aspectIndex = aspectIndex
-        )
-
-        CaptchaVideoDialogHost(captchaHolder)
-        PlayerPickerHost(playerPicker) { pkg -> launchExternalVideo(pkg) }
-
-        // Snackbar：底部居中、锚在控制栏上方（本页无 Scaffold，故手动置入根 Box）
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 96.dp),
-            snackbar = { data ->
-                Snackbar(
-                    snackbarData = data,
-                    // Snackbar 同样取浮层 token：与本页其它浮层同源，
-                    // 不再单点硬编码 BLACK_60/ACCENT
-                    containerColor = videoOverlayColors.gestureContainer,
-                    contentColor = videoOverlayColors.content,
-                    actionColor = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.pointerInput(data) {
-                        // M3 Snackbar 本身无滑除能力，滑除是本仓自造交互；
-                        // 沿用原手写实现的 40px 阈值与「滑除即收起」语义
-                        detectHorizontalDragGestures { change, drag ->
-                            change.consume()
-                            if (abs(drag) > 40f) data.dismiss()
-                        }
-                    },
-                )
-            },
-        )
+            )
         }
     }
 }

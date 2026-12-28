@@ -10,18 +10,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,11 +41,8 @@ private val PillHeight = 180.dp
  */
 @Composable
 fun BoxScope.VideoFeedbackLayer(
-    gestureToast: GSYGestureUpdate?,
-    currentPositionMs: Long,
-    durationMs: Long,
+    gestureToast: GSYGestureUpdate?
 ) {
-    val colors = videoOverlayColors
     val g = gestureToast ?: return
     when (g.type) {
         GSYGestureType.Volume -> GestureLevelPill(
@@ -59,38 +50,21 @@ fun BoxScope.VideoFeedbackLayer(
             // 静音态换图标：避免「音量+ 却 0%」的困惑（成本一行）
             icon = if (g.progress <= 0f) Icons.AutoMirrored.Rounded.VolumeOff
             else Icons.AutoMirrored.Rounded.VolumeUp,
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 24.dp),
         )
 
         GSYGestureType.Brightness -> GestureLevelPill(
             progress = g.progress,
             icon = Icons.Rounded.Brightness6,
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 24.dp),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 24.dp),
         )
 
         // Progress 见 SeekFeedbackHost；None 无反馈
         GSYGestureType.Progress, GSYGestureType.None -> Unit
-    }
-    // 底部细进度条（实际播放位置）：仅音量/亮度反馈期显示；
-    // seek 反馈的位置指示在胶囊内部，不用这条
-    if (g.type == GSYGestureType.Volume || g.type == GSYGestureType.Brightness) {
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-                )
-        ) {
-            val liveRatio = if (durationMs > 0)
-                (currentPositionMs.toDouble() / durationMs).toFloat().coerceIn(0f, 1f) else 0f
-            LinearProgressIndicator(
-                progress = { liveRatio },
-                modifier = Modifier.fillMaxWidth().height(3.dp),
-                color = colors.trackActive,
-                trackColor = colors.track,
-            )
-        }
     }
 }
 

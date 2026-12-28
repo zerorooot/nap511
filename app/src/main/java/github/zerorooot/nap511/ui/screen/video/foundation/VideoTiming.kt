@@ -22,4 +22,16 @@ object VideoTiming {
 object VideoGesture {
     /** 横滑灵敏度倍率：0.5f = 两屏宽拖完全片时长（库原生为一屏宽 = 全时长） */
     const val SEEK_SCALE_FACTOR = 0.5f
+
+    /**
+     * 纵滑音量灵敏度倍率，乘在 drag 位移上（库原生写死不可调：一屏高 = 300% 音量，
+     * 0.5f = 一屏 150%）。音量与亮度基准档速不同，倍率分开调。
+     */
+    const val VOLUME_SCALE_FACTOR = 0.3f
+
+    /**
+     * 纵滑亮度灵敏度倍率，乘在 drag 位移上（库原生：一屏高 = 100% 亮度，
+     * 0.8f = 一屏 80%）。
+     */
+    const val BRIGHTNESS_SCALE_FACTOR = 0.8f
 }
