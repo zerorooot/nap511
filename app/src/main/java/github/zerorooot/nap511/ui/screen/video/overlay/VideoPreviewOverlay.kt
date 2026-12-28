@@ -1,4 +1,4 @@
-package github.zerorooot.nap511.ui.screen.video
+package github.zerorooot.nap511.ui.screen.video.overlay
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
@@ -14,16 +14,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
+import github.zerorooot.nap511.ui.screen.video.foundation.formatTimeMs
 
 /**
  * seek 预览浮层：按拖拽比例水平跟随（夹取宽度内），显目标帧 + 目标时间。
@@ -31,13 +34,14 @@ import androidx.compose.ui.graphics.asImageBitmap
  * 避免快拖/短暂停场景下「预览不出现」的无反馈体验。
  */
 @Composable
-fun VideoPreviewOverlay(
+internal fun VideoPreviewOverlay(
     bitmap: Bitmap?,
     ratio: Float,
     durationMs: Long,
     modifier: Modifier = Modifier,
 ) {
     if (ratio < 0f) return
+    val colors = videoOverlayColors
     val thumbWidth = 160.dp
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val travel = (maxWidth - thumbWidth).coerceAtLeast(0.dp)
@@ -47,7 +51,9 @@ fun VideoPreviewOverlay(
             modifier = Modifier
                 .offset(x = left)
                 .width(thumbWidth)
-                .background(Color(0xCC000000), RoundedCornerShape(8.dp))
+                // 与手势/seek 浮层同一套 token：容器取 gestureContainer，
+                // 不再单点硬编码 0xCC000000（旧值与 seek 胶囊不同底，同屏两套黑）
+                .background(colors.gestureContainer, RoundedCornerShape(12.dp))
                 .padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -65,7 +71,7 @@ fun VideoPreviewOverlay(
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = colors.content,
                         modifier = Modifier.size(22.dp),
                         strokeWidth = 2.dp,
                     )
@@ -73,7 +79,11 @@ fun VideoPreviewOverlay(
             }
             Text(
                 text = formatTimeMs((ratio * durationMs).toLong()),
-                color = Color.White,
+                color = colors.content,
+                // 时间码 labelMedium + 等宽数字：跟随手指时数字不抖
+                style = MaterialTheme.typography.labelMedium.merge(
+                    TextStyle(fontFeatureSettings = "tnum")
+                ),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             )

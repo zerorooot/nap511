@@ -15,7 +15,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.ui.screen.video.PipControlHolder
-import github.zerorooot.nap511.ui.screen.video.VideoTiming
+import github.zerorooot.nap511.ui.screen.video.foundation.VideoTiming
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds

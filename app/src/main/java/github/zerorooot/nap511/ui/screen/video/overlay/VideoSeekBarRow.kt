@@ -1,4 +1,4 @@
-package github.zerorooot.nap511.ui.screen.video
+package github.zerorooot.nap511.ui.screen.video.overlay
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
@@ -27,10 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
 import github.zerorooot.nap511.ui.activity.helper.VideoPreviewController
 import github.zerorooot.nap511.ui.model.VideoUiState
+import github.zerorooot.nap511.ui.screen.video.foundation.formatTimeMs
 import java.io.File
 
 /** 底栏行回调集合：交互复位与切集，由 VideoScreen 装配 */
@@ -107,27 +110,32 @@ internal fun VideoSeekBarRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (prevVisible) {
-                ControlButton(
+                VideoControlButton(
                     Icons.Rounded.SkipPrevious, "上一集",
                     onClick = { callbacks.onPrev(); callbacks.onInteract() },
                     size = 40.dp,
                 )
             }
-            ControlButton(
+            VideoControlButton(
                 if (snap.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 "播放/暂停",
                 onClick = { controller.togglePlayPause(); callbacks.onInteract() },
                 size = 40.dp,
             )
             if (nextVisible) {
-                ControlButton(
+                VideoControlButton(
                     Icons.Rounded.SkipNext, "下一集",
                     onClick = { callbacks.onNext(); callbacks.onInteract() },
                     size = 40.dp,
                 )
             }
             Text(
-                formatTimeMs(snap.currentPosition), color = Color.White,
+                formatTimeMs(snap.currentPosition), color = videoOverlayColors.content,
+                // 时间码走 labelMedium + 等宽数字：与控件同属标签层级，
+                // 且进度推进时数字不抖（旧版用主题默认 bodyLarge，偏大且跳动）
+                style = MaterialTheme.typography.labelMedium.merge(
+                    TextStyle(fontFeatureSettings = "tnum")
+                ),
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
             Box(Modifier.weight(1f)) {
@@ -144,7 +152,7 @@ internal fun VideoSeekBarRow(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(2.dp),
-                    color = VideoUiColors.WHITE_40,
+                    color = videoOverlayColors.track,
                     trackColor = Color.Transparent,
                 )
                 Slider(
@@ -175,7 +183,10 @@ internal fun VideoSeekBarRow(
                 )
             }
             Text(
-                formatTimeMs(durationMs), color = Color.White,
+                formatTimeMs(durationMs), color = videoOverlayColors.contentMuted,
+                style = MaterialTheme.typography.labelMedium.merge(
+                    TextStyle(fontFeatureSettings = "tnum")
+                ),
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
         }

@@ -1,4 +1,4 @@
-package github.zerorooot.nap511.ui.screen.video
+package github.zerorooot.nap511.ui.screen.video.gesture
 
 import android.graphics.Color
 import android.widget.ProgressBar

@@ -2,8 +2,6 @@ package github.zerorooot.nap511.ui.screen.video
 
 import android.app.Activity
 import android.content.res.Configuration
-import android.graphics.Typeface
-import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -22,6 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -51,10 +50,7 @@ import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSurface
 import com.shuyu.gsyvideoplayer.compose.native_.gsyGestureControl
 import com.shuyu.gsyvideoplayer.compose.native_.rememberGSYPlayerController
-import com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleStyle
-import com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleView
 import com.shuyu.gsyvideoplayer.utils.GSYVideoType
-import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoView
 import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.data.model.VideoInfoBean
@@ -69,6 +65,26 @@ import github.zerorooot.nap511.ui.dialog.CaptchaVideoDialogHost
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean
 import github.zerorooot.nap511.ui.player.PlayerPickerHolder
 import github.zerorooot.nap511.ui.player.PlayerPickerHost
+import github.zerorooot.nap511.ui.screen.video.foundation.VideoGesture
+import github.zerorooot.nap511.ui.screen.video.foundation.VideoTiming
+import github.zerorooot.nap511.ui.screen.video.gesture.VideoEventCallbacks
+import github.zerorooot.nap511.ui.screen.video.gesture.VideoPlayerEventEffects
+import github.zerorooot.nap511.ui.screen.video.gesture.videoSeekAndTapGestures
+import github.zerorooot.nap511.ui.screen.video.overlay.SeekFeedback
+import github.zerorooot.nap511.ui.screen.video.overlay.SeekFeedbackHost
+import github.zerorooot.nap511.ui.screen.video.overlay.VideoAction
+import github.zerorooot.nap511.ui.screen.video.overlay.VideoControlButton
+import github.zerorooot.nap511.ui.screen.video.overlay.VideoControlCallbacks
+import github.zerorooot.nap511.ui.screen.video.overlay.VideoControlsOverlay
+import github.zerorooot.nap511.ui.screen.video.overlay.VideoFeedbackLayer
+import github.zerorooot.nap511.ui.screen.video.overlay.VideoOverlayTheme
+import github.zerorooot.nap511.ui.screen.video.overlay.VideoSeekBarCallbacks
+import github.zerorooot.nap511.ui.screen.video.overlay.VideoSeekBarRow
+import github.zerorooot.nap511.ui.screen.video.overlay.videoOverlayColors
+import github.zerorooot.nap511.ui.screen.video.sheets.ASPECT_NAMES
+import github.zerorooot.nap511.ui.screen.video.sheets.SheetCallbacks
+import github.zerorooot.nap511.ui.screen.video.sheets.VideoSheet
+import github.zerorooot.nap511.ui.screen.video.sheets.VideoSheetsHost
 import github.zerorooot.nap511.ui.viewmodel.VideoUiEvent
 import github.zerorooot.nap511.ui.viewmodel.VideoViewModel
 import github.zerorooot.nap511.util.ConfigKeyUtil
@@ -364,6 +380,10 @@ fun VideoScreen(
     Box(Modifier
         .fillMaxSize()
         .background(Color.Black)) {
+        // 浮层语义 token 注入：视频控制层叠在画面上，需要与常规页面相反的
+        // 「压暗内容」语言（见 VideoOverlayColors KDoc）；子树内统一取 token，
+        // 不再散落 WHITE_40/BLACK_60 之类按透明度命名的色值
+        VideoOverlayTheme.Colors {
         // 手势+tap 为 Surface 之上 sibling 叠加层（顶层 Compose 节点先收触摸）
         Box(Modifier.matchParentSize()) {
             GSYPlayerSurface(controller, Modifier.matchParentSize())
@@ -520,7 +540,7 @@ fun VideoScreen(
 
         // 锁定态：全层隐藏，仅留右上角解锁按钮（与锁定入口同角）
         if (locked && unlockVisible) {
-            ControlButton(
+            VideoControlButton(
                 Icons.Rounded.LockOpen, "解锁",
                 onClick = { locked = false; unlockVisible = false; interactionTick++ },
                 modifier = Modifier
@@ -530,7 +550,7 @@ fun VideoScreen(
         }
 
         VideoFeedbackLayer(gestureToast, snap.currentPosition, snap.duration)
-        seekFeedback?.let { SeekFeedbackOverlay(it) }
+        SeekFeedbackHost(seekFeedback != null, seekFeedback)
 
         VideoSheetsHost(
             sheet = sheet,
@@ -591,9 +611,11 @@ fun VideoScreen(
             snackbar = { data ->
                 Snackbar(
                     snackbarData = data,
-                    containerColor = VideoUiColors.BLACK_60,
-                    contentColor = Color.White,
-                    actionColor = VideoUiColors.ACCENT,
+                    // Snackbar 同样取浮层 token：与本页其它浮层同源，
+                    // 不再单点硬编码 BLACK_60/ACCENT
+                    containerColor = videoOverlayColors.gestureContainer,
+                    contentColor = videoOverlayColors.content,
+                    actionColor = MaterialTheme.colorScheme.primary,
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.pointerInput(data) {
                         // M3 Snackbar 本身无滑除能力，滑除是本仓自造交互；
@@ -606,38 +628,6 @@ fun VideoScreen(
                 )
             },
         )
+        }
     }
-}
-
-/**
- * 字幕样式应用：字号/颜色/背景走公开 [StandardGSYVideoPlayer.setSubtitleStyle]；
- * 字体/加粗 GSY 公开 API 不支持，渲染视图 [GSYSubtitleView] 是 public 类且由
- * initSubtitleView 直接 addView 到播放器上，遍历子 View 找到它后用公开
- * setTypeface 设置（免字段反射，找不到时静默降级，与 setSubtitleStyle 行为一致）。
- */
-private fun applySubtitleStyleCompat(player: StandardGSYVideoPlayer, style: SubtitleStyleBean) {
-    player.setSubtitleStyle(
-        GSYSubtitleStyle.Builder()
-            .setTextSizeSp(style.textSizeSp)
-            .setTextColor(style.textColor)
-            .setBackgroundColor(style.backgroundColor)
-            .build()
-    )
-    (player as? ViewGroup)?.let { root ->
-        val subtitleView = collectSubtitleView(root)
-        subtitleView?.setTypeface(
-            style.fontFamily.typeface,
-            if (style.isBold) Typeface.BOLD else Typeface.NORMAL,
-        )
-    }
-}
-
-/** 深度优先找播放器子树里的 GSYSubtitleView（层级浅，仅样式变更时触发一次） */
-private fun collectSubtitleView(root: ViewGroup): GSYSubtitleView? {
-    for (i in 0 until root.childCount) {
-        val child = root.getChildAt(i)
-        if (child is GSYSubtitleView) return child
-        if (child is ViewGroup) collectSubtitleView(child)?.let { return it }
-    }
-    return null
 }
