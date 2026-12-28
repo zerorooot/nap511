@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -101,8 +100,7 @@ fun BoxScope.VideoFeedbackLayer(
  * 布局语言参考 Mpv-infinity LevelPill（自绘，不复制其 PolyForm 许可代码）。
  *
  * M3 Expressive 要点：
- * - **成组**：图标与百分比相邻置于顶部，读作一个整体标签，
- *   而非散在容器两端留出大片空白。
+ * - **两端锚定**：百分比置顶、图标置底，分别贴住胶囊上下沿。
  * - **填充**：trackActive 半透明填充，顶边即「当前值」的视觉锚点。
  * - **动效**：填充动画走 MotionScheme.defaultSpatialSpec 官方 token。
  *
@@ -136,23 +134,23 @@ private fun GestureLevelPill(
                 .fillMaxHeight(fill)
                 .background(colors.trackActive.copy(alpha = 0.32f), CircleShape),
         )
-        // 图标 + 百分比成组置顶：读作一个整体标签而非两端零碎信息
-        Column(
-            Modifier.align(Alignment.TopCenter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = colors.content,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                "${(progress * 100).toInt()}%",
-                color = colors.content,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
+        // 百分比置顶、图标置底：两端锚定在胶囊上下沿
+        Text(
+            "${(progress * 100).toInt()}%",
+            color = colors.content,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 8.dp),
+        )
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = colors.content,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 8.dp)
+                .size(20.dp),
+        )
     }
 }

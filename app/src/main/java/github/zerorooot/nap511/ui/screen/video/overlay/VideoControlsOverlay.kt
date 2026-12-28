@@ -131,12 +131,15 @@ private fun BoxScope.TopBar(
             Spacer(Modifier.weight(1f))
             BatteryTimePill()
             Spacer(Modifier.width(8.dp))
-            UtilityButtons(
-                starEnabled = starEnabled,
-                externalEnabled = externalEnabled,
-                isStarred = isStarred,
-                callbacks = callbacks,
-            )
+            // 间距由本层容器负责：UtilityButtons 自身不带 Spacer
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UtilityButtons(
+                    starEnabled = starEnabled,
+                    externalEnabled = externalEnabled,
+                    isStarred = isStarred,
+                    callbacks = callbacks,
+                )
+            }
         } else {
             BatteryTimePill(Modifier.padding(start = 8.dp))
             Spacer(Modifier.width(8.dp))
@@ -165,7 +168,8 @@ private fun TitleCapsule(title: String) {
     }
 }
 
-/** 实用按钮组（加星/删除/外部播放/字幕/选集）：横屏在顶栏，竖屏移到底部排 */
+/** 实用按钮组（加星/删除/外部播放/字幕/选集）：横屏在顶栏，竖屏移到底部排。
+ *  注意：不含按钮间 Spacer——间距由调用方 Row 的 Arrangement.spacedBy 统一负责 */
 @Composable
 private fun UtilityButtons(
     starEnabled: Boolean,
@@ -177,18 +181,13 @@ private fun UtilityButtons(
         if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
         "加星", enabled = starEnabled, onClick = callbacks.onStar,
     )
-    Spacer(Modifier.width(8.dp))
     VideoControlButton(Icons.Rounded.Delete, "删除", enabled = starEnabled, onClick = callbacks.onDiscard)
-    Spacer(Modifier.width(8.dp))
     VideoControlButton(
         Icons.AutoMirrored.Rounded.OpenInNew,
         "外部播放", enabled = externalEnabled, onClick = callbacks.onExternal,
     )
-    Spacer(Modifier.width(8.dp))
     VideoControlButton(Icons.Rounded.Subtitles, "字幕", onClick = callbacks.onSubtitle)
-    Spacer(Modifier.width(8.dp))
     VideoControlButton(Icons.AutoMirrored.Rounded.ViewList, "选集", onClick = callbacks.onMore)
-    Spacer(Modifier.width(8.dp))
     VideoControlButton(Icons.Rounded.Lock, "锁定", onClick = callbacks.onLock)
 }
 
