@@ -24,8 +24,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.platform.ExternalPlayerLauncher
 import github.zerorooot.nap511.platform.ToastProvider
-import github.zerorooot.nap511.ui.activity.helper.OrientationCoordinator
-import github.zerorooot.nap511.ui.activity.helper.PipHelper
+import github.zerorooot.nap511.ui.screen.video.foundation.OrientationCoordinator
 import github.zerorooot.nap511.ui.dialog.CaptchaHolder
 import github.zerorooot.nap511.ui.dialog.awaitVerification
 import github.zerorooot.nap511.ui.player.PlayerPickerHolder

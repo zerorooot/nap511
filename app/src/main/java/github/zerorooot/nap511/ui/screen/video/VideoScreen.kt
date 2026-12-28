@@ -35,6 +35,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -62,13 +63,13 @@ import com.shuyu.gsyvideoplayer.compose.native_.rememberGSYPlayerController
 import com.shuyu.gsyvideoplayer.utils.GSYVideoType
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoView
 import github.zerorooot.nap511.data.model.LaunchVideoParams
+import okhttp3.MediaType
 import github.zerorooot.nap511.data.model.VideoInfoBean
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.platform.ToastProvider
-import github.zerorooot.nap511.ui.activity.helper.ExoPlayerInitializer
-import github.zerorooot.nap511.ui.activity.helper.OrientationCoordinator
-import github.zerorooot.nap511.ui.activity.helper.SubtitleCore
-import github.zerorooot.nap511.ui.activity.helper.SubtitlePlayerBridge
+import github.zerorooot.nap511.ui.player.ExoPlayerInitializer
+import github.zerorooot.nap511.ui.player.applySubtitleStyleCompat
+import github.zerorooot.nap511.ui.screen.video.foundation.OrientationCoordinator
 import github.zerorooot.nap511.ui.dialog.CaptchaHolder
 import github.zerorooot.nap511.ui.dialog.CaptchaVideoDialogHost
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean
@@ -237,9 +238,10 @@ fun VideoScreen(
             ?.let { subtitleCore.applySubtitle(it, showToast = false) }
     }
 
-    // 拦截器初始化先于 setUp Effect；回调读 stateFlow 避免快照值冻结
-    LaunchedEffect(viewModel) {
-        ExoPlayerInitializer.initGSYExoPlayerWithOkHttp { url, ct, body ->
+    // 全局拦截器初始化已上收 NapApplication；本页仅装载/清除错误委托（按身份清除），
+    // 回调读 stateFlow 避免快照值冻结
+    val interceptorErrorHandler: (String, MediaType, String) -> Boolean = remember(viewModel) {
+        { url, ct, body ->
             viewModel.handleInterceptorError(
                 controller.stateFlow.value.currentPosition,
                 url,
@@ -247,6 +249,10 @@ fun VideoScreen(
                 body
             )
         }
+    }
+    DisposableEffect(viewModel) {
+        ExoPlayerInitializer.setErrorHandler(interceptorErrorHandler)
+        onDispose { ExoPlayerInitializer.clearErrorHandler(interceptorErrorHandler) }
     }
     // 首播：setUp 先于 Surface attach 安全（排队+attachHost 补执行）；首播挂载字幕
     LaunchedEffect(controller) {
@@ -739,4 +745,25 @@ private fun CapsuleSnackbar(
             }
         }
     }
+}
+
+/**
+ * PIP 悬浮窗控制桥：悬浮窗 RemoteAction 广播 → Activity 接收器 → 本 holder → VideoScreen 的 controller。
+ * 与 CaptchaHolder/PlayerPickerHolder 同模式（宿主注入、组合层装配回调）。
+ */
+class PipControlHolder {
+    /** -15s */
+    var onRewind: (() -> Unit)? = null
+
+    /** 播放/暂停切换 */
+    var onToggle: (() -> Unit)? = null
+
+    /** +15s */
+    var onForward: (() -> Unit)? = null
+
+    /** 当前是否播放中（构建 RemoteAction 图标用） */
+    var isPlaying: (() -> Boolean)? = null
+
+    /** X 关闭悬浮窗且未回前台时暂停（按非播放意图处理） */
+    var onPauseRequested: (() -> Unit)? = null
 }

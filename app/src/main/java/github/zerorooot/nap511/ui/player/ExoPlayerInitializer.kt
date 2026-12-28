@@ -1,4 +1,4 @@
-package github.zerorooot.nap511.ui.activity.helper
+package github.zerorooot.nap511.ui.player
 
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -14,14 +14,40 @@ import tv.danmaku.ijk.media.exo2.ExoMediaSourceInterceptListener
 import tv.danmaku.ijk.media.exo2.ExoSourceManager
 import java.io.File
 
+/**
+ * GSY/Exo 内核全局初始化：OkHttp 数据源 + 视频错误拦截器。
+ *
+ * 全局监听器与专用 OkHttpClient 由 [init] 在 Application.onCreate 注册一次；
+ * 错误处理委托由各视频页经 [setErrorHandler]/[clearErrorHandler] 按身份装载与清除，
+ * 避免新旧两页各自重复覆盖全局注册。无页面处于活跃时委托为 null，
+ * 拦截器对非 2xx 响应原样放行（等价于无拦截，VideoErrorInterceptor 契约）。
+ */
 object ExoPlayerInitializer {
 
-    fun initGSYExoPlayerWithOkHttp(
-        onErrorInterceptor: (url: String, contentType: MediaType, errorBody: String) -> Boolean
+    /** 当前视频页的错误处理委托（@Volatile：主线程写、OkHttp 工作线程读） */
+    @Volatile
+    private var errorHandler: ((url: String, contentType: MediaType, errorBody: String) -> Boolean)? =
+        null
+
+    /** 装载错误处理委托（视频页创建时调用） */
+    fun setErrorHandler(
+        handler: (url: String, contentType: MediaType, errorBody: String) -> Boolean
     ) {
+        errorHandler = handler
+    }
+
+    /** 按身份清除错误处理委托（视频页销毁时调用）：新页已装载自己的委托时不误清 */
+    fun clearErrorHandler(
+        handler: (url: String, contentType: MediaType, errorBody: String) -> Boolean
+    ) {
+        if (errorHandler === handler) errorHandler = null
+    }
+
+    /** Application.onCreate 调用一次：构建专用 OkHttp 客户端并注册全局拦截监听 */
+    fun init() {
         val customOkHttpClient = OkHttpClient.Builder()
             .addInterceptor(VideoErrorInterceptor { url, contentType, errorBody ->
-                onErrorInterceptor(url, contentType, errorBody)
+                errorHandler?.invoke(url, contentType, errorBody) ?: false
             })
             .build()
 

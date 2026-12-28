@@ -1,4 +1,4 @@
-package github.zerorooot.nap511.ui.activity.helper
+package github.zerorooot.nap511.ui.screen.video.foundation
 
 /**
  * 屏幕方向自适应状态机（新 Compose 视频页专用纯逻辑）。

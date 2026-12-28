@@ -32,7 +32,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 import github.zerorooot.nap511.R;
-import github.zerorooot.nap511.ui.activity.helper.VideoPreviewController;
+import github.zerorooot.nap511.ui.player.seekpreview.VideoPreviewController;
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean;
 
 public class MyGSYVideoPlayer extends StandardGSYVideoPlayer {

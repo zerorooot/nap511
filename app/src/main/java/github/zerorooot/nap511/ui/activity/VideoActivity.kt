@@ -35,11 +35,12 @@ import com.google.gson.Gson
 import com.shuyu.gsyvideoplayer.GSYVideoManager
 import com.shuyu.gsyvideoplayer.listener.GSYSampleCallBack
 import com.shuyu.gsyvideoplayer.player.PlayerFactory
+import okhttp3.MediaType
 import github.zerorooot.nap511.R
-import github.zerorooot.nap511.ui.activity.helper.ExoPlayerInitializer
 import github.zerorooot.nap511.ui.activity.helper.SubtitlePanelController
 import github.zerorooot.nap511.ui.activity.helper.VideoDrawerController
-import github.zerorooot.nap511.ui.activity.helper.VideoPreviewController
+import github.zerorooot.nap511.ui.player.ExoPlayerInitializer
+import github.zerorooot.nap511.ui.player.seekpreview.VideoPreviewController
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import github.zerorooot.nap511.data.model.LaunchVideoParams
@@ -100,6 +101,17 @@ class VideoActivity : AppCompatActivity() {
 
     /** Seek 进度预览悬浮控制器（播放 URL 实时抽帧，请求头与播放请求同源） */
     private lateinit var videoPreviewController: VideoPreviewController
+
+    /** 拦截器错误委托：全局注册（NapApplication → ExoPlayerInitializer.init）回调本页处理逻辑 */
+    private val interceptorErrorHandler: (String, MediaType, String) -> Boolean =
+        { url, contentType, errorBody ->
+            viewModel.handleInterceptorError(
+                currentPositionMs = videoPlayer.currentPositionWhenPlaying,
+                url = url,
+                contentType = contentType,
+                errorBody = errorBody
+            )
+        }
 
     /** 115 账号安全验证码弹窗状态持有者（Dialog 承载由 CaptchaVideoDialogHost 内部封装，镜像播放器选择器宿主模式） */
     private val captchaHolder = CaptchaHolder()
@@ -238,15 +250,8 @@ class VideoActivity : AppCompatActivity() {
             viewModel.onRealVideoDimensionsLoaded(width, height, rotation)
         }
 
-        // 初始化 ExoPlayer 内核的 OkHttp 拦截器错误回调
-        ExoPlayerInitializer.initGSYExoPlayerWithOkHttp { url, contentType, errorBody ->
-            viewModel.handleInterceptorError(
-                currentPositionMs = videoPlayer.currentPositionWhenPlaying,
-                url = url,
-                contentType = contentType,
-                errorBody = errorBody
-            )
-        }
+        // 全局初始化已上收 NapApplication；本页仅装载错误委托（销毁时按身份清除）
+        ExoPlayerInitializer.setErrorHandler(interceptorErrorHandler)
         // 设置 GSYVideoPlayer 使用 Exo2PlayerManager 作为播放引擎内核
         PlayerFactory.setPlayManager(Exo2PlayerManager::class.java)
 
@@ -802,6 +807,7 @@ class VideoActivity : AppCompatActivity() {
     override fun onDestroy() {
         activeSnackbar?.dismiss()
         activeSnackbar = null
+        ExoPlayerInitializer.clearErrorHandler(interceptorErrorHandler)
         videoPreviewController.release()
         GSYVideoManager.releaseAllVideos()
         super.onDestroy()

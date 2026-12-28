@@ -12,7 +12,7 @@ import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerEvent
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.network.client.VideoErrorMapper
 import github.zerorooot.nap511.platform.ToastProvider
-import github.zerorooot.nap511.ui.activity.helper.OrientationCoordinator
+import github.zerorooot.nap511.ui.screen.video.foundation.OrientationCoordinator
 import github.zerorooot.nap511.ui.dialog.CaptchaHolder
 import github.zerorooot.nap511.ui.player.MyGSYVideoPlayer
 import github.zerorooot.nap511.ui.viewmodel.VideoUiEvent

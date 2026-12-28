@@ -35,7 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
-import github.zerorooot.nap511.ui.activity.helper.VideoPreviewController
+import github.zerorooot.nap511.ui.player.seekpreview.VideoPreviewController
 import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.screen.video.foundation.formatTimeMs
 import java.io.File

@@ -1,4 +1,4 @@
-package github.zerorooot.nap511.ui.activity.helper
+package github.zerorooot.nap511.ui.activity
 
 import android.app.PendingIntent
 import android.app.PictureInPictureParams

@@ -1,4 +1,4 @@
-package github.zerorooot.nap511.ui.activity.helper
+package github.zerorooot.nap511.ui.screen.video
 
 import android.net.Uri
 import com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleMime

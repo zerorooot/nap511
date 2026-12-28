@@ -1,4 +1,4 @@
-package github.zerorooot.nap511.ui.screen.video
+package github.zerorooot.nap511.ui.player
 
 import android.graphics.Typeface
 import android.view.ViewGroup

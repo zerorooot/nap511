@@ -3,25 +3,24 @@ package github.zerorooot.nap511.ui.activity.helper
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.net.Uri
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.graphics.toColorInt
 import androidx.recyclerview.widget.RecyclerView
-import com.elvishew.xlog.XLog
-import com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleMime
 import com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleSource
 import github.zerorooot.nap511.R
+import github.zerorooot.nap511.data.model.SubtitleItem
+import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.adapter.SubtitleAdapter
 import github.zerorooot.nap511.ui.model.FontFamilyType
-import github.zerorooot.nap511.data.model.SubtitleItem
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean
 import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.player.MyGSYVideoPlayer
+import github.zerorooot.nap511.ui.screen.video.SubtitleCore
+import github.zerorooot.nap511.ui.screen.video.SubtitlePlayerBridge
 import github.zerorooot.nap511.ui.viewmodel.VideoViewModel
-import github.zerorooot.nap511.platform.ToastProvider
 
 class SubtitlePanelController(
     private val context: Context,

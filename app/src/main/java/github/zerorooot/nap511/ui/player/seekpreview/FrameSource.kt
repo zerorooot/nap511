@@ -1,4 +1,4 @@
-package github.zerorooot.nap511.ui.activity.helper
+package github.zerorooot.nap511.ui.player.seekpreview
 
 import android.graphics.Bitmap
 

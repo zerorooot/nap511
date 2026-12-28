@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayState
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSnapshot
-import github.zerorooot.nap511.ui.activity.helper.repeatModeAbbrev
+import github.zerorooot.nap511.ui.screen.video.foundation.repeatModeAbbrev
 import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.screen.video.foundation.formatSpeed
 
