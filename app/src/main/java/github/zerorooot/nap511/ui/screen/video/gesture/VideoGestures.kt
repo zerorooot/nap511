@@ -7,7 +7,11 @@ import android.media.AudioManager
 import android.os.Build
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
@@ -185,6 +189,31 @@ internal fun Modifier.videoGestures(
             }
             if (isDouble != true) onTap()
         }
+    }
+}
+
+/**
+ * 锁定态的 **tap-only** 触摸层。
+ *
+ * 锁定只需要禁掉「滑动类」手势（seek / 音量 / 亮度），**不能**连 tap 一起禁：
+ * 「点任意处唤出解锁按钮」是锁定态唯一的交互入口，整层摘掉会导致锁定即死屏
+ * （既点不出解锁按钮，也解不开锁）。
+ *
+ * 与 [videoGestures] **互斥挂载**（宿主按 locked 二选一），二者绝不同时在场：
+ * 同层互斥是为了不破坏 videoGestures KDoc 里那条不变量——tap 与滑动分两层
+ * 必现「横滑误触双击」。锁定态本层不含任何滑动判定，天然不存在该问题。
+ *
+ * 双击不做区分：两次 tap 都只是再唤出一次解锁按钮，效果幂等。
+ *
+ * @param onTap 点任意处回调（宿主据此置起解锁按钮的瞬显态）
+ */
+@Composable
+internal fun Modifier.videoUnlockTap(onTap: () -> Unit): Modifier {
+    // 回调走 rememberUpdatedState + pointerInput(Unit)：键定在 lambda 上会让每次重组
+    // 都重启检测协程，进行中的手势被吃掉；锁定态重组不算稀少（tick/可见态都在变）
+    val currentOnTap by rememberUpdatedState(onTap)
+    return pointerInput(Unit) {
+        detectTapGestures { currentOnTap() }
     }
 }
 

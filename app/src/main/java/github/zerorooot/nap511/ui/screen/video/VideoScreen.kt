@@ -5,14 +5,18 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
@@ -21,12 +25,15 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,6 +52,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shuyu.gsyvideoplayer.GSYVideoManager
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
@@ -70,6 +79,7 @@ import github.zerorooot.nap511.ui.screen.video.foundation.VideoTiming
 import github.zerorooot.nap511.ui.screen.video.gesture.VideoEventCallbacks
 import github.zerorooot.nap511.ui.screen.video.gesture.VideoPlayerEventEffects
 import github.zerorooot.nap511.ui.screen.video.gesture.videoGestures
+import github.zerorooot.nap511.ui.screen.video.gesture.videoUnlockTap
 import github.zerorooot.nap511.ui.screen.video.overlay.SeekFeedback
 import github.zerorooot.nap511.ui.screen.video.overlay.SeekFeedbackHost
 import github.zerorooot.nap511.ui.screen.video.overlay.VideoAction
@@ -151,6 +161,10 @@ fun VideoScreen(
     var interactionTick by remember { mutableIntStateOf(0) }
     var gestureToast by remember { mutableStateOf<GSYGestureUpdate?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    // ActionRow 顶边（根坐标 px）：由控制层 onGloballyPositioned 上报，
+    // 作为 Snackbar 的锚点（Compose 等价于旧 VideoActivity 的 snackbar.anchorView）；
+    // 控制层卸载时不会回调 null，由消费处按控制层可见性自行判活
+    var anchorTopPx by remember { mutableStateOf<Float?>(null) }
 
     /**
      * 全部移出的自退凭据：null = 无待退；非 null 时 [autoExitEffect] 倒计时，
@@ -401,34 +415,43 @@ fun VideoScreen(
                         // 三向手势（横滑 seek / 纵滑音量亮度 / tap）全归本仓单层：
                         // 库 gsyGestureControl 纵向灵敏度写死（音量一屏 300%）不可调，
                         // 已整体弃用；分两层必现「横滑误触双击」，见 videoGestures KDoc
+                        // 锁定态换成 tap-only 层（与 videoGestures 互斥，绝不同时在场）：
+                        // seek/音量/亮度全禁，但「点任意处唤出解锁按钮」这个入口必须留着，
+                        // 否则锁定即死屏（点不出解锁按钮，也解不开锁）
                         .then(
-                            if (locked) Modifier
-                            else Modifier.videoGestures(
-                                controller = controller,
-                                scaleFactor = VideoGesture.SEEK_SCALE_FACTOR,
-                                volumeScaleFactor = VideoGesture.VOLUME_SCALE_FACTOR,
-                                brightnessScaleFactor = VideoGesture.BRIGHTNESS_SCALE_FACTOR,
-                                onSeekUpdate = { target, delta, dur ->
-                                    seekFeedback = SeekFeedback(target, dur, delta)
+                            if (locked) {
+                                Modifier.videoUnlockTap {
+                                    unlockVisible = true
                                     interactionTick++
-                                },
-                                onSeekEnd = { controller.seekTo(it) },
-                                onLevelUpdate = { g ->
-                                    gestureToast = g
-                                    interactionTick++
-                                },
-                                onTap = {
-                                    if (locked) {
-                                        unlockVisible = true
+                                }
+                            } else {
+                                Modifier.videoGestures(
+                                    controller = controller,
+                                    scaleFactor = VideoGesture.SEEK_SCALE_FACTOR,
+                                    volumeScaleFactor = VideoGesture.VOLUME_SCALE_FACTOR,
+                                    brightnessScaleFactor = VideoGesture.BRIGHTNESS_SCALE_FACTOR,
+                                    onSeekUpdate = { target, delta, dur ->
+                                        seekFeedback = SeekFeedback(target, dur, delta)
                                         interactionTick++
-                                    } else {
-                                        sheet?.let { sheet = null }
-                                            ?: run { controlsVisible = !controlsVisible }
+                                    },
+                                    onSeekEnd = { controller.seekTo(it) },
+                                    onLevelUpdate = { g ->
+                                        gestureToast = g
                                         interactionTick++
-                                    }
-                                },
-                                onDoubleTap = { off ->
-                                    if (!locked) {
+                                    },
+                                    // locked 分支不可达（锁定态整层已换成 videoUnlockTap），
+                                    // 保留作为防御：万一 tap 迟到，语义也该是唤出解锁而非掀控制层
+                                    onTap = {
+                                        if (locked) {
+                                            unlockVisible = true
+                                            interactionTick++
+                                        } else {
+                                            sheet?.let { sheet = null }
+                                                ?: run { controlsVisible = !controlsVisible }
+                                            interactionTick++
+                                        }
+                                    },
+                                    onDoubleTap = { off ->
                                         when {
                                             off.x < windowWidthPx * 0.3f ->
                                                 seekFeedbackMs(-forwardRewindIncrementMs)
@@ -439,9 +462,9 @@ fun VideoScreen(
                                             else -> seekFeedbackMs(forwardRewindIncrementMs)
                                         }
                                         interactionTick++
-                                    }
-                                },
-                            )
+                                    },
+                                )
+                            }
                         )
                 )
             }
@@ -478,6 +501,8 @@ fun VideoScreen(
                         speed = speed,
                         aspectName = ASPECT_NAMES[aspectIndex],
                         hideLoading = viewModel.hideLoading,
+                        // seek 反馈胶囊与本层中央播放/重播按钮同占正中：反馈在场时让位
+                        hideCenterIcon = seekFeedback != null,
                         callbacks = VideoControlCallbacks(
                             onBack = { viewModel.back(controller.stateFlow.value.currentPosition) },
                             onStar = { viewModel.toggleCurrentVideoStar() },
@@ -508,6 +533,7 @@ fun VideoScreen(
                             },
                         ),
                         modifier = Modifier.fillMaxSize(),
+                        onAnchorTopChanged = { anchorTopPx = it },
                     )
 
                     VideoSeekBarRow(
@@ -546,7 +572,14 @@ fun VideoScreen(
             if (locked && unlockVisible) {
                 VideoControlButton(
                     Icons.Rounded.LockOpen, "解锁",
-                    onClick = { locked = false; unlockVisible = false; interactionTick++ },
+                    // 解锁同时把控制层请回来：否则解完锁画面仍是空屏，
+                    // 用户得再盲点一下才知道解锁生效了（自动隐藏 Effect 照旧 3.5s 后收起）
+                    onClick = {
+                        locked = false
+                        unlockVisible = false
+                        controlsVisible = true
+                        interactionTick++
+                    },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(12.dp),
@@ -605,36 +638,101 @@ fun VideoScreen(
             CaptchaVideoDialogHost(captchaHolder)
             PlayerPickerHost(playerPicker) { pkg -> launchExternalVideo(pkg) }
 
-            // Snackbar：底部靠右、锚在控制栏上方（本页无 Scaffold，故手动置入根 Box）；
-            // 宽度按比例上限收窄，避免通栏拉伸导致文案与「撤回」之间的大片空白
+            // 自制胶囊 Snackbar：底部靠右、锚在控制栏上方（本页无 Scaffold，故手动置入根 Box）；
+            // 宽度内容驱动 + maxWidth 兜底，横屏不再出现文案与「撤回」间的大片空白（见 CapsuleSnackbar）
+            // 锚定（Compose 等价于旧 VideoActivity 的 snackbar.anchorView = layout_bottom）：
+            // 胶囊底边贴 ActionRow 顶边留 8dp 间隙，由实测锚点反推 bottom padding，
+            // 不再手调定值；控制层隐藏/锁定/PIP 时锚点卸载，回落默认底部边距
+            //（胶囊跳回底部，与旧页「仅控制栏可见时才锚定」语义一致）
+            val anchor = anchorTopPx?.takeIf { controlsVisible && !locked && !pipActive }
+            val snackbarBottomPadding = with(LocalDensity.current) {
+                if (anchor == null) {
+                    16.dp
+                } else {
+                    // 胶囊底边目标 = 根底边 - 锚点顶边 + 间隙；再扣除 navigationBarsPadding 已避的导航栏
+                    val targetPx =
+                        LocalWindowInfo.current.containerSize.height - anchor + 8.dp.toPx()
+                    // 1.13 起 getBottom 直接返回 px（Int），无需再 toPx()
+                    val navPx = WindowInsets.navigationBars.getBottom(this)
+                    (targetPx - navPx).coerceAtLeast(0f).toDp()
+                }
+            }
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(bottom = 96.dp),
+                    .padding(bottom = snackbarBottomPadding),
                 snackbar = { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        // Snackbar 同样取浮层 token：与本页其它浮层同源，
-                        // 不再单点硬编码 BLACK_60/ACCENT
+                    CapsuleSnackbar(
+                        data = data,
+                        maxWidth = snackMaxWidth,
                         containerColor = videoOverlayColors.gestureContainer,
                         contentColor = videoOverlayColors.content,
                         actionColor = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier
-                            .widthIn(max = snackMaxWidth)
-                            .pointerInput(data) {
-                                // M3 Snackbar 本身无滑除能力，滑除是本仓自造交互；
-                                // 沿用原手写实现的 40px 阈值与「滑除即收起」语义
-                                detectHorizontalDragGestures { change, drag ->
-                                    change.consume()
-                                    if (abs(drag) > 40f) data.dismiss()
-                                }
-                            },
                     )
                 },
             )
+        }
+    }
+}
+
+/**
+ * 自制胶囊 Snackbar（替代 M3 Snackbar）：底部靠右、内容驱动的圆角胶囊。
+ *
+ * M3 Snackbar 的容器宽度是「约束驱动」的：内部 Layout 取 `min(约束最大宽, 640dp)`，
+ * 且「撤回」按钮恒贴右缘放置，导致横屏短文案时文字与按钮之间空出一大截，
+ * 且无法通过 min/max 修饰符修正（min 会压缩文本测量区，竖屏长文案时文字与按钮挤在一起）。
+ *
+ * 此处自建胶囊：Row 无 weight，宽度天然内容驱动——短文案胶囊窄、无空白；
+ * 长文案到 [maxWidth] 上限才换行并省略（至多 2 行）；横竖屏、分屏、折叠屏均自适应。
+ *
+ * 交互语义与原实现一致：action 点击 = performAction + dismiss；横滑超 40px = 滑除收起。
+ * 配色取本页浮层 token（[VideoOverlayTheme] 同源），不再单点硬编码 BLACK_60/ACCENT。
+ */
+@Composable
+private fun CapsuleSnackbar(
+    data: SnackbarData,
+    maxWidth: Dp,
+    containerColor: Color,
+    contentColor: Color,
+    actionColor: Color,
+) {
+    Row(
+        modifier = Modifier
+            .widthIn(max = maxWidth)
+            .heightIn(min = 48.dp)
+            .background(containerColor, RoundedCornerShape(999.dp))
+            .pointerInput(data) {
+                // M3 Snackbar 本身无滑除能力，滑除是本仓自造交互；
+                // 沿用原手写实现的 40px 阈值与「滑除即收起」语义
+                detectHorizontalDragGestures { change, drag ->
+                    change.consume()
+                    if (abs(drag) > 40f) data.dismiss()
+                }
+            }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = data.visuals.message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = contentColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        data.visuals.actionLabel?.let { label ->
+            TextButton(
+                onClick = {
+                    data.performAction()
+                    data.dismiss()
+                },
+                colors = ButtonDefaults.textButtonColors(contentColor = actionColor),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Text(text = label, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

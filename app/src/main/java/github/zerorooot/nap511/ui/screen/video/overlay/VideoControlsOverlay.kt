@@ -32,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +55,13 @@ import github.zerorooot.nap511.ui.screen.video.foundation.formatSpeed
  *
  * 竖屏顶栏仅保留返回+标题（防窄屏截断），其余按钮全部下移到底部（效仿 Mpv-infinity）。
  * 空白区域不消费触摸（仅按钮子项可点），手势层在其下 sibling 生效。
+ *
+ * @param hideCenterIcon 强制隐藏中央状态图标：seek 反馈胶囊也占屏幕正中，
+ *   暂停态下拖动 seek 两者会直接叠在一起（反馈消失后播放按钮又冒出来，一闪）。
+ *   由宿主按 seek 反馈可见性传入。
+ * @param onAnchorTopChanged ActionRow 顶边（根坐标 px）上报钩子，供宿主把 Snackbar
+ *   锚定在按钮排上方（Compose 等价于 View 系统 Snackbar.anchorView）。控制层卸载时
+ *   不会回调 null，由宿主按控制层可见性自行判活。
  */
 @Composable
 fun VideoControlsOverlay(
@@ -64,8 +73,10 @@ fun VideoControlsOverlay(
     speed: Float,
     aspectName: String,
     hideLoading: Boolean,
+    hideCenterIcon: Boolean = false,
     callbacks: VideoControlCallbacks,
     modifier: Modifier = Modifier,
+    onAnchorTopChanged: ((Float) -> Unit)? = null,
 ) {
     val isLandscape =
         LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -84,7 +95,10 @@ fun VideoControlsOverlay(
         )
 
         // 中央状态图标：暂停/完成/缓冲可见且可点=toggle；播放中隐藏留白
-        CenterStateIcon(snap.state, hideLoading, controller::togglePlayPause)
+        // seek 反馈胶囊与它同占正中，反馈在场时让位（见 hideCenterIcon KDoc）
+        if (!hideCenterIcon) {
+            CenterStateIcon(snap.state, hideLoading, controller::togglePlayPause)
+        }
 
         // 功能按钮排：横屏两端对齐；竖屏全部按钮横滚一排，
         // 置于进度条行上方（bottom 64dp 让位给同层的底栏）
@@ -97,6 +111,7 @@ fun VideoControlsOverlay(
             repeatMode = repeatMode,
             aspectName = aspectName,
             callbacks = callbacks,
+            onAnchorTopChanged = onAnchorTopChanged,
         )
     }
 }
@@ -233,11 +248,16 @@ private fun BoxScope.ActionRow(
     repeatMode: String,
     aspectName: String,
     callbacks: VideoControlCallbacks,
+    onAnchorTopChanged: ((Float) -> Unit)?,
 ) {
     val bottomModifier = Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
         .padding(start = 12.dp, end = 12.dp, bottom = 64.dp)
+        .onGloballyPositioned { coords ->
+            // 上报按钮排顶边（根坐标）作为 Snackbar 锚点；padding 之后的内区即按钮可视顶边
+            onAnchorTopChanged?.invoke(coords.boundsInRoot().top)
+        }
 
     if (isLandscape) {
         Row(bottomModifier, horizontalArrangement = Arrangement.SpaceBetween) {
