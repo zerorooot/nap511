@@ -36,7 +36,14 @@ class SheetCallbacks(
 /** 画面比例选项名（index 与 GSYVideoType showType 同源） */
 internal val ASPECT_NAMES = listOf("默认", "16:9", "4:3", "全屏", "拉伸")
 
-internal val SPEED_PRESETS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 2.5f, 3f, 3.5f, 4f, 5f)
+/**
+ * 倍速预设 chip 档位（用户确认由 11 档精简到 7 档）。
+ *
+ * 11 档时 3.5x/4x/5x 占满第二行、实际几乎不用，chip 区成了面板的主体。
+ * 极慢/极快的细调仍可达：滑杆按 0.05 连续量化，± 钮逐步微调，不受本表限制。
+ * MIN/MAX 由首尾派生，改本表即同步滑杆量程。
+ */
+internal val SPEED_PRESETS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
 internal val SPEED_MIN = SPEED_PRESETS[0]
 internal val SPEED_MAX = SPEED_PRESETS.last()
 

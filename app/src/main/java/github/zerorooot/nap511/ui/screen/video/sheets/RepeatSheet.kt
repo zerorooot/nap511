@@ -1,5 +1,6 @@
 package github.zerorooot.nap511.ui.screen.video.sheets
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,12 +16,12 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.unit.dp
@@ -34,7 +35,14 @@ private val REPEAT_MODE_ICONS = listOf(
     Icons.Rounded.RepeatOne,
 )
 
-/** 循环模式：单选语义 → tonal 图标底座 + 名称 + RadioButton 列表 */
+/**
+ * 循环模式：单选语义 → tonal 图标底座 + 名称，整行可点。
+ *
+ * **选中态只有一套指示**：旧版同时有「左侧 tonal 徽标变色」和「右侧 RadioButton」，
+ * 视线要从最左扫到最右才能确认状态。现在靠徽标 + 整行 `secondaryContainer` 高亮，
+ * 形状走 [morphingShape]（与 SelectableCard / ScaleSheet 同一套 Expressive 变形），
+ * 三个面板的选中语言终于一致。
+ */
 @Composable
 internal fun RepeatSheetBody(repeatMode: String, onRepeat: (String) -> Unit) {
     SheetColumn {
@@ -51,7 +59,7 @@ internal fun RepeatSheetBody(repeatMode: String, onRepeat: (String) -> Unit) {
     }
 }
 
-/** 循环模式行：整行可点（RadioButton 只做状态展示，不做第二套点击语义） */
+/** 循环模式行：整行可点，无第二套点击语义 */
 @Composable
 private fun RepeatModeRow(
     mode: String,
@@ -59,12 +67,16 @@ private fun RepeatModeRow(
     selected: Boolean,
     onRepeat: (String) -> Unit,
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
+            .clip(morphingShape(selected))
             .clickable { onRepeat(mode) }
-            .padding(vertical = 4.dp),
+            .background(
+                if (selected) colorScheme.secondaryContainer else Color.Transparent,
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TonalBadge(selected = selected) {
@@ -81,11 +93,10 @@ private fun RepeatModeRow(
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
             color = if (selected) {
-                MaterialTheme.colorScheme.onSurface
+                colorScheme.onSecondaryContainer
             } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
+                colorScheme.onSurfaceVariant
             },
         )
-        RadioButton(selected = selected, onClick = { onRepeat(mode) })
     }
 }

@@ -140,7 +140,9 @@ fun VideoScreen(
     fun isCurrentlyLandscape() =
         configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    // 窗口宽度（px）：composition-aware，分屏/折叠变化随窗口刷新（双击三区划分用）
+    // 窗口宽度（px）：仅供 Snackbar 宽度上限用。
+    // **不得**拿它做手势判定：它会随重组刷新，但手势协程持有的是首次组合的闭包
+    // （曾导致横屏双击三区错位），分区宽度一律由 videoGestures 回调回传。
     val windowWidthPx = LocalWindowInfo.current.containerSize.width
 
     // Snackbar 宽度上限：随窗口宽度按比例（60%）缩放并以 320dp 兜底，
@@ -451,12 +453,14 @@ fun VideoScreen(
                                             interactionTick++
                                         }
                                     },
-                                    onDoubleTap = { off ->
+                                    // 分区宽度用回调回传的手势层当前宽度，不用 windowWidthPx：
+                                    // 后者是组合期快照，旋转/分屏后手势协程里拿到的还是旧值
+                                    onDoubleTap = { off, widthPx ->
                                         when {
-                                            off.x < windowWidthPx * 0.3f ->
+                                            off.x < widthPx * 0.3f ->
                                                 seekFeedbackMs(-forwardRewindIncrementMs)
 
-                                            off.x < windowWidthPx * 0.6f ->
+                                            off.x < widthPx * 0.6f ->
                                                 controller.togglePlayPause()
 
                                             else -> seekFeedbackMs(forwardRewindIncrementMs)

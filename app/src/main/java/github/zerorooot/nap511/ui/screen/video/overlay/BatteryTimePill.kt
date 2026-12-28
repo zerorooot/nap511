@@ -43,6 +43,17 @@ private val PillTextSize = 12.sp
 private val PillTextWeight = FontWeight.Medium
 
 /**
+ * 胶囊纵向内边距：9dp 让胶囊高约 34dp，向旁边 45dp 圆钮靠近一档。
+ * 旧版 7dp（≈ 30dp）与圆钮高度差得太多，同一行里胶囊显得「缺了一块」。
+ * **不**拉到 45dp：胶囊是「状态标签」而不是「操作按钮」，与圆钮同高反而抹掉分工。
+ */
+private val PillVerticalPadding = 9.dp
+
+/** 时间/电量之间的分隔线：高度跟随文本档，透明度压到 0.3 不抢视觉 */
+private val PillDividerHeight = 10.dp
+private const val PillDividerAlpha = 0.3f
+
+/**
  * 时间+电量胶囊（顶栏右侧）：与标题胶囊/圆形按钮同一套浮层语言，
  * 作为「状态标签」与旁边「操作按钮」分工；时间/电量统一一档字号字重与前景色，
  * 读起来是一个不可分割的整体；充电态用主题 primary、低电量（<20% 且未充电）柔红
@@ -84,7 +95,7 @@ internal fun BatteryTimePill(modifier: Modifier = Modifier) {
         modifier
             .clip(CircleShape)
             .background(colors.controlContainer)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = PillVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -99,8 +110,8 @@ internal fun BatteryTimePill(modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .width(1.dp)
-                .height(12.dp)
-                .background(colors.content.copy(alpha = 0.4f), CircleShape),
+                .height(PillDividerHeight)
+                .background(colors.content.copy(alpha = PillDividerAlpha), CircleShape),
         )
         Icon(
             if (charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,

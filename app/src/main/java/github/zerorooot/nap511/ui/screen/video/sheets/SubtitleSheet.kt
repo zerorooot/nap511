@@ -2,17 +2,17 @@ package github.zerorooot.nap511.ui.screen.video.sheets
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FormatSize
@@ -50,7 +50,13 @@ import github.zerorooot.nap511.ui.model.VideoUiState
 import github.zerorooot.nap511.ui.screen.video.foundation.formatTimeMs
 import java.util.Locale
 
-/** 字幕：搜索 + 列表 + 偏移 + 样式 */
+/**
+ * 字幕：搜索 + 列表 + 偏移 + 样式。
+ *
+ * **对齐规则**（与 [SpeedSheetBody] 同一套，视频页全部 Sheet 通用）：
+ * chip 群居中、文字/分区标签左对齐。chip 群必须 `fillMaxWidth()`——
+ * wrap 内容宽的 FlowRow 里 `Alignment.CenterHorizontally` 没有效果。
+ */
 @Composable
 internal fun SubtitleSheetBody(state: VideoUiState, callbacks: SheetCallbacks) {
     var keyword by rememberSaveable { mutableStateOf(state.defaultSearchKeyword) }
@@ -129,15 +135,15 @@ private fun SubtitleResultList(state: VideoUiState, onPickSubtitle: (SubtitleIte
             )
         }
 
-        else -> LazyColumn(
-            // 双行项（名称+徽标行）略高，264dp 约展示 4 项
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(264.dp),
+        // 不限高、不内滚：外层 SheetColumn 已经可滚动，内层再套一个定高 LazyColumn
+        // 就是双滚动区，且固定 264dp 让「只有 1~2 条结果」时下方空出一大片、
+        // 「结果很多」时又变成在面板里嵌一个小滚动窗。字幕搜索结果量有限，
+        // 直接铺开交给外层滚动最自然。
+        else -> Column(
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            items(state.subtitles.size) { i ->
-                val item = state.subtitles[i]
+            state.subtitles.forEach { item ->
                 SubtitleOptionRow(
                     item = item,
                     selected = state.selectedSubtitle?.id == item.id,
@@ -193,23 +199,47 @@ private fun SubtitleOptionRow(item: SubtitleItem, selected: Boolean, onClick: ()
     }
 }
 
-/** 来源徽标：115网盘=橙 / 迅雷=蓝，与旧 SubtitleAdapter 配色一致 */
+/**
+ * 来源区分色：**降饱和**版（旧值为满饱和 0xFFFF9800 / 0xFF42A5F5）。
+ * 只用于徽标里那颗 6dp 圆点，不再做实底。
+ */
+private val SourceOneOneFiveColor = Color(0xFFD9A05B)
+private val SourceXunleiColor = Color(0xFF7BA3CC)
+
+/**
+ * 来源徽标：tonal 底 + 次级前景文字，色相由文字前一颗降饱和圆点承载。
+ *
+ * 旧实现是实底硬编码橙/蓝：既绕过主题 token 约定（本包 KDoc 写明 Sheet 走
+ * colorScheme token），又是选中行（secondaryContainer 紫底）上最跳的一块。
+ * 现在底与文字全走 token，只留一颗低饱和色点做「115 / 迅雷」的区分——
+ * 色相保留（用户确认），刺眼度去掉。
+ */
 @Composable
 private fun SourceBadge(sourceType: SubtitleSourceType) {
-    val badgeColor = if (sourceType == SubtitleSourceType.ONE_ONE_FIVE) {
-        Color(0xFFFF9800)
-    } else {
-        Color(0xFF42A5F5)
-    }
-    Text(
-        sourceType.label,
-        style = MaterialTheme.typography.labelSmall,
-        color = badgeColor,
-        modifier = Modifier
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
             .clip(RoundedCornerShape(4.dp))
-            .background(badgeColor.copy(alpha = 0.2f))
+            .background(colorScheme.surfaceContainerHighest)
             .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(
+                    if (sourceType == SubtitleSourceType.ONE_ONE_FIVE) SourceOneOneFiveColor
+                    else SourceXunleiColor
+                ),
+        )
+        Text(
+            sourceType.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /** 偏移区：当前值读数 + 重置 + 四档微调 */
@@ -232,7 +262,13 @@ private fun SubtitleOffsetSection(
         )
         TextButton(onClick = onOffsetReset) { Text("重置") }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Row → FlowRow：一是 chip 群居中需要 fillMaxWidth 才有意义（wrap 内容宽的
+    // Row/FlowRow 居中无效果），二是四颗 chip 在窄屏/横屏下能换行而不是横向溢出
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         AssistChip(onClick = { onOffsetDelta(-1000L) }, label = { Text("-1s") })
         AssistChip(onClick = { onOffsetDelta(-100L) }, label = { Text("-100ms") })
         AssistChip(onClick = { onOffsetDelta(100L) }, label = { Text("+100ms") })
@@ -264,7 +300,8 @@ private fun SubtitleStyleSection(
     SheetSectionLabel("颜色", Icons.Rounded.Palette)
     val chipShapes = rememberChipShapes()
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         listOf(
@@ -283,7 +320,8 @@ private fun SubtitleStyleSection(
         }
     }
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FilterChip(

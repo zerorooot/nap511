@@ -44,10 +44,22 @@ import kotlin.math.abs
  * **不要**误用 `android.view.ViewConfiguration.get(ctx).scaledTouchSlop` —— 那是 framework API，
  * 需自行乘 density，与 Compose 内部判定不同源。
  *
+ * **回调不是 [pointerInput] 的 key**：协程只在 key 变化时重启，直接引用入参回调会让协程
+ * 永久持有「首次组合」那一份闭包。宿主若在其中按值捕获组合期数据（窗口宽度、配置等），
+ * 旋转/分屏后就会拿旧值做判定——本函数曾因 `onDoubleTap` 捕获 `windowWidthPx` 导致
+ * **横屏双击三区错位**（竖屏宽度算出的分区边界沿用到横屏）。
+ *
+ * 因此两条约束：
+ * 1. 本函数内全部回调一律经 `rememberUpdatedState` 读取，绝不用入参原值；
+ * 2. 宿主需要宽/高时，从 [onDoubleTap] 的宽度参数或 `PointerInputScope.size` 取，
+ *    **不要**捕获 `LocalWindowInfo` 之类的组合期快照。
+ *
  * @param scaleFactor 横滑灵敏度倍率，0.5f = 两屏宽拖完全片时长（库原生为一屏宽 = 全时长）
  * @param volumeScaleFactor 纵滑音量倍率，乘在 drag 位移上（库原生：一屏 = 300% 音量）
  * @param brightnessScaleFactor 纵滑亮度倍率，乘在 drag 位移上（库原生：一屏 = 100% 亮度）；
  *   音量/亮度库内基准档速本就不同，倍率分开传
+ * @param onDoubleTap 双击回调；**第二参为手势层当前宽度（px）**，供宿主就地划分区，
+ *   使分区计算不依赖任何组合期快照（旋转/分屏/折叠自动正确）
  */
 internal fun Modifier.videoGestures(
     controller: GSYPlayerController,
@@ -58,7 +70,7 @@ internal fun Modifier.videoGestures(
     onSeekEnd: (targetMs: Long) -> Unit,
     onLevelUpdate: (GSYGestureUpdate) -> Unit,
     onTap: () -> Unit,
-    onDoubleTap: (Offset) -> Unit,
+    onDoubleTap: (Offset, Float) -> Unit,
 ): Modifier = composed {
     val context = LocalContext.current
     // 亮度要改 Activity window；音量走 AudioManager。与库同套路在 composed 里取。
@@ -66,6 +78,13 @@ internal fun Modifier.videoGestures(
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
+    // 回调一律经 updatedState 读取：它们不是 pointerInput 的 key，直接用会永远持有
+    // 首次组合的闭包（见 KDoc「回调不是 pointerInput 的 key」）
+    val currentOnSeekUpdate by rememberUpdatedState(onSeekUpdate)
+    val currentOnSeekEnd by rememberUpdatedState(onSeekEnd)
+    val currentOnLevelUpdate by rememberUpdatedState(onLevelUpdate)
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
 
     pointerInput(controller, scaleFactor, volumeScaleFactor, brightnessScaleFactor) {
         val slop = viewConfiguration.touchSlop
@@ -128,7 +147,7 @@ internal fun Modifier.videoGestures(
                                 act.window.attributes = act.window.attributes.apply {
                                     screenBrightness = target
                                 }
-                                onLevelUpdate(
+                                currentOnLevelUpdate(
                                     GSYGestureUpdate(GSYGestureType.Brightness, target)
                                 )
                             } else {
@@ -146,7 +165,7 @@ internal fun Modifier.videoGestures(
                                     break
                                 }
                                 appliedVolume = newVol
-                                onLevelUpdate(
+                                currentOnLevelUpdate(
                                     GSYGestureUpdate(
                                         GSYGestureType.Volume,
                                         newVol.toFloat() / maxVolume,
@@ -167,11 +186,11 @@ internal fun Modifier.videoGestures(
                 val dur = controller.snapshot.value.duration.coerceAtLeast(0L)
                 if (dur <= 0L || size.width <= 0) continue
                 targetMs = seekTargetMs(targetMs, dx, size.width.toFloat(), dur, scaleFactor)
-                onSeekUpdate(targetMs, targetMs - baseMs, dur)
+                currentOnSeekUpdate(targetMs, targetMs - baseMs, dur)
             }
 
             if (dragStarted) {
-                if (controller.snapshot.value.duration > 0L) onSeekEnd(targetMs)
+                if (controller.snapshot.value.duration > 0L) currentOnSeekEnd(targetMs)
                 return@awaitEachGesture
             }
 
@@ -183,11 +202,12 @@ internal fun Modifier.videoGestures(
                 val second = awaitFirstDown(requireUnconsumed = false)
                 if ((second.position - down.position).getDistance() >= slop) null
                 else {
-                    onDoubleTap(second.position)
+                    // 宽度取本层当前值（PointerInputScope.size）：分区不得依赖组合期快照
+                    currentOnDoubleTap(second.position, size.width.toFloat())
                     true
                 }
             }
-            if (isDouble != true) onTap()
+            if (isDouble != true) currentOnTap()
         }
     }
 }

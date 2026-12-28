@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -137,6 +138,10 @@ internal data class SheetCardTheme(
 /**
  * 选择卡壳：Expressive 形状变形 + secondaryContainer 高亮 + semantics 选中上报 + 尾部选择指示，
  * 画面比例/字幕/选集三类卡片共用；内容区经 [SheetCardTheme] 取色。
+ *
+ * @param unselectedContainer 未选中底色，默认透明。画面比例这类**纯选项网格**需要传入
+ *   tonal 底：全透明时未选中行读起来像「浮在空中的孤立文本行」，与选中行的整块高亮
+ *   权重差得太远。列表类（字幕/选集）保持默认透明，行与行靠留白分组即可。
  */
 @Composable
 internal fun SelectableCard(
@@ -146,6 +151,7 @@ internal fun SelectableCard(
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     indicatorIcon: ImageVector = Icons.Rounded.Check,
     indicatorDescription: String? = null,
+    unselectedContainer: Color = Color.Transparent,
     /** RowScope 接收者：内容区可直接用 Modifier.weight 分配宽度 */
     content: @Composable RowScope.(SheetCardTheme) -> Unit,
 ) {
@@ -158,7 +164,7 @@ internal fun SelectableCard(
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) { this.selected = selected }
             .background(
-                if (selected) colorScheme.secondaryContainer else Color.Transparent,
+                if (selected) colorScheme.secondaryContainer else unselectedContainer,
                 shape,
             )
             .padding(contentPadding),
@@ -183,6 +189,16 @@ internal fun SelectableCard(
     }
 }
 
+/**
+ * 徽标最小边长：给内容留出四周呼吸。
+ *
+ * 旧版 TonalBadge 不带任何尺寸/内边距，徽标恰好等于内容尺寸——循环模式里
+ * `TonalBadge { Icon(20.dp) }` 就渲染成一个 20dp 的圆、图标贴满圆边；而选集那边
+ * 显式传了 `defaultMinSize(44×30)` 就有留白。同一个原子组件两种用法、一挤一松。
+ * 现在内置最小边长，调用方的 `defaultMinSize` 在外层，取两者较大值，故选集布局不变。
+ */
+private val TonalBadgeMinSize = 28.dp
+
 /** tonal 徽标底座：未选中 surfaceContainerHighest / 选中 primaryContainer（选集徽标与循环模式图标共用） */
 @Composable
 internal fun TonalBadge(
@@ -193,6 +209,7 @@ internal fun TonalBadge(
 ) {
     Box(
         modifier
+            .defaultMinSize(minWidth = TonalBadgeMinSize, minHeight = TonalBadgeMinSize)
             .clip(shape)
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer
