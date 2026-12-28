@@ -5,7 +5,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -17,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,28 +44,70 @@ private val ScreenFrame = 48.dp to 30.dp
 private val PictureStroke = 1.5.dp
 
 /**
- * 画面比例：比例预览卡片流式排布（aspectIndex 与页面徽标同源）。
+ * 选项区间距与卡片纵向内边距：比 [SheetColumn] 的 8dp 节奏更紧。
+ *
+ * 横屏可视区实测只有 ~294dp（933×424dp 屏），而八项节奏下五项内容要 328dp，
+ * 溢出后最后一项被屏幕底边切掉半截。收到 4dp / 8dp 后内容降到 ~292dp，
+ * 横屏一屏放完五项；卡片点击区 52dp，仍高于 48dp 最小触摸目标。
+ */
+private val OptionGap = 4.dp
+private val OptionCardPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
+/**
+ * 选项区高度上限占窗口高的比例。
+ *
+ * 取 0.8 而不是写死 dp：ModalBottomSheet 给 content 的是**无界**高度约束，
+ * `verticalScroll` 拿不到有界 `maxHeight` 时 `ScrollState.maxValue` 恒为 0
+ * （横屏实测：滑动前后节点坐标逐字节不变），内容只会溢出被裁、根本滚不动。
+ * 由窗口派生可让换设备 / 分屏 / 折叠展开自动跟随。
+ */
+private const val OptionsHeightRatio = 0.8f
+
+/**
+ * 画面比例：标题固定 + 选项区独立纵向滚动（aspectIndex 与页面徽标同源）。
  *
  * 未选中行给一层极淡 tonal 底：旧版未选中完全透明，四行读起来像「浮在空中的孤立文本行」，
  * 与选中行（整块 secondaryContainer）的权重差得太远。
+ *
+ * **与「选集」Sheet 同构**：选集是「标题在滚动区外 + LazyVerticalGrid 自己滚」，
+ * 而本面板旧版把标题和卡片一起塞进 [SheetColumn] 的 `verticalScroll`，标题会跟着滚走，
+ * 且整个面板的滚动区高度由内容决定、没有独立边界。改成同一结构后：标题常驻做锚点，
+ * 选项区自己滚，后续往里加选项时滚动行程自然变长，不必再动布局。
  */
 @Composable
 internal fun ScaleSheetBody(aspectIndex: Int, onAspect: (Int) -> Unit) {
-    SheetColumn {
-        SheetTitle("画面比例")
-        val unselected = MaterialTheme.colorScheme.surfaceContainerHighest
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    Column(Modifier.fillMaxWidth()) {
+        SheetTitle(
+            "画面比例",
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        )
+        // 选项区：滚动边界独立于标题。**heightIn 必须排在 verticalScroll 之前**：
+        // 先把高度约束收有界，verticalScroll 才能算出真实滚动行程。
+        val density = LocalDensity.current.density
+        val maxOptionsHeight =
+            (LocalWindowInfo.current.containerSize.height / density * OptionsHeightRatio).dp
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxOptionsHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(OptionGap),
         ) {
-            ASPECT_NAMES.forEachIndexed { i, _ ->
-                AspectCard(
-                    index = i,
-                    selected = aspectIndex == i,
-                    unselectedContainer = unselected,
-                    onClick = { onAspect(i) },
-                )
+            val unselected = MaterialTheme.colorScheme.surfaceContainerHighest
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(OptionGap),
+            ) {
+                ASPECT_NAMES.forEachIndexed { i, _ ->
+                    AspectCard(
+                        index = i,
+                        selected = aspectIndex == i,
+                        unselectedContainer = unselected,
+                        onClick = { onAspect(i) },
+                    )
+                }
             }
         }
     }
@@ -74,6 +124,9 @@ private fun AspectCard(
     SelectableCard(
         selected = selected,
         onClick = onClick,
+        // 纵向内边距收到 8dp：卡片高 52dp，仍高于 48dp 最小触摸目标，
+        // 但五项总高降 20dp，横屏一屏能放完（见 OptionGap KDoc）
+        contentPadding = OptionCardPadding,
         unselectedContainer = unselectedContainer,
     ) { theme ->
         // 预览区固定尺寸，保证各卡片名称左边缘对齐

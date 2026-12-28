@@ -69,3 +69,5 @@ app/src/main/res/drawable-nodpi/
 profile-cookie.properties
 
 .agents/
+commonMain/
+androidMain/

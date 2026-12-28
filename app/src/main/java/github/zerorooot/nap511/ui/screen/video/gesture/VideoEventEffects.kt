@@ -14,6 +14,7 @@ import github.zerorooot.nap511.data.network.client.VideoErrorMapper
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.activity.helper.OrientationCoordinator
 import github.zerorooot.nap511.ui.dialog.CaptchaHolder
+import github.zerorooot.nap511.ui.player.MyGSYVideoPlayer
 import github.zerorooot.nap511.ui.viewmodel.VideoUiEvent
 import github.zerorooot.nap511.ui.viewmodel.VideoViewModel
 
@@ -85,8 +86,14 @@ internal fun VideoPlayerEventEffects(
                 event is GSYPlayerEvent.Prepared -> {
                     viewModel.onEpisodeLoaded()
                     controller.withHost { p ->
+                        // 旋转角必须传真值：ViewModel 靠它判定视觉宽高是否互换
+                        //（isSwapped = rotation % 180 != 0）。旧传 0 等于永远按未旋转处理，
+                        // 竖拍片源（元数据 90°）会拿到错的视觉宽高 → 朝向核验与自纠正全失效。
+                        // 与旧页 VideoActivity 的 onPrepared 传 videoPlayer.effectiveRotation 同语义。
                         viewModel.onRealVideoDimensionsLoaded(
-                            p.currentVideoWidth, p.currentVideoHeight, 0
+                            p.currentVideoWidth,
+                            p.currentVideoHeight,
+                            (p as? MyGSYVideoPlayer)?.effectiveRotation ?: 0,
                         )
                         // GSY 自带底部进度条（默认蓝色、贴底全宽）与 Compose VideoSeekBarRow
                         // 及其缓冲指示重复，新纯 Compose 页隐藏之（旧 View 页保留原样）。
@@ -111,8 +118,27 @@ internal fun VideoPlayerEventEffects(
         }
     }
     // 晚到尺寸兜底（snapshot 500ms tick 携带 videoWidth/Height）
+    // 注意：snapshot 的 videoWidth/Height 取的是 player.currentVideoWidth/Height，是**解码器原始值**，
+    // 不含旋转修正。故这里同样必须传真旋转角，否则兜底会用未互换的宽高**盖掉**上面 Prepared
+    // 已经算对的视觉宽高（两处口径必须一致，兜底才会真的只是兜底）。
     LaunchedEffect(snap.videoWidth, snap.videoHeight) {
-        if (snap.videoWidth > 0 && snap.videoHeight > 0)
-            viewModel.onRealVideoDimensionsLoaded(snap.videoWidth, snap.videoHeight, 0)
+        if (snap.videoWidth > 0 && snap.videoHeight > 0) {
+            // 旋转角现读宿主（不缓存）：它随片源元数据与手动旋转变化，缓存会在切集/旋转后过期
+            viewModel.onRealVideoDimensionsLoaded(
+                snap.videoWidth,
+                snap.videoHeight,
+                controller.effectiveRotationOrZero(),
+            )
+        }
     }
 }
+
+/**
+ * 宿主当前生效旋转角（原生元数据 + 用户手动偏移）。
+ *
+ * [GSYPlayerController.withHost] 下发的是库的 `StandardGSYVideoPlayer`，而旋转角状态
+ *（`mIntrinsicRotation` / `mCustomRotation`）在项目的 [MyGSYVideoPlayer] 上，故需向下转型；
+ * host 未 attach / 已 released 时 [GSYPlayerController.withHost] 返回 null，同样回落 0。
+ */
+private fun GSYPlayerController.effectiveRotationOrZero(): Int =
+    withHost { (it as? MyGSYVideoPlayer)?.effectiveRotation ?: 0 } ?: 0
