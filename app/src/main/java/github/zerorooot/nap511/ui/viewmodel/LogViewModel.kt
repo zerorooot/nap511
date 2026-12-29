@@ -2,21 +2,18 @@ package github.zerorooot.nap511.ui.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elvishew.xlog.XLog
 import dagger.hilt.android.lifecycle.HiltViewModel
+import github.zerorooot.nap511.platform.AndroidToastProvider
+import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.screen.log.LogEntry
-import github.zerorooot.nap511.ui.screen.log.LogFileManager
 import github.zerorooot.nap511.ui.screen.log.LogLevel
 import github.zerorooot.nap511.ui.screen.log.LogParser
 import github.zerorooot.nap511.ui.screen.log.LogUiState
+import github.zerorooot.nap511.util.LogExportResult
+import github.zerorooot.nap511.util.LogFileManager
 import github.zerorooot.nap511.util.findSearchMatches
-import github.zerorooot.nap511.platform.AndroidToastProvider
-import github.zerorooot.nap511.platform.ToastProvider
-import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -29,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -64,8 +62,9 @@ class LogViewModel(
 
     private val _uiState = MutableStateFlow(LogUiState())
     val uiState: StateFlow<LogUiState> = _uiState.asStateFlow()
-    // 创建 LogViewModel 时传入 Application Context 和 toastProvider 初始化 LogFileManager
-    private val logFileManager = LogFileManager(application, toastProvider)
+
+    // LogFileManager 只负责文件 I/O，UI 反馈（Toast）统一由本 ViewModel 决定
+    private val logFileManager = LogFileManager(application)
 
     init {
         if (autoStartWatcher) {
@@ -261,7 +260,22 @@ class LogViewModel(
         val fileName = "nap511_log_${LocalDateTime.now().format(formatter)}.txt"
         val content = _uiState.value.logs.joinToString("\n") { it.raw }
         XLog.i("LogViewModel exportLog: $fileName, total lines: ${_uiState.value.logs.size}")
-        logFileManager.exportLogFile(fileName, content, viewModelScope)
+        viewModelScope.launch {
+            when (val result = logFileManager.exportLogFile(fileName, content)) {
+                is LogExportResult.Success -> {
+                    XLog.i("LogViewModel exportLog saved to: ${result.destination}")
+                    toastProvider.showToast(
+                        "日志文件已保存至Downloads目录，文件名为：$fileName",
+                        true
+                    )
+                }
+
+                is LogExportResult.Failure -> {
+                    XLog.e("LogViewModel exportLog failed: ${result.cause.message}")
+                    toastProvider.showToast("日志导出失败：${result.cause.message}")
+                }
+            }
+        }
     }
 
     /**
