@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.screen
 
 import android.content.Intent
+import github.zerorooot.nap511.util.sharedGson
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.DrawerValue
@@ -41,7 +42,7 @@ import github.zerorooot.nap511.ui.viewmodel.OfflineFileViewModel
 import kotlinx.coroutines.launch
 
 /** 头像 JSON 解析专用 Gson 单例（线程安全，构造较重，勿在派生块内重复新建） */
-private val avatarGson = Gson()
+private val avatarGson = sharedGson
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

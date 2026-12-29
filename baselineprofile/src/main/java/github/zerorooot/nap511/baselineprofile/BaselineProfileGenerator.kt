@@ -13,7 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Baseline Profile 生成器：覆盖两条关键用户旅程，
+ * Baseline Profile 生成器：覆盖三条关键用户旅程（冷启动 / 列表滚动 / 视频播放），
  * 使 ART 在应用安装/更新后提前 AOT 编译 Compose 合成路径、Coil、Retrofit 等关键类。
  *
  * 生成命令（真机优先：配置期检测到已连接物理设备时在其上生成，
@@ -22,6 +22,14 @@ import org.junit.runner.RunWith
  * ./gradlew :app:generateBaselineProfile
  * ```
  * 产出物自动打包进 :app 的 release 构建。
+ *
+ * 生成 SOP：
+ * 1. 根目录配置 profile-cookie.properties（115 Cookie，已 gitignore）——
+ *    未配置时各旅程采集未登录路径并打 BASELINE_PROFILE_DEGRADED 显式标记；
+ * 2. 连接物理设备（或回退 GMD 模拟器，检测逻辑见 baselineprofile/build.gradle.kts）；
+ * 3. ./gradlew :app:generateBaselineProfile；
+ * 4. 核对 logcat：无 BASELINE_PROFILE_DEGRADED 标记与旅程警告即为完整采集；
+ *    视频旅程要求账号目录含视频项，未命中时跳过播放覆盖（显式标记不静默）。
  *
  * ⚠️ 关键约束（benchmark 1.5.0 源码核实）：BaselineProfileRule **不会**自动启动被测应用，
  * profileBlock 必须自己通过 startActivityAndWait() 启动——否则 kill 时检测不到存活进程，
@@ -116,6 +124,64 @@ class BaselineProfileGenerator {
     }
 
     /**
+     * 旅程三：视频播放（覆盖 GSY/Exo 播放路径与视频页组合渲染）。
+     * 打开视频 → 播放 3 秒 → 返回。列表项无视频锚点可辨（文件类型混排），
+     * 按不同高度依次点击列表项并经 dumpsys 判定前台是否为视频页；
+     * 5 次未命中视频时打显式标记跳过播放覆盖。
+     */
+    @Test
+    fun videoPlaybackProfile() = baselineProfileRule.collect(
+        packageName = PACKAGE_NAME,
+    ) {
+        try {
+            startActivityWithRetry()
+            ensureLoggedIn()
+            Thread.sleep(5_000L)
+
+            val metrics = InstrumentationRegistry.getInstrumentation()
+                .targetContext.resources.displayMetrics
+            var reachedVideo = false
+            repeat(5) { attempt ->
+                device.click(metrics.widthPixels / 2, metrics.heightPixels * (3 + attempt) / 6)
+                Thread.sleep(2_500L)
+                if (isVideoPlayerForeground()) {
+                    reachedVideo = true
+                    return@repeat
+                }
+                device.pressBack()
+                Thread.sleep(1_000L)
+            }
+
+            if (reachedVideo) {
+                Log.i(TAG, "[视频旅程] 已进入播放页，播放 3 秒后返回")
+                Thread.sleep(3_000L)
+                device.pressBack()
+            } else {
+                Log.w(
+                    TAG,
+                    "BASELINE_PROFILE_DEGRADED: [视频旅程] 5 次点击未命中视频项（目录可能无视频），跳过播放覆盖"
+                )
+            }
+        } catch (t: Throwable) {
+            throw enrichWithDiagnostics(t, "videoPlaybackProfile")
+        }
+    }
+
+    /**
+     * 前台判定：dumpsys activity activities 的 topResumedActivity/mResumedActivity 行
+     * （纯 Runtime.exec 直读 + Kotlin 侧过滤，与 logcat 同 best-effort 模式；
+     * 判定失败按未进入处理，旅程安全跳过播放覆盖）。
+     */
+    private fun MacrobenchmarkScope.isVideoPlayerForeground(): Boolean = runCatching {
+        val process = Runtime.getRuntime().exec(arrayOf("dumpsys", "activity", "activities"))
+        val text = process.inputStream.bufferedReader().use { it.readText() }
+        process.waitFor()
+        text.lineSequence()
+            .filter { it.contains("topResumedActivity") || it.contains("mResumedActivity") }
+            .any { it.contains("VideoActivity") }
+    }.getOrDefault(false)
+
+    /**
      * 幂等登录态保障：
      * - 已登录（「我的文件」锚点可见）→ 直接返回；
      * - 未登录且未配置 cookie → 记警告，降级为登录页旅程；
@@ -136,7 +202,8 @@ class BaselineProfileGenerator {
         if (BuildConfig.PROFILE_COOKIE.isBlank()) {
             Log.w(
                 TAG,
-                "profile-cookie.properties 未配置 cookie，旅程将停留在登录页（未登录路径）"
+                "BASELINE_PROFILE_DEGRADED: profile-cookie.properties 未配置 cookie，" +
+                    "旅程停留在登录页（采集未登录路径；滚动/视频旅程同降级的登录页采集）"
             )
             return
         }

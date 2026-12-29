@@ -11,6 +11,7 @@ import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.util.formatFileBeanList
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -58,8 +59,12 @@ class DirectoryPagingCoordinatorImpl(
 
         // 跨端消峰协同：若当前后台正在对该 Folder 进行全量批处理拉取，UI 步进直接等待其批处理完成并合并全集
         if (source is FileListSource.Folder) {
-            val batchKey =
-                "batch:${source.cid}:${order.type}:${order.asc}:$fcMix:false:${PagingOptions.MAX_PAGES_LIMIT}"
+            // key 单点维护：改调 PagingOptions.batchFlightKey 既有属性（原手写等价字面量）
+            val batchKey = PagingOptions(
+                cid = source.cid,
+                order = order,
+                fcMix = fcMix
+            ).batchFlightKey
             val runningBatch = inFlightBatchTasks[batchKey]
             if (runningBatch != null) {
                 XLog.i("DirectoryPagingCoordinator: fetchNextPage detected in-flight batch task for cid=${source.cid}, joining...")
@@ -304,6 +309,26 @@ class DirectoryPagingCoordinatorImpl(
     }
 
     override fun fetchDirectoryStream(options: PagingOptions): Flow<List<FileBean>> = flow {
+        // Single-Flight：流式入口登记在途任务（key 走既有 batchFlightKey 属性单点维护），
+        // 同键并发 fetchDirectory/fetchNextPage 直接复用，避免重复全量拉取；
+        // 任务在流完整消费时以最终去重全集完成，中断时以异常完成（join 方拿到明确失败信号而非残卷）
+        val flightKey = options.batchFlightKey
+        val streamTask = CompletableDeferred<List<FileBean>>()
+        val joinedTask = flightMutex.withLock {
+            inFlightBatchTasks[flightKey]?.also {
+                XLog.i("DirectoryPagingCoordinator: fetchDirectoryStream single-flight hit for key=$flightKey")
+            } ?: run {
+                inFlightBatchTasks[flightKey] = streamTask
+                null
+            }
+        }
+        if (joinedTask != null) {
+            // 同键批处理/流在途：等待其全集后一次性发射（与 fetchNextPage join-batch 同语义；
+            // 任务产物已格式化去重，不再二次 format）
+            emit(joinedTask.await())
+            return@flow
+        }
+
         var currentOffset = 0
         var pageCount = 0
         val limit = UserSessionManager.requestLimitCount
@@ -345,6 +370,7 @@ class DirectoryPagingCoordinatorImpl(
                 delay(50L.milliseconds)
             }
         } finally {
+            flightMutex.withLock { inFlightBatchTasks.remove(flightKey) }
             // Best-Effort 旁路缓存沉淀：若流式完整消费完成且达到完备性，自动提交缓存供后续 UI 直接使用
             if (isFullyConsumed) {
                 val deduplicated = formatFileBeanList(stagedStreamList).distinctBy { item ->
@@ -363,6 +389,11 @@ class DirectoryPagingCoordinatorImpl(
                     )
                 fileCacheManager.putAndNotify(options.cid, finalBean)
                 XLog.i("DirectoryPagingCoordinator: Stream fully consumed, cached ${deduplicated.size} items for cid=${options.cid}, physicalOffset=${finalBean.physicalOffset}")
+                streamTask.complete(deduplicated)
+            } else if (!streamTask.isCompleted) {
+                streamTask.completeExceptionally(
+                    CancellationException("fetchDirectoryStream aborted for key=$flightKey")
+                )
             }
         }
     }

@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.navigation
 
 import android.content.Context
+import github.zerorooot.nap511.util.sharedGson
 import android.content.Intent
 import com.elvishew.xlog.XLog
 import com.google.gson.Gson
@@ -394,7 +395,7 @@ class FileOpener(
             videoList = videoList,
             categoryId = fileBean.categoryId
         )
-        val launchVideoParamsJson = Gson().toJson(launchVideoParams, LaunchVideoParams::class.java)
+        val launchVideoParamsJson = sharedGson.toJson(launchVideoParams, LaunchVideoParams::class.java)
         // 单点分派：开关读取时刻=分派时刻 → 「下次打开视频页生效」自动成立
         val intent = Intent(
             context,

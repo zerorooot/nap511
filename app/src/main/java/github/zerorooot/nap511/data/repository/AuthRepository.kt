@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.data.repository
 
 import javax.inject.Inject
+import github.zerorooot.nap511.util.sharedGson
 import javax.inject.Singleton
 import com.elvishew.xlog.XLog
 import com.google.gson.Gson
@@ -55,7 +56,7 @@ class DefaultAuthRepository(
         settingsRepository = settingsRepository,
         okHttpClient = NetworkClient.sharedOkHttpClient
     )
-    private val gson = Gson()
+    private val gson = sharedGson
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     /**

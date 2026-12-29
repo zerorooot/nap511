@@ -6,8 +6,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.elvishew.xlog.XLog
-import java.io.BufferedInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -98,18 +96,12 @@ class LogFileManager(context: Context) {
             }
         }
 
-    /** 聚合输入流为文本 */
-    fun readInputStreamAsString(`in`: InputStream): String {
-        val bis = BufferedInputStream(`in`)
-        val buf = ByteArrayOutputStream()
-        var result = bis.read()
-        while (result != -1) {
-            val b = result.toByte()
-            buf.write(b.toInt())
-            result = bis.read()
-        }
-        return buf.toString()
-    }
+    /**
+     * 聚合输入流为文本：readBytes 批量读替代逐字节 read 循环（MB 级日志加载提速），
+     * 并接管流关闭——原实现既不批量也不关流，调用方 FileInputStream 随每次日志加载泄漏
+     */
+    fun readInputStreamAsString(`in`: InputStream): String =
+        `in`.use { it.readBytes().toString(Charsets.UTF_8) }
 }
 
 /**

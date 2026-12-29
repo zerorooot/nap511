@@ -12,20 +12,13 @@ class MyRsaUtil {
     fun encrypt(text: String): String {
         val m = pkcs1pad2(text, 0x80)
         val c = m.modPow(e, n)
-        var h = c.toString(16)
-        while (h.length < 0x80 * 2) {
-            h = "0$h"
-        }
-        return h
+        return c.toString(16).padStart(0x80 * 2, '0')
     }
 
     fun decrypt(text: String): String {
-        val ba = Array(text.length) { 0 }
-        var i = 0
-        while (i < text.length) {
-            ba[i] = text.toCharArray()[i].code
-            i++
-        }
+        // toCharArray 提出循环外：原实现每字符重建整个 char 数组，O(n²) 分配
+        val chars = text.toCharArray()
+        val ba = Array(chars.size) { chars[it].code }
         val a = BigInteger(a2hex(ba), 16)
         val c = a.modPow(e, n)
         return pkcs1unpad2(c)
@@ -63,40 +56,38 @@ class MyRsaUtil {
     }
 
     private fun a2hex(byteArray: Array<Int>): String {
-        var hexString = ""
-        var nextHexByte: String
+        // StringBuilder 替代字符串 +=：原实现逐字节拼接 O(n²)
+        val hexString = StringBuilder(byteArray.size * 2)
         byteArray.forEach { i ->
-            nextHexByte = i.toString(16)
+            val nextHexByte = i.toString(16)
             if (nextHexByte.length < 2) {
-                nextHexByte = "0$nextHexByte"
+                hexString.append('0')
             }
-            hexString += nextHexByte
+            hexString.append(nextHexByte)
         }
-        return hexString
+        return hexString.toString()
     }
 
     private fun hex2a(hex: String): String {
-        var str = ""
+        val str = StringBuilder(hex.length / 2)
         var i = 0
         while (i < hex.length) {
-            val s = hex.substring(i, i + 2).toInt(16).toChar()
-            str += s
+            str.append(hex.substring(i, i + 2).toInt(16).toChar())
             i += 2
         }
 
-        return str
+        return str.toString()
     }
 
     fun hex2aByteArray(hex: String): ByteArray {
-        val str = arrayListOf<Byte>()
-        run {
-            var i = 0
-            while (i < hex.length) {
-                val s = hex.substring(i, i + 2).toInt(16).toChar().code.toByte()
-                str.add(s)
-                i += 2
-            }
+        // 预分配 ByteArray 替代 ArrayList<Byte> 装箱逐字节 add
+        val result = ByteArray(hex.length / 2)
+        var i = 0
+        var idx = 0
+        while (i < hex.length) {
+            result[idx++] = hex.substring(i, i + 2).toInt(16).toByte()
+            i += 2
         }
-        return str.toByteArray()
+        return result
     }
 }

@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.activity
 
 import android.content.Intent
+import github.zerorooot.nap511.util.sharedGson
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
@@ -115,7 +116,7 @@ class ComposeVideoActivity : ComponentActivity() {
         }
 
         launchVideoParams =
-            Gson().fromJson(VideoLaunchExtras.readParams(intent), LaunchVideoParams::class.java)
+            sharedGson.fromJson(VideoLaunchExtras.readParams(intent), LaunchVideoParams::class.java)
         viewModel.initParams(launchVideoParams)
         // GSY Exo 内核与全局拦截监听单点延迟初始化（幂等，本页为播放路径之一）
         ExoPlayerInitializer.init()

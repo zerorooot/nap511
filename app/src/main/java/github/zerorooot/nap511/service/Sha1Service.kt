@@ -2,6 +2,7 @@ package github.zerorooot.nap511.service
 
 
 import android.app.Service
+import github.zerorooot.nap511.util.sharedGson
 import android.content.Intent
 import android.os.IBinder
 import com.elvishew.xlog.XLog
@@ -38,9 +39,9 @@ class Sha1Service : Service() {
     @Inject
     lateinit var toastProvider: ToastProvider
 
-    override fun onBind(intent: Intent?): IBinder? {
-        TODO("Not yet implemented")
-    }
+    // 本服务仅经 startService 启动（无绑定场景）；返回 null 而非 TODO()——
+    // 原实现一旦被绑定即抛 NotImplementedError 硬崩溃
+    override fun onBind(intent: Intent?): IBinder? = null
 
 
     private val serviceScope =
@@ -53,7 +54,7 @@ class Sha1Service : Service() {
                 ConfigKeyUtil.SENT_TO_ARIA2 -> {
                     val fileBeanList =
                         arrayListOf(
-                            Gson().fromJson(
+                            sharedGson.fromJson(
                                 intent.getStringExtra("list"),
                                 FileBean::class.java
                             )

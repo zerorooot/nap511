@@ -117,6 +117,9 @@ data class FileContentUiState(
     val fileBeanList: List<FileBean> = emptyList(),
     val selectedFileIds: Set<String> = emptySet(),
     val isRefreshing: Boolean = false,
+    /** 分页加载在途标记（底部「加载更多」指示与分页门禁专用）；
+     *  isRefreshing 只保留下拉刷新语义，不再一字段三用 */
+    val isLoadingMore: Boolean = false,
     /** 文件夹乐观进场加载中标记（驱动全屏骨架屏展示） */
     val isLoadingFolder: Boolean = false,
     val appBarTitle: String,

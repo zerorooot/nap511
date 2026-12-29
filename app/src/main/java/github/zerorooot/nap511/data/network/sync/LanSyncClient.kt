@@ -1,12 +1,13 @@
 package github.zerorooot.nap511.data.network.sync
 
 import com.google.gson.Gson
+import github.zerorooot.nap511.util.sharedGson
 import github.zerorooot.nap511.data.model.sync.EncryptedResponse
 import github.zerorooot.nap511.data.model.sync.LanSyncUriInfo
 import github.zerorooot.nap511.data.model.sync.SyncPayload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
+import github.zerorooot.nap511.data.network.client.NetworkClient
 import okhttp3.Request
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -17,8 +18,9 @@ import kotlin.math.abs
  * 局域网同步客户端网络请求与解密拉取工具
  */
 object LanSyncClient {
-    private val gson = Gson()
-    private val client = OkHttpClient.Builder()
+    private val gson = sharedGson
+    // 派生自全局共享客户端：共享连接池/线程池，仅覆盖 LAN 短超时
+    private val client = NetworkClient.sharedOkHttpClient.newBuilder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .writeTimeout(5, TimeUnit.SECONDS)

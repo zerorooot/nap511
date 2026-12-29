@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.data.model
 
 import com.google.gson.Gson
+import github.zerorooot.nap511.util.sharedGson
 import com.google.gson.annotations.SerializedName
 
 data class Base115Response<T>(
@@ -16,7 +17,7 @@ open class BaseResponse(
     @SerializedName("msg_code") val msgCode: Int = 0
 ) {
     override fun toString(): String {
-        return Gson().toJson(this)
+        return sharedGson.toJson(this)
     }
 }
 

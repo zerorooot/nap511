@@ -13,6 +13,7 @@ import github.zerorooot.nap511.data.network.client.NetworkClient
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
+import github.zerorooot.nap511.util.sharedGson
 import retrofit2.converter.gson.GsonConverterFactory
 import javax.inject.Singleton
 
@@ -48,7 +49,7 @@ object NetworkModule {
         XLog.d("NetworkModule: Creating Retrofit service for $serviceClass at $baseUrl")
         return Retrofit.Builder()
             .baseUrl(baseUrl)
-            .addConverterFactory(GsonConverterFactory.create())
+            .addConverterFactory(GsonConverterFactory.create(sharedGson))
             .client(serviceOkHttpClient)
             .build()
             .create(serviceClass)

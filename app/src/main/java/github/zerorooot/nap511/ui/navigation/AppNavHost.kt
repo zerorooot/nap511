@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.navigation
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import github.zerorooot.nap511.util.sharedGson
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
@@ -146,7 +147,7 @@ fun AppNavHost(
             val videoHistoryJson = data.getStringExtra("videoHistory") ?: "{}"
             val type: Type = object : TypeToken<MutableMap<String, VideoBean>>() {}.type
             val videoHistoryMap: MutableMap<String, VideoBean> =
-                Gson().fromJson(videoHistoryJson, type) ?: mutableMapOf()
+                sharedGson.fromJson(videoHistoryJson, type) ?: mutableMapOf()
             val pickCode = data.getStringExtra("pickCode") ?: ""
             val cid = data.getStringExtra("cid") ?: fileViewModel.currentCid
 
@@ -154,7 +155,7 @@ fun AppNavHost(
             val starJson = data.getStringExtra("star") ?: "[]"
             val starType: Type = object : TypeToken<List<VideoStarAction>>() {}.type
             val starList: List<VideoStarAction> =
-                Gson().fromJson(starJson, starType) ?: emptyList()
+                sharedGson.fromJson(starJson, starType) ?: emptyList()
 
             // 统一交给 fileViewModel 处理（更新进度 + 触发滚动事件 + 星标同步）
             fileViewModel.onVideoActivityResult(pickCode, cid, videoHistoryMap, starList)
@@ -163,7 +164,7 @@ fun AppNavHost(
             val discardJson = data.getStringExtra("discard") ?: "[]"
             val discardType: Type = object : TypeToken<List<VideoBean>>() {}.type
             val discardList: List<VideoBean> =
-                Gson().fromJson(discardJson, discardType) ?: emptyList()
+                sharedGson.fromJson(discardJson, discardType) ?: emptyList()
             if (discardList.isNotEmpty()) {
                 fileViewModel.openDiscardVideosDialog(discardList, cid)
             }

@@ -86,7 +86,7 @@ class RecycleViewModel @Inject constructor(
             } catch (e: NullPointerException) {
                 toastProvider.showToast("获取文件列表失败，建议更新您的Cookie")
             } catch (e: Exception) {
-                e.printStackTrace()
+                XLog.e("RecycleViewModel: 获取文件列表异常", e)
                 toastProvider.showToast("${e.message}，请重试～")
             } finally {
                 _isRefreshing.value = false

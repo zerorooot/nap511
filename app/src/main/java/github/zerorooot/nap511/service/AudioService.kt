@@ -192,7 +192,7 @@ class AudioService : Service() {
         // 1. 统一定义跳转步长（15秒）
         private const val SEEK_STEP_MS = 15000L
         const val CHANNEL_ID = "audio_play_channel"
-        const val NOTIFICATION_ID = 1001
+        const val NOTIFICATION_ID = 1002 // 与 UnzipAllFileWorker(1001) 错开，避免通知互踩
         const val ACTION_PLAY = "ACTION_PLAY"
         const val ACTION_PAUSE = "ACTION_PAUSE"
         const val ACTION_REWIND = "ACTION_REWIND"

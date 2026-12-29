@@ -330,9 +330,9 @@ class UnzipAllFileWorker @AssistedInject constructor(
                         val progress = status.progress
                         onProgressUpdate("云端解压中 ${progress}%")
                         if (System.currentTimeMillis() - startTime > maxWaitMs) {
-                            return Pair(false, "云端解压超时(已等待5分钟)")
+                            return Pair(false, "云端解压超时(已等待${maxWaitMs / 1000}秒)")
                         }
-                        delay(2000L.milliseconds) // 间隔 2 秒轮询
+                        delay(2000) // 间隔 2 秒轮询
                     }
 
                     is ZipStatus.UnsupportedOrError -> {

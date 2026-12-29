@@ -174,7 +174,8 @@ class Sha1Util {
     private fun m115_asym_encode(src: List<Int>, srclen: Int): String {
         val new_rsa = MyRsaUtil()
         val m = 117
-        var ret = ""
+        // StringBuilder 替代字符串 +=：分片加密结果逐段拼接原为 O(n²)
+        val ret = StringBuilder()
 
         var i: Int
         var j: Int
@@ -185,10 +186,10 @@ class Sha1Util {
             val end = min((i + 1) * m, srclen) - 1
             val slice = src.slice(IntRange(start, end))
             val s = bytesToString(slice)
-            ret += new_rsa.encrypt(s)
+            ret.append(new_rsa.encrypt(s))
             i = if (0 <= ref) ++j else --j
         }
-        val a = new_rsa.hex2aByteArray(ret)
+        val a = new_rsa.hex2aByteArray(ret.toString())
         return Base64.getEncoder().encodeToString(a)
     }
 
@@ -288,7 +289,8 @@ class Sha1Util {
     private fun m115_asym_decode(src: List<Int>, srclen: Int): List<Int> {
         val new_rsa = MyRsaUtil()
         val m = 128
-        var ret = ""
+        // StringBuilder 替代字符串 +=：分片解密结果逐段拼接原为 O(n²)
+        val ret = StringBuilder()
         var j: Int
         var i = 0.also { j = it }
         val ref: Double = floor(((srclen + m - 1) / m).toDouble())
@@ -297,23 +299,24 @@ class Sha1Util {
             val end = min((i + 1) * m, srclen) - 1
             val slice = src.slice(IntRange(start, end))
             val s = bytesToString(slice)
-            ret += new_rsa.decrypt(s)
+            ret.append(new_rsa.decrypt(s))
             i = if (0 <= ref) ++j else --j
         }
-        return stringToBytes(ret)
+        return stringToBytes(ret.toString())
     }
 
     private fun bytesToString(b: List<Int>): String {
-        var ret = ""
+        // StringBuilder 替代字符串 +=：逐字符拼接原为 O(n²)
+        val ret = StringBuilder(b.size)
         var i: Int
         var j = 0
         val len = b.size
         while (j < len) {
             i = b[j]
-            ret += i.toChar()
+            ret.append(i.toChar())
             j++
         }
-        return ret
+        return ret.toString()
     }
 
     private fun md5(scr: String): String {

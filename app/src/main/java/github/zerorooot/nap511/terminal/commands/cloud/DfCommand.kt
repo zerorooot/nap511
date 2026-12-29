@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.terminal.commands.cloud
 
 import com.google.gson.Gson
+import github.zerorooot.nap511.util.sharedGson
 import github.zerorooot.nap511.data.model.RemainingSpaceBean
 import github.zerorooot.nap511.terminal.commands.util.TableAlignment
 import github.zerorooot.nap511.terminal.commands.util.TableFormatter
@@ -44,7 +45,7 @@ class DfCommand : TerminalCommand {
             val json = ctx.fileRepository.remainingSpace(1)
             val spaceInfoJson = json.getAsJsonObject("data")?.getAsJsonObject("space_info")
             if (spaceInfoJson != null) {
-                val bean = Gson().fromJson(spaceInfoJson, RemainingSpaceBean::class.java)
+                val bean = sharedGson.fromJson(spaceInfoJson, RemainingSpaceBean::class.java)
                 val totalBytes = bean.total.size.toDouble().coerceAtLeast(1.0)
                 val usedBytes = bean.use.size.toDouble()
                 val pct = ((usedBytes / totalBytes) * 100).toInt()

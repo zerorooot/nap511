@@ -11,16 +11,13 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-fun getGitCommitHash(): String {
-    return try {
-        val process = ProcessBuilder("git", "rev-parse", "--short", "HEAD").start()
-        val text = process.inputStream.bufferedReader().readText().trim()
-        process.waitFor()
-        text.ifEmpty { "unknown" }
-    } catch (_: Throwable) {
-        "unknown"
-    }
-}
+// git hash 经 providers.exec 注入（configuration-cache 官方替代：配置期 ProcessBuilder
+// 直读会被 CC 判为 unsupported external process 而失败）。isIgnoreExitValue 兜底
+// 无 git 环境 → "unknown"；CC 复用期为存储时刻快照，构建脚本/依赖变化重建条目时刷新
+val gitShaProvider = providers.exec {
+    commandLine("git", "rev-parse", "--short", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }
 
 //composeCompiler {
 //    metricsDestination = layout.buildDirectory.dir("compose_metrics")
@@ -42,7 +39,7 @@ android {
         targetSdk = 37
         versionCode = 15
         versionName = "1.9"
-        buildConfigField("String", "GIT_SHA", "\"${getGitCommitHash()}\"")
+        buildConfigField("String", "GIT_SHA", "\"${gitShaProvider.getOrElse("unknown")}\"")
 
         val targetAbis = (project.findProperty("ABI_FILTERS") as? String)
             ?.split(",")

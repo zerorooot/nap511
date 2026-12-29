@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.worker
 
 import android.annotation.SuppressLint
+import github.zerorooot.nap511.util.sharedGson
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -50,7 +51,7 @@ class OfflineTaskWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val listType = object : TypeToken<List<String?>?>() {}.type
         val a: List<String> = try {
-            Gson().fromJson(inputData.getString("list").toString(), listType) ?: emptyList()
+            sharedGson.fromJson(inputData.getString("list").toString(), listType) ?: emptyList()
         } catch (e: Exception) {
             emptyList()
         }
@@ -180,7 +181,8 @@ class OfflineTaskWorker @AssistedInject constructor(
         val channel = NotificationChannel(
             CHANNEL_ID,
             "文件下载通知",
-            NotificationManager.IMPORTANCE_MAX
+            // LOW：秒级短任务不再 heads-up+振动打扰（原 MAX 级）
+            NotificationManager.IMPORTANCE_LOW
         )
         val manager =
             applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

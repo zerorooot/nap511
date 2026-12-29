@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.data.repository
 
 import androidx.core.net.toUri
+import github.zerorooot.nap511.util.sharedGson
 import com.elvishew.xlog.XLog
 import com.google.gson.Gson
 import com.google.gson.JsonObject
@@ -560,7 +561,7 @@ class DefaultFileRepository @Inject constructor(
         val data = zipListFile.getAsJsonObject("data")
         XLog.d("FileRepository.getZipListFile $zipListFile")
 
-        val rawZipBeanList = Gson().fromJson(data, ZipBeanList::class.java) ?: ZipBeanList()
+        val rawZipBeanList = sharedGson.fromJson(data, ZipBeanList::class.java) ?: ZipBeanList()
         val sj = StringJoiner("/")
         data.getAsJsonArray("paths")?.forEach { sj.add(it.asJsonObject.get("file_name").asString) }
         val pathStr = sj.toString()
@@ -706,7 +707,7 @@ class DefaultFileRepository @Inject constructor(
         val session = UserSessionManager.session.value
         val uid = session.uid
         val cookie = session.cookie
-        val gson = Gson()
+        val gson = sharedGson
 
         val initUrl = "https://uplb.115.com/3.0/sampleinitupload.php"
         val postBody =

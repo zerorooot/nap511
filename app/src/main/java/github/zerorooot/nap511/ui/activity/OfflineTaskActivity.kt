@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.activity
 
 import android.annotation.SuppressLint
+import github.zerorooot.nap511.util.sharedGson
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -133,7 +134,7 @@ class OfflineTaskActivity : ComponentActivity() {
 
                     // 序列化并提交新任务
                     val listType = object : TypeToken<List<String?>?>() {}.type
-                    val list = Gson().toJson(currentOfflineTask, listType)
+                    val list = sharedGson.toJson(currentOfflineTask, listType)
                     val data = Data.Builder().putString("list", list)
                         .build()
 
@@ -260,7 +261,7 @@ class OfflineTaskActivity : ComponentActivity() {
         offlineTime: Long
     ) {
         val listType = object : TypeToken<List<String?>?>() {}.type
-        val list = Gson().toJson(currentOfflineTaskList, listType)
+        val list = sharedGson.toJson(currentOfflineTaskList, listType)
         val data: Data = Data.Builder().putString("list", list)
             .build()
 

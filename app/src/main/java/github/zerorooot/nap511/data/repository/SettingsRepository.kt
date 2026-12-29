@@ -18,6 +18,7 @@ import com.google.gson.JsonObject
 import github.zerorooot.nap511.ui.model.SettingUiState
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.data.network.client.UserSessionManager
+import github.zerorooot.nap511.util.crypto.KeystoreCipher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -85,13 +87,38 @@ class DataStoreSettingsRepository @Inject constructor(
     // 独立的作用域，用于后台预热 DataStore
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** 敏感键：值以 Keystore 密文落盘，读取透明解密；旧版明文原样透传（双读开关） */
+    private val ENCRYPTED_KEYS = setOf(
+        ConfigKeyUtil.COOKIE,
+        ConfigKeyUtil.PASSWORD,
+        ConfigKeyUtil.ARIA2_TOKEN
+    )
+
+    init {
+        // 一次性搬运迁移：旧版明文敏感值重写为 Keystore 密文（幂等——迁移后密文命中即跳过）
+        repositoryScope.launch {
+            ENCRYPTED_KEYS.forEach { key ->
+                val stored = getDataSuspend(key, "")
+                if (stored.isNotEmpty() && !KeystoreCipher.isEncrypted(stored)) {
+                    saveData(key, stored)
+                }
+            }
+        }
+    }
+
     /**
      * 获取指定 Key 的 Flow 数据流（轻量读取单个 Key）
      */
     override fun <T : Any> getDataFlow(key: String, defaultValue: T): Flow<T> {
         val prefKey = getValueKey(key, defaultValue)
         return dataStore.data.map { preferences ->
-            preferences[prefKey] ?: defaultValue
+            val stored = preferences[prefKey] ?: return@map defaultValue
+            @Suppress("UNCHECKED_CAST")
+            if (stored is String && key in ENCRYPTED_KEYS) {
+                KeystoreCipher.readSensitive(stored) as T
+            } else {
+                stored as T
+            }
         }
     }
 
@@ -114,11 +141,15 @@ class DataStoreSettingsRepository @Inject constructor(
             SettingUiState(
                 isLoaded = true, // 核心：磁盘 DataStore 产生第一组真实数据后标记为就绪
                 uid = pref[stringPreferencesKey(ConfigKeyUtil.UID)] ?: default.uid,
-                cookie = pref[stringPreferencesKey(ConfigKeyUtil.COOKIE)] ?: default.cookie,
-                password = pref[stringPreferencesKey(ConfigKeyUtil.PASSWORD)] ?: default.password,
+                // 敏感键透明解密（双读开关：旧版明文原样）
+                cookie = pref[stringPreferencesKey(ConfigKeyUtil.COOKIE)]
+                    ?.let { KeystoreCipher.readSensitive(it) } ?: default.cookie,
+                password = pref[stringPreferencesKey(ConfigKeyUtil.PASSWORD)]
+                    ?.let { KeystoreCipher.readSensitive(it) } ?: default.password,
                 aria2Url = pref[stringPreferencesKey(ConfigKeyUtil.ARIA2_URL)]
                     ?: ConfigKeyUtil.ARIA2_URL_DEFAULT_VALUE,
                 aria2Token = pref[stringPreferencesKey(ConfigKeyUtil.ARIA2_TOKEN)]
+                    ?.let { KeystoreCipher.readSensitive(it) }
                     ?: default.aria2Token,
                 autoRotateEnabled = pref[booleanPreferencesKey(ConfigKeyUtil.AUTO_ROTATE)]
                     ?: default.autoRotateEnabled,
@@ -204,7 +235,13 @@ class DataStoreSettingsRepository @Inject constructor(
     override suspend fun <T : Any> saveData(key: String, newValue: T) {
         val prefKey = getValueKey(key, newValue)
         dataStore.edit { preferences ->
-            preferences[prefKey] = newValue
+            // 敏感键以 Keystore 密文落盘
+            @Suppress("UNCHECKED_CAST")
+            preferences[prefKey] = (
+                if (key in ENCRYPTED_KEYS && newValue is String) {
+                    KeystoreCipher.encrypt(newValue)
+                } else newValue
+                ) as T
         }
     }
 
@@ -214,7 +251,11 @@ class DataStoreSettingsRepository @Inject constructor(
     override suspend fun saveDataBatch(entries: Map<String, Any>) {
         dataStore.edit { preferences ->
             entries.forEach { (key, value) ->
-                preferences[getValueKey(key, value)] = value
+                val transformed =
+                    if (key in ENCRYPTED_KEYS && value is String) {
+                        KeystoreCipher.encrypt(value)
+                    } else value
+                preferences[getValueKey(key, value)] = transformed
             }
         }
     }
@@ -282,13 +323,15 @@ class DataStoreSettingsRepository @Inject constructor(
                 preferences[getValueKey(ConfigKeyUtil.UID, currentUid)] = currentUid
             }
             if (currentCookie.isNotEmpty()) {
-                preferences[getValueKey(ConfigKeyUtil.COOKIE, currentCookie)] = currentCookie
+                preferences[getValueKey(ConfigKeyUtil.COOKIE, currentCookie)] =
+                    KeystoreCipher.encrypt(currentCookie)
             }
             if (currentAvatar.isNotEmpty()) {
                 preferences[getValueKey(ConfigKeyUtil.AVATAR_BEAN, currentAvatar)] = currentAvatar
             }
             if (password.isNotEmpty()) {
-                preferences[getValueKey(ConfigKeyUtil.PASSWORD, password)] = password
+                preferences[getValueKey(ConfigKeyUtil.PASSWORD, password)] =
+                    KeystoreCipher.encrypt(password)
             }
         }
     }

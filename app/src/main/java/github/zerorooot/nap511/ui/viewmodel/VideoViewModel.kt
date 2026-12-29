@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.viewmodel
 
 import android.app.Activity
+import github.zerorooot.nap511.util.sharedGson
 import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
@@ -806,7 +807,7 @@ class VideoViewModel @Inject constructor(
 
         // 过滤掉所有已移除的播放历史，避免本地缓存回写进度
         val finalHistoryMap = videoHistoryMap.filterKeys { it !in discardedPickCodes }
-        val videoHistoryMapJson = Gson().toJson(finalHistoryMap)
+        val videoHistoryMapJson = sharedGson.toJson(finalHistoryMap)
 
         // 定位 pickCode：若当前视频已被移除，则定位到动态列表中最后剩余的视频
         val returnPickCode = if (pickCode in discardedPickCodes) {
@@ -816,13 +817,13 @@ class VideoViewModel @Inject constructor(
         }
 
         val discardedVideoList = discardRecords.map { it.video }
-        val discardJson = Gson().toJson(discardedVideoList)
+        val discardJson = sharedGson.toJson(discardedVideoList)
 
         // 计算差分星标列表，仅携带与进入播放页前状态不同的操作记录
         val starList = starChanges.map { [fid, isStar] ->
             VideoStarAction(fid = fid, star = isStar)
         }
-        val starJson = Gson().toJson(starList)
+        val starJson = sharedGson.toJson(starList)
         XLog.d("VideoViewModel.back: starList count=${starList.size}, starJson=$starJson, discardJson count=${discardedVideoList.size}, discardJson=${discardJson}")
 
         viewModelScope.launch {
@@ -873,7 +874,7 @@ class VideoViewModel @Inject constructor(
             return true
         }
 
-        runCatching { Gson().fromJson(errorBody, JsonObject::class.java) }
+        runCatching { sharedGson.fromJson(errorBody, JsonObject::class.java) }
             .onSuccess { fromJson ->
                 if (fromJson.has("error")) {
                     viewModelScope.launch {

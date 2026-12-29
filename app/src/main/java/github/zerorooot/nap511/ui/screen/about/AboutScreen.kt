@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.screen.about
 
 import androidx.compose.foundation.Image
+import github.zerorooot.nap511.data.network.client.NetworkClient
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,7 +59,6 @@ import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.util.copy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import androidx.compose.ui.res.stringResource
 
@@ -104,7 +104,7 @@ fun AboutScreen(
                     .header("User-Agent", "nap511")
                     .header("Accept", "application/vnd.github.v3+json")
                     .build()
-                val response = OkHttpClient().newCall(request).execute()
+                val response = NetworkClient.sharedOkHttpClient.newCall(request).execute()
                 if (response.isSuccessful) {
                     val body = response.body.string()
                     if (body.isNotEmpty()) {

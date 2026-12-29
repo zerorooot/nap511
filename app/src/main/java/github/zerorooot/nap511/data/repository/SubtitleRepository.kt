@@ -1,6 +1,9 @@
 package github.zerorooot.nap511.data.repository
 
+import android.os.SystemClock
+import androidx.collection.LruCache
 import com.elvishew.xlog.XLog
+import github.zerorooot.nap511.util.sharedGson
 import com.google.gson.Gson
 import github.zerorooot.nap511.data.model.Base115Response
 import github.zerorooot.nap511.data.model.SubtitleItem
@@ -32,7 +35,10 @@ open class SubtitleRepository @Inject constructor(
     private val fileRepository: FileRepository
 ) {
 
-    private val gson by lazy { Gson() }
+    private val gson by lazy { sharedGson }
+
+    /** 迅雷字幕搜索结果缓存：keyword -> (缓存时刻, 结果)，5 分钟 TTL */
+    private val xunleiSearchCache = LruCache<String, CachedXunleiSearch>(XUNLEI_SEARCH_CACHE_ENTRIES)
 
     /**
      * 结合迅雷 API 与 115 网盘同目录字幕获取完整字幕候选列表，并按时长差值升序排序
@@ -77,9 +83,17 @@ open class SubtitleRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             if (searchKeyword.isBlank()) return@withContext emptyList()
 
-            try {
+            // 5 分钟 TTL 缓存命中：重复打开（重进播放页/切字幕）零请求
+            xunleiSearchCache.get(searchKeyword)?.let { cached ->
+                if (SystemClock.uptimeMillis() - cached.timestamp < XUNLEI_SEARCH_TTL_MS) {
+                    return@withContext cached.subtitles
+                }
+            }
+
+            val result = try {
                 val encodedName = URLEncoder.encode(searchKeyword, "UTF-8")
-                val url = "http://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=$encodedName"
+                // 主机名 api-shoulei-ssl 实测支持 https（200 + JSON），明文 http 改加密传输
+                val url = "https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=$encodedName"
 
                 val request = Request.Builder()
                     .url(url)
@@ -120,6 +134,15 @@ open class SubtitleRepository @Inject constructor(
                 XLog.e("SubtitleRepository: 异常获取迅雷字幕", e)
                 emptyList()
             }
+
+            // 仅缓存非空结果：空结果可能源于瞬时失败，缓存会锁定「无字幕」五分钟
+            if (result.isNotEmpty()) {
+                xunleiSearchCache.put(
+                    searchKeyword,
+                    CachedXunleiSearch(SystemClock.uptimeMillis(), result)
+                )
+            }
+            result
         }
 
     /**
@@ -227,3 +250,12 @@ open class SubtitleRepository @Inject constructor(
         result
     }
 }
+
+/** 迅雷字幕搜索缓存条目：缓存时刻 + 搜索结果 */
+private data class CachedXunleiSearch(val timestamp: Long, val subtitles: List<SubtitleItem>)
+
+/** 搜索缓存 TTL：5 分钟 */
+private const val XUNLEI_SEARCH_TTL_MS = 5 * 60 * 1000L
+
+/** 搜索缓存条目上限：结果列表为小型 DTO，按条目数封顶即可 */
+private const val XUNLEI_SEARCH_CACHE_ENTRIES = 32

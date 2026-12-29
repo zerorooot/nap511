@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.platform
 
 import android.content.Context
+import github.zerorooot.nap511.util.sharedGson
 import android.content.Intent
 import androidx.concurrent.futures.await
 import androidx.work.Constraints
@@ -112,7 +113,7 @@ class AndroidServiceBridge(private val context: Context) : ServiceBridge {
     override fun startSendAria2Service(fileBean: FileBean) {
         val intent = Intent(context, Sha1Service::class.java)
         intent.putExtra(ConfigKeyUtil.COMMAND, ConfigKeyUtil.SENT_TO_ARIA2)
-        intent.putExtra("list", Gson().toJson(fileBean))
+        intent.putExtra("list", sharedGson.toJson(fileBean))
         context.startService(intent)
     }
 }
@@ -171,7 +172,7 @@ class AndroidBackgroundScheduler(
 
         // 序列化并提交新任务
         val listType = object : TypeToken<List<String?>?>() {}.type
-        val list = Gson().toJson(currentOfflineTask, listType)
+        val list = sharedGson.toJson(currentOfflineTask, listType)
         val data = Data.Builder().putString("list", list).build()
 
         val constraints =

@@ -76,7 +76,8 @@ class OneOneFiveAuthManager {
         }
     }
 
-    val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+    // 派生自全局共享客户端：共享连接池/线程池/TLS 状态，仅覆盖鉴权专属配置
+    val okHttpClient: OkHttpClient = NetworkClient.sharedOkHttpClient.newBuilder()
         .cookieJar(cookieJar)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)

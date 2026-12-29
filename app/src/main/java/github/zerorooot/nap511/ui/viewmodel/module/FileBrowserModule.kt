@@ -476,10 +476,9 @@ class FileBrowserModule(
         val source = state.source
         val paginationKey = source.paginationKey
 
-        // 多选模式、当前数据源正在加载或正处于下拉刷新中，均不触发
-        if (state.isLongClickState || state.isRefreshing || !pagingStateStore.tryAcquireFetch(
-                paginationKey
-            )
+        // 多选模式、分页加载在途、下拉刷新中，均不触发
+        if (state.isLongClickState || state.isRefreshing || state.isLoadingMore ||
+            !pagingStateStore.tryAcquireFetch(paginationKey)
         ) {
             return
         }
@@ -519,13 +518,15 @@ class FileBrowserModule(
         if (totalCount > 0 && currentList.size >= totalCount) {
             pagingStateStore.markComplete(paginationKey)
             pagingStateStore.releaseFetch(paginationKey)
-            if (totalCount > limit) {
+            // Toast 目录校验：仅当前屏仍停留在发起请求的 source 时才提示（与并发保护同口径）
+            if (totalCount > limit && stateHolder.currentContentState.source == source) {
                 toastProvider.showToast("加载完毕")
             }
             return
         }
 
-        stateHolder.setRefreshing(true)
+        // 分页在途指示走独立窄状态 isLoadingMore（isRefreshing 只保留下拉刷新语义）
+        stateHolder.updateContentState { copy(isLoadingMore = true) }
 
         // 记录请求发起时的上下文版本，用于并发校验防串位（分页网络请求严格采用服务端排序）
         val currentRequestSource = source
@@ -594,7 +595,10 @@ class FileBrowserModule(
             // 【第二级：完备性状态闭环】
             if (result.isComplete) {
                 pagingStateStore.markComplete(paginationKey)
-                if (result.combinedList.size > limit) {
+                // Toast 目录校验：fetch 期间 source 可能已切换，与列表更新守卫同口径
+                if (result.combinedList.size > limit &&
+                    stateHolder.currentContentState.source == currentRequestSource
+                ) {
                     toastProvider.showToast("加载完毕")
                 }
             }
@@ -604,7 +608,7 @@ class FileBrowserModule(
         } finally {
             pagingStateStore.releaseFetch(paginationKey)
             if (stateHolder.currentContentState.source.paginationKey == paginationKey) {
-                stateHolder.setRefreshing(false)
+                stateHolder.updateContentState { copy(isLoadingMore = false) }
             }
         }
     }

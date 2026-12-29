@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.worker
 
 import android.content.Context
+import github.zerorooot.nap511.util.sharedGson
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -36,7 +37,7 @@ class UnzipQueueManager @Inject constructor(
     private val queue = ConcurrentLinkedQueue<UnzipTaskItem>()
     private val totalCount = AtomicInteger(0)
     private val processedCount = AtomicInteger(0)
-    private val gson = Gson()
+    private val gson = sharedGson
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     @Volatile

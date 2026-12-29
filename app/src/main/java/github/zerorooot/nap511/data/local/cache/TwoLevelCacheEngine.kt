@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.data.local.cache
 
 import androidx.core.util.AtomicFile
+import github.zerorooot.nap511.util.sharedGson
 import com.elvishew.xlog.XLog
 import com.google.gson.Gson
 import github.zerorooot.nap511.data.model.FilesBean
@@ -51,7 +52,7 @@ class TwoLevelCacheEngine(
 
     private val ttlMillis: Long = 7 * 24 * 3600 * 1000L // 7 天过期
 
-    private val gson = Gson()
+    private val gson = sharedGson
     private val mutex = Mutex()
     private val wrapperType = CacheWrapper::class.java
 

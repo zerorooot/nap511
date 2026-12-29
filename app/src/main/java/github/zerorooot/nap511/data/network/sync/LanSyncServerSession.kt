@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.data.network.sync
 
 import com.google.gson.Gson
+import github.zerorooot.nap511.util.sharedGson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,7 +52,7 @@ class LanSyncServerSession(
 ) {
     private val failureCount = AtomicInteger(0)
     private val isStopped = AtomicBoolean(false)
-    private val gson = Gson()
+    private val gson = sharedGson
     private var timeoutJob: Job? = null
     private var serverSocket: ServerSocket? = null
 

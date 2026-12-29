@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.dialog.sync
 
 import android.graphics.Bitmap
+import github.zerorooot.nap511.util.sharedGson
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +88,7 @@ fun LanSyncSenderDialog(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val toastProvider = LocalToastProvider.current
-    val gson = remember { Gson() }
+    val gson = remember { sharedGson }
 
     // 1. 本机局域网 IP 列表采集与选中状态
     val availableIps = remember { LanIpUtil.getAvailableIps() }

@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.viewmodel.module
 
 import com.elvishew.xlog.XLog
+import github.zerorooot.nap511.util.sharedGson
 import com.google.gson.Gson
 import github.zerorooot.nap511.ui.navigation.NavEvent
 import github.zerorooot.nap511.data.model.RemainingSpaceBean
@@ -87,7 +88,7 @@ class FileIntegrationModule(
             if (gson.get("state").asBoolean) {
                 val spaceInfoJson = gson.getAsJsonObject("data").get("space_info")
                 _remainingSpace.value =
-                    Gson().fromJson(spaceInfoJson, RemainingSpaceBean::class.java)
+                    sharedGson.fromJson(spaceInfoJson, RemainingSpaceBean::class.java)
             }
         }.onFailureToastAndLog(toastProvider)
     }

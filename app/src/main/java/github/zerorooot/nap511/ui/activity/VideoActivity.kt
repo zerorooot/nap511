@@ -1,6 +1,7 @@
 package github.zerorooot.nap511.ui.activity
 
 import android.annotation.SuppressLint
+import github.zerorooot.nap511.util.sharedGson
 import android.graphics.Rect
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -225,7 +226,7 @@ class VideoActivity : AppCompatActivity() {
         // 2. 解析启动参数并初始化 ViewModel
         // ----------------------------------------------------
         val paramsJson = VideoLaunchExtras.readParams(intent)
-        launchVideoParams = Gson().fromJson(paramsJson, LaunchVideoParams::class.java)
+        launchVideoParams = sharedGson.fromJson(paramsJson, LaunchVideoParams::class.java)
 
         // 初始化状态机为 PENDING
         currentOrientationState = OrientationState.PENDING
