@@ -98,12 +98,17 @@ object TextFileHelper {
      * @param cacheHolder 可选的查看器状态仓，用于命中内存缓存避免重复网络请求
      * @return 字节数组包装的 [Result]
      */
-    /** 全局共享的小文本内容内存缓存（按 fileId/pickCode 索引），避免同一文件在终端与界面间重复发起网络 I/O */
-    private val memoryTextCache = ConcurrentHashMap<String, ByteArray>()
+    /** 全局共享的小文本内容内存缓存（按 fileId/pickCode 索引），避免同一文件在终端与界面间重复发起网络 I/O
+     *  androidx LruCache 字节计费（sizeOf）8MB 预算——替代无界 ConcurrentHashMap（只增内存曲线，
+     *  50 文件 ≈10MB+ 只增不减）；JVM 测试安全（纯 Java 实现），clearMemoryCache 测试契约保留 */
+    private val memoryTextCache = object :
+        androidx.collection.LruCache<String, ByteArray>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ByteArray): Int = value.size
+    }
 
     /** 清空内存文本缓存（供单元测试重置及清理时调用） */
     fun clearMemoryCache() {
-        memoryTextCache.clear()
+        memoryTextCache.evictAll()
     }
 
     suspend fun fetchBytes(
@@ -118,7 +123,7 @@ object TextFileHelper {
             // 2. 检查全局共享内存缓存
             val cacheKey = fileBean.fileId.ifEmpty { fileBean.pickCode }
             if (cacheKey.isNotEmpty()) {
-                memoryTextCache[cacheKey]?.let { cached ->
+                memoryTextCache.get(cacheKey)?.let { cached ->
                     cacheHolder?.putCachedBytes(fileBean, cached)
                     return@runCatching cached
                 }
@@ -132,7 +137,7 @@ object TextFileHelper {
 
             // 4. 回写双级缓存，供后续查看器与终端命令无缝复用
             if (cacheKey.isNotEmpty()) {
-                memoryTextCache[cacheKey] = bytes
+                memoryTextCache.put(cacheKey, bytes)
             }
             cacheHolder?.putCachedBytes(fileBean, bytes)
             bytes

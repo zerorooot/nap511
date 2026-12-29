@@ -1,5 +1,6 @@
 package github.zerorooot.nap511
 
+import android.app.ActivityManager
 import android.app.Application
 import android.os.Build
 import android.util.Log
@@ -94,7 +95,9 @@ class NapApplication : Application(), ImageLoaderFactory, Configuration.Provider
         super.onCreate()
 
         // 同步初始化 FileCacheManager 单例目录，确保任何下游组件启动时缓存目录已就绪
-        FileCacheManager.init(File(this@NapApplication.cacheDir, "file_list_cache"))
+        // 按 isLowRamDevice 分级字节预算（memoryClass 自 API 34 废弃）
+        val isLowRam = (getSystemService(ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+        FileCacheManager.init(File(this@NapApplication.cacheDir, "file_list_cache"), isLowRam)
 
         // 同步初始化 XLog 日志框架，确保在冷启动或独立 Activity 启动时 XLog 已就绪
         initLog()

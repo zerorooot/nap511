@@ -69,8 +69,11 @@ class VideoPreviewController(
     /** 主线程回调：拖拽比例 0..1；null=结束（隐藏浮层） */
     var onDragRatio: ((Float?) -> Unit)? = null
 
-    /** 帧缩略图内存缓存（12 张 × 5 秒粒度 ≈ 60 秒窗口，往返拖动零抽帧） */
-    private val frameCache = LruCache<String, Bitmap>(CACHE_SIZE)
+    /** 帧缩略图内存缓存（字节计费 LruCache，sizeOf=byteCount、预算≈堆上限 4%——降采样后单帧 ~230KB，
+     *  字节预算杜绝全分辨率帧常驻，4K 直连原 ~400MB；往返拖动零抽帧窗口不变） */
+    private val frameCache = object : LruCache<String, Bitmap>(previewFrameByteBudget()) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -167,6 +170,8 @@ class VideoPreviewController(
     /** 经 [FrameSource] 接缝抽帧：按 URL 类型取第一个匹配数据源，无匹配或失败返回 null */
     private suspend fun extractFrame(url: String, positionMs: Long): Bitmap? =
         frameSources.firstOrNull { it.supports(url) }?.frameAt(url, positionMs)
+            // 唯一收口点统一降采样——直连源抽帧原为全分辨率（4K≈33MB/帧），HLS 源内部已降采样则此处 no-op
+            ?.let { SeekPreviewFrames.downsample(it) }
 
     private fun showFrame(bitmap: Bitmap) {
         onFrame?.invoke(bitmap)
@@ -180,6 +185,8 @@ class VideoPreviewController(
          * 抽帧次数比 2s 粒度降约 60% */
         private const val FRAME_GRANULARITY_MS = 5000L
 
-        private const val CACHE_SIZE = 12
+        /** seek 预览帧字节预算≈堆上限 4%（降采样后单帧 ~230KB，256MB 堆下预算 ~10MB） */
+        private fun previewFrameByteBudget(): Int =
+            (Runtime.getRuntime().maxMemory() * 4 / 100).toInt().coerceAtLeast(1 shl 20)
     }
 }

@@ -63,6 +63,10 @@ object FileCacheManager {
     // 最大内存目录缓存容量，超过时基于 LRU 淘汰旧目录，保障深度扫描时的内存安全与防 OOM
     private const val MAX_MEMORY_DIRS = 500
 
+    // 字节预算分级（目录数封顶无字节上限，最坏 GB 级；低端机收紧）
+    private const val LOW_RAM_MEMORY_BUDGET = 32L * 1024 * 1024
+    private const val MEMORY_BUDGET = 64L * 1024 * 1024
+
     @Volatile
     private var _saveRequestCache: Boolean = true
 
@@ -179,12 +183,14 @@ object FileCacheManager {
         _cacheEvents.tryEmit(CacheEvent.LocalUiUpdated(cid))
     }
 
-    fun init(cacheDir: File) {
+    fun init(cacheDir: File, lowRamDevice: Boolean = false) {
         this.cacheDir = cacheDir
         engine.close()
         engine = TwoLevelCacheEngine(
             cacheDir = cacheDir,
             maxMemoryDirs = MAX_MEMORY_DIRS,
+            // 字节预算按 isLowRamDevice 分级（32/64MB），替代「目录数封顶无字节上限」
+            maxMemoryBytes = if (lowRamDevice) LOW_RAM_MEMORY_BUDGET else MEMORY_BUDGET,
             saveRequestCacheInitial = _saveRequestCache
         )
     }
@@ -203,6 +209,9 @@ object FileCacheManager {
      * 同步获取纯内存缓存（直接查询内存 LRU，不触发磁盘 IO）
      */
     fun peekMemory(key: String): FilesBean? = engine.peekMemory(key)
+
+    /** 仅当「已格式化」（format 版本位置位）时返回纯内存缓存，读侧可跳过 formatFileBeanList */
+    fun peekMemoryFormatted(key: String): FilesBean? = engine.peekMemoryFormatted(key)
 
     suspend fun loadAllCache() = withContext(Dispatchers.IO) {
         engine.preload()
@@ -674,8 +683,11 @@ object FileCacheManager {
 
         val updated = engine.update(cid) { cache ->
             val fileList = ArrayList(cache.fileBeanList)
+            // 先建 pickCode→index 单次映射（O(n+m)），替代逐 pickCode indexOfFirst 全表扫描 O(n×m)
+            val indexByPickCode = HashMap<String, Int>(fileList.size)
+            fileList.forEachIndexed { index, bean -> indexByPickCode[bean.pickCode] = index }
             videoHistoryMap.forEach { (pickCode, bean) ->
-                val index = fileList.indexOfFirst { it.pickCode == pickCode }
+                val index = indexByPickCode[pickCode] ?: -1
                 if (index != -1) {
                     val fileBean = fileList[index]
                     if (fileBean.isVideo == 1) {

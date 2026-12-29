@@ -40,6 +40,8 @@ import github.zerorooot.nap511.util.TextFileHelper
 import github.zerorooot.nap511.worker.UnzipQueueManager
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -390,27 +392,36 @@ class TerminalViewModel(
         updateGhostText(newValue.text, newValue.selection.end)
     }
 
+    private var ghostDebounceJob: Job? = null
+
     private fun updateGhostText(text: String, cursor: Int) {
         if (isWaitingConfirmation) {
             ghostText = ""
             return
         }
-        val currentFiles = synchronized(cachedDirectoryFiles) { cachedDirectoryFiles.toList() }
-        val parsed = CompletionEngine.parseContext(text, cursor)
-        val activeCommand = registry.get(parsed.commandName)
-        val filter = activeCommand?.completer?.getPathFilter(parsed.argIndex) ?: FileFilters.ALL
+        // 60ms 去抖——幽灵补全是 O(N) 全目录 filter/map（数千条目），每次按键全量计算
+        // 致输入延迟/掉帧；幽灵文本晚 60ms 出现不可感知（Job 型去抖 = viewModelScope
+        // 可取消 Job；快照拷贝保留——它是「读快照」，去掉会 CME）
+        ghostDebounceJob?.cancel()
+        ghostDebounceJob = viewModelScope.launch {
+            delay(60)
+            val currentFiles = synchronized(cachedDirectoryFiles) { cachedDirectoryFiles.toList() }
+            val parsed = CompletionEngine.parseContext(text, cursor)
+            val activeCommand = registry.get(parsed.commandName)
+            val filter = activeCommand?.completer?.getPathFilter(parsed.argIndex) ?: FileFilters.ALL
 
-        val filteredEntries = currentFiles
-            .filter { filter.accept(it, parsed.argIndex) }
-            .map { it.name }
+            val filteredEntries = currentFiles
+                .filter { filter.accept(it, parsed.argIndex) }
+                .map { it.name }
 
-        ghostText = AutosuggestionEngine.calculateGhostText(
-            input = text,
-            cursorPosition = cursor,
-            registeredCommands = registry.commands.keys.toList(),
-            directoryEntries = filteredEntries,
-            history = historyNavigator.memoryHistory
-        )
+            ghostText = AutosuggestionEngine.calculateGhostText(
+                input = text,
+                cursorPosition = cursor,
+                registeredCommands = registry.commands.keys.toList(),
+                directoryEntries = filteredEntries,
+                history = historyNavigator.memoryHistory
+            )
+        }
     }
 
     /**

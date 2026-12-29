@@ -470,12 +470,13 @@ class FileMutatorModule(
                 fileBeanList = fileBeanList.filterNot { it.fileId in selectedIds },
                 totalCount = (totalCount - selectedFiles.size).coerceAtLeast(0),
                 selectedFileIds = emptySet(),
-                highlightedFileId = if (willClearHighlight) null else highlightedFileId,
                 isLongClickState = false,
                 appBarTitle = source.appName
             )
         }
+        // 高亮迁窄 StateFlow——删除高亮项时清除高亮
         if (willClearHighlight) {
+            stateHolder.setHighlightedFileId(null)
             scrollPositionStore.clearHighlight(paginationKey)
         }
         // 先行更新内存与落盘，取得回滚句柄
@@ -512,10 +513,11 @@ class FileMutatorModule(
                 copy(
                     fileBeanList = beforeList,
                     totalCount = beforeTotalCount,
-                    selectedFileIds = emptySet(),
-                    highlightedFileId = beforeHighlight
+                    selectedFileIds = emptySet()
                 )
             }
+            // 高亮迁窄 StateFlow——回滚恢复删除前高亮
+            stateHolder.setHighlightedFileId(beforeHighlight)
             rollback?.rollback()
             if (beforeHighlight != null) {
                 scrollPositionStore.setHighlight(paginationKey, beforeHighlight)
@@ -604,16 +606,16 @@ class FileMutatorModule(
             // 1. 瞬时刷新本地缓存与 UI（零延迟响应）
             FileCacheManager.updateVideoProgress(cid, videoHistoryMap)
 
-            // 2. 异步并发同步 115 云端播放历史（仅在确定保留不删除且有时长时提交）
-            coroutineScope {
-                videoHistoryMap.values.forEach { bean ->
-                    launch {
-                        fileRepository.updateVideoHistory(
-                            pickCode = bean.pickCode,
-                            currentDuration = bean.currentDuration,
-                            name = bean.name
-                        )
-                    }
+            // 2. 异步同步 115 云端播放历史（仅在确定保留不删除且有时长时提交）
+            // chunked(20) 串行切片限流——批量移除整季（如 100 集）不再瞬间并发 100 个请求
+            // （频控/风控风险），与 batchRename 既有切片先例同口径，并发=1 更保守
+            videoHistoryMap.values.chunked(20).forEach { batch ->
+                batch.forEach { bean ->
+                    fileRepository.updateVideoHistory(
+                        pickCode = bean.pickCode,
+                        currentDuration = bean.currentDuration,
+                        name = bean.name
+                    )
                 }
             }
         }

@@ -116,7 +116,6 @@ data class FileContentUiState(
     val pathList: List<PathBean> = emptyList(),
     val fileBeanList: List<FileBean> = emptyList(),
     val selectedFileIds: Set<String> = emptySet(),
-    val highlightedFileId: String? = null,
     val isRefreshing: Boolean = false,
     /** 文件夹乐观进场加载中标记（驱动全屏骨架屏展示） */
     val isLoadingFolder: Boolean = false,

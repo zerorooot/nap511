@@ -3,6 +3,10 @@ package github.zerorooot.nap511.ui.screen.auth
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -30,9 +34,15 @@ fun WebLoginCardSection(
             onDispose {}
         }
 
+        // 一次性门闩——115 登录页生命周期内多次请求监控 URL，原每次命中都触发完整登录校验
+        //（N 次 checkLogin 往返 + N 次 Toast + 路由重置竞态）；Cookie 捕获只放行首次
+        var cookieCaptured by remember { mutableStateOf(false) }
         LoginWebViewScreen(
             onCookieCaptured = { cookie ->
-                onLoginSuccess(LoginCredential.Cookie(cookie))
+                if (!cookieCaptured) {
+                    cookieCaptured = true
+                    onLoginSuccess(LoginCredential.Cookie(cookie))
+                }
             }
         ) {
             onClick.invoke()

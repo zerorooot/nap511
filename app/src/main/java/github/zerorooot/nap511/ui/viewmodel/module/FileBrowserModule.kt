@@ -238,13 +238,20 @@ class FileBrowserModule(
      * @return true 表示需要发起网络拉取；false 表示已瞬时命中缓存
      */
     fun prepareOptimisticNavigation(targetCid: String, targetName: String): Boolean {
-        // 1. 缓存即时短路检查（0ms 直出）
-        val cached = FileCacheManager.getDate(targetCid)
-        // targetCid 是其它目录，其缓存 fcMix 是它自己的历史身份（用户改的设置只作用于当前目录），
-        // 故用 displayable 只验自洽即可，不拿当前流身份比对；不通过则走骨架屏网络路径。
+        // 1. 纯内存快路径（无磁盘 IO，主线程 O(1)；内存 miss 走异步磁盘回源 + 骨架屏，
+        //    回源与网络由 FileViewModel.navigateTo 串行调度，保留「磁盘命中 0ms 直出」语义）
+        // 已格式化缓存（版本位置位）→ 直接展示，跳过 formatFileBeanList（主线程 O(N)→O(1)）
+        val cached = FileCacheManager.peekMemoryFormatted(targetCid)
         if (PagingCache.displayable(cached, targetCid)) {
-            XLog.d("prepareOptimisticNavigation: targetCid=$targetCid hit cache, instant rendering without skeleton")
-            val files = cached!!.copy(fileBeanList = formatFileBeanList(cached.fileBeanList))
+            XLog.d("prepareOptimisticNavigation: targetCid=$targetCid hit formatted cache, instant render without format")
+            setFiles(cached!!)
+            return false
+        }
+        // legacy：内存中未格式化缓存（旧版本写入）→ 保持原 format 路径（无回归，下次写入升级版本位）
+        val legacy = FileCacheManager.peekMemory(targetCid)
+        if (PagingCache.displayable(legacy, targetCid)) {
+            XLog.d("prepareOptimisticNavigation: targetCid=$targetCid hit legacy cache, format then render")
+            val files = legacy!!.copy(fileBeanList = formatFileBeanList(legacy.fileBeanList))
             setFiles(files)
             return false
         }
@@ -298,6 +305,15 @@ class FileBrowserModule(
         }
         XLog.d("prepareOptimisticNavigation: switched to optimistic skeleton state for targetCid=$targetCid")
         return true
+    }
+
+    /**
+     * 磁盘回源命中后直出（复用缓存命中分支的 format+setFiles 语义）。
+     * 供 FileViewModel.navigateTo 的异步磁盘回源协程调用。
+     */
+    fun serveFromDiskFallback(cached: FilesBean) {
+        val files = cached.copy(fileBeanList = formatFileBeanList(cached.fileBeanList))
+        setFiles(files)
     }
 
     /**
@@ -1085,7 +1101,12 @@ class FileBrowserModule(
 
         if (state.isQueryState) {
             val currentCid = state.currentCid
-            val cache = FileCacheManager.getDate(currentCid)
+            // 纯内存快路径（无磁盘 IO）；miss 走 NavigateTo → navigateTo 异步磁盘回源 + 网络
+            // 已格式化缓存直接展示；legacy 未格式化保持原 format 路径（无回归）
+            val cache = FileCacheManager.peekMemoryFormatted(currentCid)
+                ?: FileCacheManager.peekMemory(currentCid)?.let { legacy ->
+                    legacy.copy(fileBeanList = formatFileBeanList(legacy.fileBeanList))
+                }
             // back 处于 query 态，UI 的 currentFcMix 不代表目录历史身份；
             // 用 displayable 只验缓存自洽，:1029 仍显式沿用 cache.fcMix（既有设计选择）。
             if (PagingCache.displayable(cache, currentCid)) {
@@ -1142,7 +1163,6 @@ class FileBrowserModule(
                 source = folderSource,
                 fileBeanList = files.fileBeanList.toList(),
                 selectedFileIds = emptySet(),
-                highlightedFileId = savedHighlight,
                 currentCid = files.cid,
                 totalCount = files.count,
                 orderBean = currentOrder,
@@ -1154,6 +1174,8 @@ class FileBrowserModule(
                 appBarTitle = folderSource.appName
             )
         }
+        // 高亮迁窄 StateFlow（setFiles 恢复该目录保存的高亮位）
+        stateHolder.setHighlightedFileId(savedHighlight)
         // 这里原有一处 markComplete(folderSource.paginationKey) 已被移除：
         // setFiles 的 source 恒为 Folder，而 Folder 的完成态唯一权威是 FilesBean.isComplete
         // （触底 loadMoreFiles 从其缓存快照派生）。写 isLoadedCompleteMap 只会制造一份与缓存脱钩的死数据，

@@ -16,5 +16,17 @@ data class CacheWrapper(
     val data: FilesBean,
 
     @SerializedName("timestamp")
-    val timestamp: Long = System.currentTimeMillis()
-)
+    val timestamp: Long = System.currentTimeMillis(),
+
+    /** 格式化版本位。Gson 对缺失字段经 Unsafe 实例化置 0（LEGACY），天然兼容旧缓存。 */
+    @SerializedName("fv")
+    val formatVersion: Int = FORMAT_VERSION_LEGACY
+) {
+    companion object {
+        /** 旧版/未标记缓存（之前写入或原始数据）：读侧需 formatFileBeanList 后再展示 */
+        const val FORMAT_VERSION_LEGACY = 0
+
+        /** 已格式化缓存：读侧可跳过 formatFileBeanList 直接展示（主线程 O(N)→O(1)） */
+        const val FORMAT_VERSION_FORMATTED = 1
+    }
+}

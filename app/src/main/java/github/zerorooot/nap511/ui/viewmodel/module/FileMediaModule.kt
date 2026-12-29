@@ -205,7 +205,7 @@ class FileMediaModule(
                 // 无法更新非当前页的位置，未被布局，不知道非当前页面的 firstVisibleItemIndex 和 firstVisibleItemScrollOffset
                 // （原判定是 cid == 当前 cid，会漏掉 Filter/Star 这类「cid 是父目录、但列表身份不同」的态）
                 if (key == state.source.paginationKey) {
-                    stateHolder.updateContentState { copy(highlightedFileId = bean.uniqueId) }
+                    stateHolder.setHighlightedFileId(bean.uniqueId)
                     val emitted = _videoResultEvent.tryEmit(index)
                     if (!emitted) {
                         // extraBufferCapacity = 1 且无 replay：上次值未消费时会被静默丢弃

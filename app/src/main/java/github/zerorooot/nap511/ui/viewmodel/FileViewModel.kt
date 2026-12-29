@@ -11,6 +11,7 @@ import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.LocationBean
 import github.zerorooot.nap511.data.model.OrderBean
+import github.zerorooot.nap511.data.model.PagingCache
 import github.zerorooot.nap511.data.model.PathBean
 import github.zerorooot.nap511.data.model.RemainingSpaceBean
 import github.zerorooot.nap511.data.model.VideoBean
@@ -60,6 +61,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -136,6 +138,9 @@ class FileViewModel @Inject constructor(
 
     /** 1. 文件列表核心浏览与模式状态流 */
     val contentState: StateFlow<FileContentUiState> = stateHolder.contentState
+
+    /** 高亮窄状态（独立于 contentState，单次点击不触发整页重组） */
+    val highlightState: StateFlow<String?> = stateHolder.highlightState
 
     /** 2. 弹窗交互独立状态流（与列表展示彻底物理隔离） */
     val dialogState: StateFlow<FileDialogUiState> = stateHolder.dialogState
@@ -260,6 +265,9 @@ class FileViewModel @Inject constructor(
     private var getFilesJob: Job? = null
     private var queryJob: Job? = null
 
+    // refresh 在途句柄——下拉刷新在途 + 立即进目录时，迟到响应不得把新目录整体覆写
+    private var refreshJob: Job? = null
+
     /**
      * 目录上下文弹窗拉取 Job 句柄（压缩包列表 / 密码解密 / 种子 / 文件信息四类共用）。
      *
@@ -325,7 +333,7 @@ class FileViewModel @Inject constructor(
             }
         }
 
-        // 列表数据变化时在 IO 协程上批量预解析缩略图本地缓存路径（P0-1：组合期零磁盘 I/O）
+        // 列表数据变化时在 IO 协程上批量预解析缩略图本地缓存路径（组合期零磁盘 I/O）
         viewModelScope.launch {
             contentState
                 .map { it.fileBeanList }
@@ -341,7 +349,7 @@ class FileViewModel @Inject constructor(
         }
     }
 
-    // ==================== 5.5 缩略图本地缓存路径批量预解析 (P0-1) ====================
+    // ==================== 5.5 缩略图本地缓存路径批量预解析 ====================
 
     /** 解析协程句柄：列表快速连续变化时取消上一轮未完成的解析，避免重叠查盘 */
     private var resolveThumbJob: Job? = null
@@ -389,7 +397,7 @@ class FileViewModel @Inject constructor(
     fun setListLocationAndClickCache(fileBean: FileBean, state: LazyScrollState) {
         val paginationKey = contentState.value.source.paginationKey
         scrollPositionStore.setHighlight(paginationKey, fileBean.uniqueId)
-        stateHolder.updateContentState { copy(highlightedFileId = fileBean.uniqueId) }
+        stateHolder.setHighlightedFileId(fileBean.uniqueId)
         scrollPositionStore.setLocation(
             paginationKey,
             LocationBean(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
@@ -424,12 +432,25 @@ class FileViewModel @Inject constructor(
 
         queryJob?.cancel() // 1. 斩断搜索 Job，防止搜索结果迟到覆盖
         getFilesJob?.cancel() // 2. 取消前序目录慢请求，彻底根除覆盖竞态
+        refreshJob?.cancel() // 取消在途下拉刷新，防迟到响应覆写新目录（目录踩踏竞态）
         cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
 
         val needsFetch = browserModule.prepareOptimisticNavigation(cid, targetName)
         if (!needsFetch) return
 
         getFilesJob = viewModelScope.launch {
+            // 内存 miss → 先异步磁盘回源（IO，保留「磁盘命中 0ms 直出」语义，磁盘 IO 移出主线程）；
+            // 磁盘 miss 或目录已过期 → 走网络。回源与网络串行，避免双写竞态。
+            val diskCached = withContext(Dispatchers.IO) {
+                runCatching { FileCacheManager.getDate(cid) }.getOrNull()
+            }
+            if (PagingCache.displayable(diskCached, cid) &&
+                stateHolder.currentContentState.currentCid == cid &&
+                stateHolder.currentContentState.isLoadingFolder
+            ) {
+                browserModule.serveFromDiskFallback(diskCached!!)
+                return@launch
+            }
             browserModule.getFiles(cid)
         }
     }
@@ -470,13 +491,16 @@ class FileViewModel @Inject constructor(
     override fun refresh(forceCache: Boolean) {
         queryJob?.cancel()
         cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
-        viewModelScope.launch { browserModule.refresh(forceCache) }
+        // refresh 纳入句柄管控（navigateTo/back 可取消），消除「刷新在途+进目录」覆写竞态
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch { browserModule.refresh(forceCache) }
     }
 
     override fun refresh(cid: String, forceCache: Boolean) {
         queryJob?.cancel()
         cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
-        viewModelScope.launch { browserModule.refresh(cid, forceCache) }
+        refreshJob?.cancel() 
+        refreshJob = viewModelScope.launch { browserModule.refresh(cid, forceCache) }
     }
 
     fun loadMoreFiles() = viewModelScope.launch { browserModule.loadMoreFiles() }

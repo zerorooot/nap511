@@ -67,11 +67,13 @@ fun WebView.applyDefaultSettings() {
         displayZoomControls = false
         domStorageEnabled = true
         textZoom = 100
-        cacheMode = WebSettings.LOAD_NO_CACHE
-        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        // LOAD_DEFAULT——115 网页端为 Next.js 应用，LOAD_NO_CACHE 使每次进入全量重下载数 MB 资源
+        cacheMode = WebSettings.LOAD_DEFAULT
+        // 混合内容/文件访问收敛（115 为 https、子资源 https；本地 HTML 预览走 data URL 不依赖 file 访问）
+        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         mediaPlaybackRequiresUserGesture = false
-        allowFileAccess = true
-        allowContentAccess = true
+        allowFileAccess = false
+        allowContentAccess = false
     }
     settings.userAgentString = ConfigKeyUtil.USER_AGENT
 }
@@ -1112,7 +1114,9 @@ fun webViewClient(onUrl: (String) -> Unit): WebViewClient {
             handler: android.webkit.SslErrorHandler?,
             error: android.net.http.SslError?
         ) {
-            handler?.proceed()
+            // SSL 错误无条件放行 = 会话 Cookie 可被 MITM 窃取；改 cancel（合法证书链不受影响，仅异常证书切断）
+            XLog.w("AllWebView: SSL error rejected (handler.cancel)")
+            handler?.cancel()
         }
 
         override fun onReceivedError(

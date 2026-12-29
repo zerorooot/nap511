@@ -30,6 +30,18 @@ class FileUiStateHolder(stringProvider: AppStringProvider) {
     private val _dialogState = MutableStateFlow(FileDialogUiState())
     val dialogState: StateFlow<FileDialogUiState> = _dialogState.asStateFlow()
 
+    /**
+     * 高亮状态独立窄 StateFlow（仿 dialogState 隔离先例）——
+     * 移出宽 contentState，使单次点击不再触发整页重组；FileScreen 单独 collect。
+     */
+    private val _highlightState = MutableStateFlow<String?>(null)
+    val highlightState: StateFlow<String?> = _highlightState.asStateFlow()
+
+    /** 写入高亮文件 uniqueId（null = 清除高亮） */
+    fun setHighlightedFileId(id: String?) {
+        _highlightState.value = id
+    }
+
     val currentContentState: FileContentUiState
         get() = _contentState.value
 
@@ -99,13 +111,20 @@ class FileUiStateHolder(stringProvider: AppStringProvider) {
          */
         fun createInitialContentState(stringProvider: AppStringProvider): FileContentUiState {
             val folderSource = FileListSource.Folder("0", stringProvider)
-            val cached = runCatching { FileCacheManager.getDate("0") }.getOrNull()
+            // 冷启动首帧只取纯内存（root 已由 SplashScreenManager 的 loadAllCache 阶段预载入内存）；
+            // miss 返回空态（骨架屏），根目录走既有网络路径兜底，不做主线程磁盘 IO
+            // 已格式化 root 缓存直接展示；legacy 保持原 format 路径（无回归）
+            val cached = runCatching {
+                FileCacheManager.peekMemoryFormatted("0")
+                    ?: FileCacheManager.peekMemory("0")?.let { legacy ->
+                        legacy.copy(fileBeanList = formatFileBeanList(legacy.fileBeanList))
+                    }
+            }.getOrNull()
             if (cached != null) {
                 XLog.d("FileUiStateHolder: Hit root memory cache on init, items=${cached.fileBeanList.size}")
-                val formattedList = formatFileBeanList(cached.fileBeanList)
                 return FileContentUiState(
                     source = folderSource,
-                    fileBeanList = formattedList,
+                    fileBeanList = cached.fileBeanList,
                     currentCid = "0",
                     totalCount = cached.count,
                     orderBean = OrderBean.from(cached),

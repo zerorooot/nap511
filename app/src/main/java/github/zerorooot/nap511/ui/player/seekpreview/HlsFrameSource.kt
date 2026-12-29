@@ -315,14 +315,8 @@ class HlsFrameSource(
     private fun segmentCacheFile(segment: HlsSegment): File =
         File(segmentCacheDir, "seg_${segment.cacheKey}.ts")
 
-    /** 抽出的帧降采样到 [PREVIEW_WIDTH] 宽并回收原图：预览仅 160dp，1080p 原图是纯浪费 */
-    private fun downsample(bitmap: Bitmap): Bitmap {
-        if (bitmap.width <= PREVIEW_WIDTH) return bitmap
-        val scaled =
-            bitmap.scale(PREVIEW_WIDTH, bitmap.height * PREVIEW_WIDTH / bitmap.width, false)
-        if (scaled != bitmap) bitmap.recycle()
-        return scaled
-    }
+    /** 抽出的帧降采样到共享 [SeekPreviewFrames.PREVIEW_WIDTH] 宽并回收原图（直连抽帧收口点复用同一降采样） */
+    private fun downsample(bitmap: Bitmap): Bitmap = SeekPreviewFrames.downsample(bitmap)
 
     /** 延时删除被替换的旧分片文件：在途 MMS 按路径打开需安全窗口（POSIX unlink 对已打开 fd 安全） */
     private fun deleteLater(file: File) {
@@ -372,9 +366,6 @@ class HlsFrameSource(
 
         /** 分片磁盘缓存目录名（cacheDir 子目录，与 held 临时文件分址） */
         private const val SEGMENT_CACHE_DIR_NAME = "hls_frame"
-
-        /** 预览帧降采样目标宽度：160dp 浮层 @2x 屏刚好 */
-        private const val PREVIEW_WIDTH = 320
     }
 }
 

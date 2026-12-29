@@ -534,10 +534,13 @@ class TerminalViewModelTest {
         // 输入 "cat a" 时：当前目录下有 archive.zip, article.txt, audio.mp3
         // 幽灵文本应该且仅能建议 article.txt (后缀为 rticle.txt)，不能建议 archive.zip 或 audio.mp3
         vm.onInputChange(TextFieldValue("cat a", TextRange(5)))
+        // 幽灵文本计算经 60ms 去抖（viewModelScope Job），推进调度器使其执行
+        testDispatcher.scheduler.advanceUntilIdle()
         assertEquals("rticle.txt", vm.ghostText)
 
         // 输入 "unzip a" 时：幽灵文本应该建议 archive.zip (后缀为 rchive.zip)
         vm.onInputChange(TextFieldValue("unzip a", TextRange(7)))
+        testDispatcher.scheduler.advanceUntilIdle()
         assertEquals("rchive.zip", vm.ghostText)
     }
 

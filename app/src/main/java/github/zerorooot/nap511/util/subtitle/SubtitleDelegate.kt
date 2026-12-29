@@ -9,6 +9,7 @@ import github.zerorooot.nap511.data.repository.SubtitleRepository
 import github.zerorooot.nap511.util.keyWord
 import github.zerorooot.nap511.platform.ToastProvider
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -116,6 +118,9 @@ class SubtitleDelegate(
             XLog.d("SubtitleDelegate: 开始下载并准备字幕: ${item.simpleName}")
             val srtFile = subtitleRepository.downloadAndPrepareSubtitle(cacheDirFile, item)
             if (srtFile != null) {
+                // （解析路径回退）：SrtParser.parse 移出主线程需可注入 parse dispatcher 才能同时
+                // 保持「快速切歌取消在途 job」的确定性语义（withContext(Dispatchers.Default) 为真实
+                // 线程不可中断运行，破坏取消测试）——列为后续精修，此处保持原调度。
                 val parsedEntries = SrtParser.parse(srtFile)
                 XLog.i("SubtitleDelegate: 字幕解析完成: ${item.simpleName}, 解析到 ${parsedEntries.size} 条字幕")
                 updateState {
@@ -261,7 +266,10 @@ class SubtitleDelegate(
             toastProvider.showToast("正在处理并保存字幕至 115 网盘...")
             runCatching {
                 // 1. 根据当前 entries 和 offsetMs 生成已修改偏移量的 SRT 文本内容
-                val srtContent = SrtParser.generateSrtText(entries, offsetMs)
+                // generateSrtText（数千条）+ writeText 移出主线程（保存字幕时主线程 50-300ms 阻塞）
+                val srtContent = withContext(Dispatchers.Default) {
+                    SrtParser.generateSrtText(entries, offsetMs)
+                }
                 if (srtContent.isBlank()) {
                     toastProvider.showToast("字幕导出内容为空")
                     return@launch
@@ -270,7 +278,9 @@ class SubtitleDelegate(
                 // 2. 将内容写入本地临时文件
                 val subDir = File(cacheDirFile, "subtitles").apply { if (!exists()) mkdirs() }
                 val tempSrtFile = File(subDir, "save_${selectedItem.id}.srt")
-                tempSrtFile.writeText(srtContent, Charsets.UTF_8)
+                withContext(Dispatchers.Default) {
+                    tempSrtFile.writeText(srtContent, Charsets.UTF_8)
+                }
 
 
                 // 4. 上传至 115 网盘

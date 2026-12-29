@@ -102,6 +102,8 @@ fun FileScreen(
     }
     var pendingStateScrollToIndex by remember { mutableIntStateOf(-1) }
     val contentState by fileViewModel.contentState.collectAsStateWithLifecycle()
+    // 高亮独立窄状态单独 collect——单次点击不再触发 contentState 整页重组
+    val highlightedFileId by fileViewModel.highlightState.collectAsStateWithLifecycle()
     val fileBeanList = contentState.fileBeanList
     val refreshing = contentState.isRefreshing
     val context = LocalContext.current
@@ -685,14 +687,14 @@ fun FileScreen(
     val fileItemList = remember(
         contentState.fileBeanList,
         contentState.selectedFileIds,
-        contentState.highlightedFileId
+        highlightedFileId
     ) {
         contentState.fileBeanList.map { bean ->
             val isSelected = bean.uniqueId in contentState.selectedFileIds
             FileItemUiModel(
                 fileBean = bean,
                 isSelected = isSelected,
-                isHighlighted = (bean.uniqueId == contentState.highlightedFileId) && !isSelected
+                isHighlighted = (bean.uniqueId == highlightedFileId) && !isSelected
             )
         }
     }

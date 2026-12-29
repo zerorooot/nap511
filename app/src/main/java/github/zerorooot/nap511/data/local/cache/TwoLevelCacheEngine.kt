@@ -35,6 +35,7 @@ import java.util.concurrent.Executors
 class TwoLevelCacheEngine(
     private val cacheDir: File? = null,
     maxMemoryDirs: Int = 500,
+    maxMemoryBytes: Long = DEFAULT_MEMORY_BUDGET_BYTES,
     saveRequestCacheInitial: Boolean = true
 ) : Closeable {
 
@@ -65,20 +66,68 @@ class TwoLevelCacheEngine(
     @Volatile
     private var rootCache: CacheWrapper? = null
 
-    // 普通目录 LRU 缓存容量
+    // 普通目录 LRU 缓存容量（条目数上限，既有测试契约）
     @Volatile
     private var maxCapacity = maxMemoryDirs
 
-    private class LruCacheMap(private val capacityProvider: () -> Int) :
-        LinkedHashMap<String, CacheWrapper>(capacityProvider(), 0.75f, true) {
+    // 字节预算上限（目录数封顶无字节上限，最坏堆占用 GB 级；root 常驻不计入）
+    @Volatile
+    private var maxMemoryBytes = maxMemoryBytes
+
+    // 当前内存缓存字节占用（经 put/remove/clear/淘汰 override 维护，均在 synchronizedMap 锁内）
+    @Volatile
+    private var currentBytes = 0L
+
+    /** 估算目录缓存字节占用（FileBean ~0.7-1.5KB/条，取 1KB 保守值） */
+    private fun estimateBytes(entry: CacheWrapper): Long =
+        entry.data.fileBeanList.size * BYTES_PER_ITEM_ESTIMATE
+
+    private inner class LruCacheMap(
+        private val capacityProvider: () -> Int,
+        private val byteBudgetProvider: () -> Long
+    ) : LinkedHashMap<String, CacheWrapper>(capacityProvider(), 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheWrapper>?): Boolean {
-            return size > capacityProvider()
+            // 条目数上限淘汰（既有契约）；淘汰时同步扣减字节计数（eldest 为 LinkedHashMap 传入的最老条目）
+            val shouldEvict = size > capacityProvider()
+            if (shouldEvict && eldest != null) {
+                currentBytes -= estimateBytes(eldest.value)
+            }
+            return shouldEvict
+        }
+
+        override fun put(key: String, value: CacheWrapper): CacheWrapper? {
+            // 单条目超总预算 → 不缓存（避免「淘汰一切含自身」病态与 GB 级堆）
+            if (estimateBytes(value) > byteBudgetProvider()) return null
+            val old = super.put(key, value)
+            currentBytes += estimateBytes(value) - (old?.let { estimateBytes(it) } ?: 0L)
+            trimToByteBudget()
+            return old
+        }
+
+        override fun remove(key: String): CacheWrapper? {
+            val old = super.remove(key)
+            if (old != null) currentBytes -= estimateBytes(old)
+            return old
+        }
+
+        override fun clear() {
+            super.clear()
+            currentBytes = 0L
         }
     }
 
     // 内存 LRU 缓存（纯净非 "0" 普通目录，使用 synchronizedMap 保证并发安全）
     private val memoryCache: MutableMap<String, CacheWrapper> =
-        Collections.synchronizedMap(LruCacheMap { maxCapacity })
+        Collections.synchronizedMap(LruCacheMap({ maxCapacity }, { maxMemoryBytes }))
+
+    /** 裁至字节预算——按访问序淘汰最老目录直至预算内（root 常驻不受影响） */
+    private fun trimToByteBudget() {
+        while (currentBytes > maxMemoryBytes) {
+            val eldestKey = memoryCache.keys.iterator().let { if (it.hasNext()) it.next() else null }
+            if (eldestKey == null) break
+            memoryCache.remove(eldestKey)
+        }
+    }
 
     // 处于失效/物理删除处理中的 CID 墓碑集合，任何磁盘读操作若命中该集合直接判定为未命中，彻底杜绝异步时序差
     private val tombstoneKeys = Collections.synchronizedSet(HashSet<String>())
@@ -113,6 +162,21 @@ class TwoLevelCacheEngine(
     }
 
     /**
+     * 仅当「已格式化」（format 版本位置位）时返回纯内存缓存，旧版/未格式化返回 null。
+     * 读侧据此跳过 formatFileBeanList 直接展示；TTL 语义与 [peekMemory] 一致。
+     */
+    fun peekMemoryFormatted(key: String): FilesBean? {
+        val now = System.currentTimeMillis()
+        val entry = if (key == "0") rootCache else memoryCache[key]
+        if (entry == null) return null
+        if (now - entry.timestamp > ttlMillis) {
+            if (key == "0") rootCache = null else memoryCache.remove(key)
+            return null
+        }
+        return if (entry.formatVersion == CacheWrapper.FORMAT_VERSION_FORMATTED) entry.data else null
+    }
+
+    /**
      * 判断纯内存中是否包含有效缓存
      */
     fun containsMemory(key: String): Boolean {
@@ -125,9 +189,25 @@ class TwoLevelCacheEngine(
      * 2. 内存未命中且 saveRequestCache == true 时，查【磁盘缓存】
      */
     suspend fun get(key: String): FilesBean? = withContext(Dispatchers.IO) {
+        // 慢 IO 与 Gson 解析移出临界区——不再阻塞写路径保序屏障与并发读，
+        // 缓存操作并发度从 1 提升到 IO 池级。写路径（put/update/remove）的「map 变更+序列化+dispatch」
+        // 仍保持在锁内，维持「锁内序列化→单线程 FIFO 落盘」的顺序保证（类注释第 3/4 条）。
+        // 1. 纯内存快路径（synchronizedMap 线程安全，无需加锁）
+        peekMemory(key)?.let { return@withContext it }
+        if (!saveRequestCache) return@withContext null
+        // 2. 磁盘读 + Gson 解析（锁外执行）
+        val diskEntry = getDiskCacheSync(key) ?: return@withContext null
+        // 3. 锁内插入：墓碑复核 + putIfAbsent（与 preload 路径同语义，防旧快照复活/覆写更新缓存）
         mutex.withLock {
-            getWithoutLock(key)
+            if (!tombstoneKeys.contains(key) && getDiskFile(key).exists()) {
+                if (key == "0") {
+                    if (rootCache == null) rootCache = diskEntry
+                } else {
+                    memoryCache.putIfAbsent(key, diskEntry)
+                }
+            }
         }
+        return@withContext diskEntry.data
     }
 
     /**
@@ -236,13 +316,18 @@ class TwoLevelCacheEngine(
     suspend fun put(key: String, value: FilesBean) = withContext(Dispatchers.IO) {
         mutex.withLock {
             tombstoneKeys.remove(key)
-            val entry = CacheWrapper(data = value)
+            // 写入侧数据已格式化（调用方 format 后入缓存），盖版本位供读侧跳过重复格式化
+            val entry = CacheWrapper(
+                data = value,
+                formatVersion = CacheWrapper.FORMAT_VERSION_FORMATTED
+            )
             if (key == "0") {
                 rootCache = entry
             } else {
                 memoryCache[key] = entry
             }
-            if (saveRequestCache) {
+            // 单目录条目上限——超大目录仅保内存不落盘（避免 MB 级单文件与反序列化成本）
+            if (saveRequestCache && value.fileBeanList.size <= MAX_DISK_ENTRIES_PER_DIR) {
                 val json = gson.toJson(entry, wrapperType)
                 flushToDiskAsync(key, json)
             }
@@ -256,15 +341,22 @@ class TwoLevelCacheEngine(
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 val current = getWithoutLock(key) ?: return@withLock null
+                // 承袭既有格式版本位（transform 输出派自已格式化缓存，更新不得丢失标记）
+                val existingFv =
+                    if (key == "0") rootCache?.formatVersion else memoryCache[key]?.formatVersion
                 val updated = transform(current) ?: return@withLock null
                 tombstoneKeys.remove(key)
-                val entry = CacheWrapper(data = updated)
+                val entry = CacheWrapper(
+                    data = updated,
+                    formatVersion = existingFv ?: CacheWrapper.FORMAT_VERSION_FORMATTED
+                )
                 if (key == "0") {
                     rootCache = entry
                 } else {
                     memoryCache[key] = entry
                 }
-                if (saveRequestCache) {
+                // 单目录条目上限（与 put 同口径）
+                if (saveRequestCache && updated.fileBeanList.size <= MAX_DISK_ENTRIES_PER_DIR) {
                     val json = gson.toJson(entry, wrapperType)
                     flushToDiskAsync(key, json)
                 }
@@ -418,21 +510,29 @@ class TwoLevelCacheEngine(
             }
         }
 
-        // 2. 在后台异步加载其余文件及清理过期缓存，不阻塞启动流程/SplashScreen；
-        // 使用 Dispatchers.IO 执行反序列化，避免长时间霸占专用于写盘/物理删除的 diskDispatcher 单线程
+        // 2. 在后台异步加载：仅保 root + 按 lastModified 近似的 LRU 前 K 个磁盘缓存（峰值下降靠「少载」
+        // 而非「载得更快」，保持串行避免与写路径抢锁；其余目录由 suspend get 懒加载回源）。
+        // 不阻塞启动流程/SplashScreen；使用 Dispatchers.IO 执行反序列化，避免长时间霸占 diskDispatcher 单线程。
+        // 过期文件清理由 deleteOrphansAndExpiredFile 专职路径负责，此处不再附带全量清理。
         scope.launch(Dispatchers.IO) {
-            cacheDir.listFiles()?.let { files ->
-                for (file in files) {
-                    if (file.isFile && file.name.endsWith(".json")) {
-                        val key = file.name.substringBeforeLast(".")
-                        if (key != "0") {
-                            getDiskCache(key)?.let { diskWrapper ->
-                                // 墓碑拦截与原子 putIfAbsent：避免启动时后台预加载覆盖运行中产生的新缓存或复活已删除目录
-                                mutex.withLock {
-                                    if (!tombstoneKeys.contains(key) && getDiskFile(key).exists()) {
-                                        memoryCache.putIfAbsent(key, diskWrapper)
-                                    }
-                                }
+            val allFiles = cacheDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".json") }
+                .orEmpty()
+            // 按 lastModified 近似 LRU 取前 K 个（局限注记：mtime 非访问序，作近似可接受）
+            val preloadKeys = allFiles
+                .filter { it.name.substringBeforeLast(".") != "0" }
+                .sortedByDescending { it.lastModified() }
+                .take(PRELOAD_TOP_K)
+                .map { it.name.substringBeforeLast(".") }
+                .toSet()
+            for (file in allFiles) {
+                val key = file.name.substringBeforeLast(".")
+                if (key != "0" && key in preloadKeys) {
+                    getDiskCache(key)?.let { diskWrapper ->
+                        // 墓碑拦截与原子 putIfAbsent：避免启动时后台预加载覆盖运行中产生的新缓存或复活已删除目录
+                        mutex.withLock {
+                            if (!tombstoneKeys.contains(key) && getDiskFile(key).exists()) {
+                                memoryCache.putIfAbsent(key, diskWrapper)
                             }
                         }
                     }
@@ -475,7 +575,9 @@ class TwoLevelCacheEngine(
         synchronized(memoryCache) {
             val iterator = memoryCache.entries.iterator()
             while (memoryCache.size > maxSize && iterator.hasNext()) {
-                iterator.next()
+                val eldest = iterator.next()
+                // iterator.remove 绕过 remove override，手动扣减字节计数避免 currentBytes 漂移
+                currentBytes -= estimateBytes(eldest.value)
                 iterator.remove()
             }
         }
@@ -523,3 +625,15 @@ class TwoLevelCacheEngine(
 
     private fun getDiskFile(key: String): File = File(cacheDir ?: File("."), "${key}.json")
 }
+
+/** 启动预载的磁盘缓存目录数上限（root 不占此额度；其余目录懒加载回源） */
+private const val PRELOAD_TOP_K = 100
+
+/** 单条目字节估算（FileBean ~0.7-1.5KB/条，取 1KB 保守值） */
+private const val BYTES_PER_ITEM_ESTIMATE = 1024L
+
+/** 单目录落盘条目上限——超出仅保内存（字节预算护）不落盘，避免 57K 条目大目录全量落盘 */
+private const val MAX_DISK_ENTRIES_PER_DIR = 2000
+
+/** 默认字节预算（FileCacheManager.init 按 isLowRamDevice 分级覆写为 32/64MB） */
+const val DEFAULT_MEMORY_BUDGET_BYTES = 48L * 1024 * 1024

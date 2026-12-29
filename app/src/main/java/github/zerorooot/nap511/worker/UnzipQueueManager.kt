@@ -208,7 +208,17 @@ class UnzipQueueManager @Inject constructor(
 
     // --- 持久化与恢复支持 ---
 
+    @Volatile
+    private var lastPersistTs = 0L
+
     private fun persistToDisk() {
+        // 中间进度 1s 节流——每次状态迁移全量 gson 序列化+落盘是 O(n²) 磁盘 IO
+        // （500 项 ≈100MB 累计写、1000 次锁内同步 IO，拖慢解压主循环）；队列空终态必落盘
+        // （覆盖 worker 结束边界，防最终状态丢失；进程被杀最多丢 1s 中间进度，任务从队列头重做语义不变）
+        val now = System.currentTimeMillis()
+        val isTerminal = queue.isEmpty() && currentRunningTask == null
+        if (!isTerminal && now - lastPersistTs < 1000L) return
+        lastPersistTs = now
         val file = queueBackupFile
         try {
             val list = listOfNotNull(currentRunningTask) + queue.toList()

@@ -196,13 +196,22 @@ fun HtmlWebViewScreen(
                                 handler: android.webkit.SslErrorHandler?,
                                 error: android.net.http.SslError?
                             ) {
-                                handler?.proceed()
+                                // SSL 错误放行改 cancel（与 AllWebViewScreen 同口径，消除凭据 MITM 面）
+                                handler?.cancel()
                             }
                         }
                     }
                 },
                 update = { webView ->
                     webViewInstance = webView
+                },
+                // 离开组合显式释放 WebView（原无 onRelease，每次开关 HTML 预览泄漏一个完整 WebView 实例）
+                onRelease = { webView ->
+                    webView.stopLoading()
+                    webView.loadUrl("about:blank")
+                    webView.clearHistory()
+                    webView.removeAllViews()
+                    webView.destroy()
                 }
             )
         }
