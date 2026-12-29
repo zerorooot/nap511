@@ -65,6 +65,7 @@ import github.zerorooot.nap511.ui.components.item.OfflineCellItem
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.copy
 import github.zerorooot.nap511.platform.LocalToastProvider
+import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.util.rememberListDetailDirective
 import github.zerorooot.nap511.ui.viewmodel.OfflineFileUiState
 import github.zerorooot.nap511.ui.viewmodel.OfflineFileViewModel
@@ -87,7 +88,7 @@ data class OfflineFileActions(
     val onClearFinish: () -> Unit,
     val onClearError: () -> Unit,
     val onDeleteTask: (OfflineTask) -> Unit,
-    var onOpenTaskDialog: (OfflineTask) -> Unit,
+    val onOpenTaskDialog: (OfflineTask) -> Unit,
     val onLoadMoreCompleted: () -> Unit,
     val onLoadMoreDownloading: () -> Unit,
     val onLoadMoreFailed: () -> Unit,
@@ -123,7 +124,7 @@ fun OfflineFileScreen(
             onClearError = offlineFileViewModel::clearError,
             onDeleteTask = offlineFileViewModel::delete,
             onOpenTaskDialog = {
-                onNavigate.invoke(Route.OfflineFileInfoDialog(it))
+                onNavigate.invoke(Route.OfflineFileInfoDialog(it.infoHash))
             },
             onLoadMoreCompleted = offlineFileViewModel::loadMoreCompletedTasks,
             onLoadMoreDownloading = offlineFileViewModel::loadMoreDownloadingTasks,
@@ -186,8 +187,10 @@ fun AdaptiveOfflineScreen(
     val backStack: NavBackStack<NavKey> = rememberNavBackStack(OfflineNavKey.TaskList)
     val listDetailStrategy = rememberListDetailSceneStrategy<NavKey>(directive = directive)
 
-    actions.onOpenTaskDialog = fun(offlineTask: OfflineTask) {
-        selectedTask = offlineTask
+    // 宽屏布局详情选择走屏内选中：copy 生成局部 actions（val 字段），
+    // 不再组合期变更 @Immutable actions 的 var 字段
+    val localActions = remember(actions, selectedTaskState) {
+        actions.copy(onOpenTaskDialog = { offlineTask -> selectedTask = offlineTask })
     }
 
     // 5. 详情面板公共渲染方法（统一复用，避免在 placeholder 与 entry 间冗余重复）
@@ -229,7 +232,8 @@ fun AdaptiveOfflineScreen(
                     uiState = uiState,
                     gridCellMinSize = gridCellMinSize,
                     isGridScreen = isGridScreen,
-                    actions = actions,
+                    // localActions：屏内选中覆盖经 copy 注入（原 var 变更对下游不可见路径的等价替代）
+                    actions = localActions,
                     onItemClick = {
                         selectedTask = it
                     }
@@ -286,7 +290,7 @@ fun OfflineFileContent(
     // 菜单操作逻辑：直接接收选中的 OfflineTask 对象
     val menuOnClick = { action: MenuItemAction, item: OfflineTask ->
         when (action) {
-            MenuItemAction.COPY_LINK -> copyDownloadUrl(context, item.url, -1)
+            MenuItemAction.COPY_LINK -> copyDownloadUrl(context, item.url, -1, toastProvider)
             MenuItemAction.DELETE_FILE -> actions.onDeleteTask(item)
             MenuItemAction.FILE_INFO -> actions.onOpenTaskDialog(item)
             else -> {}
@@ -312,7 +316,7 @@ fun OfflineFileContent(
                             i.url.replace(Regex("&dn=.*"), "").trim()
                         )
                     }
-                    copyDownloadUrl(context, stringJoiner.toString(), allTasks.size)
+                    copyDownloadUrl(context, stringJoiner.toString(), allTasks.size, toastProvider)
 
                 } else {
                     toastProvider.showToast("没有链接")
@@ -499,8 +503,8 @@ fun OfflineFileContent(
     }
 }
 
-fun copyDownloadUrl(context: Context, text: String, count: Int) {
+fun copyDownloadUrl(context: Context, text: String, count: Int, toastProvider: ToastProvider) {
     text.copy(context)
     val toast = if (count == -1) "下载链接复制成功" else "$count 个下载链接复制成功"
-    Toast.makeText(context, toast, Toast.LENGTH_SHORT).show()
+    toastProvider.showToast(toast)
 }

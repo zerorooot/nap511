@@ -2,7 +2,6 @@ package github.zerorooot.nap511.ui.navigation
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation3.runtime.NavKey
-import github.zerorooot.nap511.data.model.OfflineTask
 import kotlinx.serialization.Serializable
 
 // 导航配置项辅助类
@@ -26,7 +25,8 @@ sealed interface Route : NavKey {
     data object OfflineList : Route
 
     @Serializable
-    data class OfflineFileInfoDialog(val task: OfflineTask) : Route
+    /** NavKey 轻量化：仅携带 infoHash，任务详情从 VM 按 hash 读取（整对象入栈会随序列化膨胀且易陈旧） */
+    data class OfflineFileInfoDialog(val infoHash: String) : Route
 
 
     @Serializable

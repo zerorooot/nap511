@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import github.zerorooot.nap511.platform.LocalToastProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ fun TwoFactorVerifyDialog(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val toastProvider = LocalToastProvider.current
 
     var verifyCode by remember { mutableStateOf("") }
     var countdown by remember { mutableIntStateOf(0) }
@@ -115,7 +117,7 @@ fun TwoFactorVerifyDialog(
                         onClick = {
                             coroutineScope.launch {
                                 val [ok, msg] = onSendSms()
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                toastProvider.showToast(msg)
                                 if (ok) countdown = 60
                             }
                         },
@@ -136,11 +138,7 @@ fun TwoFactorVerifyDialog(
                     Button(
                         onClick = {
                             if (verifyCode.length != 6) {
-                                Toast.makeText(
-                                    context,
-                                    "请输入完整的 6 位验证码",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                toastProvider.showToast("请输入完整的 6 位验证码")
                                 return@Button
                             }
                             isSubmitting = true

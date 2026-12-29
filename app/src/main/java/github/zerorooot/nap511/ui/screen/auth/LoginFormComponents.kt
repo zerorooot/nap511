@@ -158,7 +158,7 @@ internal fun AccountPasswordForm(
                 // 从 TextFieldState 取当前文本快照，下游业务分支仍按 String 消费
                 val password = passwordState.text.toString()
                 if (username.isBlank() || password.isBlank()) {
-                    Toast.makeText(context, "请输入账号和密码", Toast.LENGTH_SHORT).show()
+                    toastProvider.showToast("请输入账号和密码")
                     return@Button
                 }
                 isLoading = true

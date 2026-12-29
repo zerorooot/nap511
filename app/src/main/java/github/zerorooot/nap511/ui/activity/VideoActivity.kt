@@ -29,7 +29,6 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.exoplayer.ExoPlayer
 import com.elvishew.xlog.XLog
 import com.google.android.material.snackbar.Snackbar
 import com.google.gson.Gson
@@ -55,7 +54,6 @@ import github.zerorooot.nap511.ui.player.MyGSYVideoPlayer
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.data.network.client.VideoErrorMapper
-import github.zerorooot.nap511.data.network.client.isHandledException
 import github.zerorooot.nap511.ui.viewmodel.VideoUiEvent
 import github.zerorooot.nap511.ui.viewmodel.VideoViewModel
 import github.zerorooot.nap511.platform.ToastProvider
@@ -696,20 +694,9 @@ class VideoActivity : AppCompatActivity() {
                 return
             }
 
-            // 尝试获取底层 ExoPlayer 实例及其错误对象
-            // 排查记录：Exo2PlayerManager.getMediaPlayer() 返回的是
-            // IjkExo2MediaPlayer（ijk 的 IMediaPlayer，并非 ExoPlayer 子类），真正的 ExoPlayer
-            // 在其 protected 字段 mInternalPlayer 中且无公开 getter，因此下面的 as? ExoPlayer
-            // 恒为 null，isHandledException 实际不会命中。如需拿 PlaybackException 详情
-            // （message/cause 链，排查解析类错误的关键）需反射读取 mInternalPlayer。
-            val playerManager = videoPlayer.gsyVideoManager.player as? Exo2PlayerManager
-            val exoPlayer = playerManager?.mediaPlayer as? ExoPlayer
-            val exoError = exoPlayer?.playerError
-            // 如果该异常已被 OkHttp 拦截器或其他逻辑处理，则无需重复提示处理
-            if (isHandledException(exoError)) {
-                return
-            }
-
+            // 原 as? ExoPlayer 探测恒为 null（GSY Exo2 的 mediaPlayer 是 IjkExo2MediaPlayer，
+            // 真 ExoPlayer 在 protected 字段无 getter），isHandledException 永不命中，属死分支已删；
+            // 拦截器已处理异常的重复提示由 interceptorErrorHandler 按身份委托把关
             super.onPlayError(url, objects)
             // 解析错误码获取对应中文或可读性强的错误描述
             val errorStatus =

@@ -1,6 +1,8 @@
 package github.zerorooot.nap511.ui.screen.setting
 
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,14 +58,14 @@ fun SettingContent(
     onSaveScrollPosition: (Int, Int) -> Unit,
     actions: SettingActions,
 ) {
-    // ---- 搜索状态（纯 UI，本地保存；D7）----
+    // ---- 搜索状态（纯 UI，本地保存）----
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    // 防抖后的过滤查询：输入框直显 searchQuery，过滤消费 filterQuery（D9）。
+    // 防抖后的过滤查询：输入框直显 searchQuery，过滤消费 filterQuery。
     // 以 trim 后的 searchQuery 初始化：旋转/进程恢复后无「先显示全量再过滤」的
     // 闪烁窗口，且恢复态首帧即为 trim 后过滤
     var filterQuery by remember { mutableStateOf(searchQuery.trim()) }
-    // 进入过滤态前的滚动位置，过滤结束时恢复（D10）。
+    // 进入过滤态前的滚动位置，过滤结束时恢复。
     // 用 rememberSavable Int（-1 哨兵）：跨旋转/进程恢复不丢失，
     // 搜索中旋转后清空也能真正恢复搜索前位置
     var preFilterIndex by rememberSaveable { mutableIntStateOf(-1) }
@@ -76,13 +78,15 @@ fun SettingContent(
         searchQuery = ""
     }
 
-    // 防抖：清空立即生效（不等待）；输入停顿 250ms 后过滤，query 预 trim（D4/D9）
-    /** 搜索过滤防抖时长：输入停顿后过滤，缓解中文 IME 组合期闪现空态（D9） */
+    // 防抖：清空立即生效（不等待）；输入停顿 250ms 后过滤，query 预 trim
+    /** 搜索过滤防抖时长：输入停顿后过滤，缓解中文 IME 组合期闪现空态 */
     LaunchedEffect(searchQuery) {
         filterQuery = if (searchQuery.isBlank()) {
             ""
         } else {
-            //delay(250L.milliseconds)
+            // 恢复 250ms 防抖（曾被注释失效致文档与实现不一致）：输入停顿后过滤，
+            // 缓解中文 IME 组合期闪现空态
+            delay(250L.milliseconds)
             searchQuery.trim()
         }
     }
@@ -90,14 +94,14 @@ fun SettingContent(
     val listState = rememberLazyListState(
         // 防御性守卫：无 saveable 存档的新组合首帧，搜索态下避免恢复到深位；
         // Nav3/旋转恢复路径下该实参会被 rememberLazyListState 内部存档覆盖，
-        // 越界由框架 clamp + 过滤开始 scrollToItem(0) 兜底（见方案 R2）
+        // 越界由框架 clamp + 过滤开始 scrollToItem(0) 兜底
         initialFirstVisibleItemIndex =
             if (searchQuery.isBlank()) currentLocation.firstVisibleItemIndex else 0,
         initialFirstVisibleItemScrollOffset =
             if (searchQuery.isBlank()) currentLocation.firstVisibleItemScrollOffset else 0
     )
 
-    // 滚动控制（D10）：过滤开始 → 记住位置并回顶；过滤结束 → 恢复位置。
+    // 滚动控制：过滤开始 → 记住位置并回顶；过滤结束 → 恢复位置。
     // 首次组合时 filterQuery 为空（正常进入，-1 哨兵使分支无副作用），
     // 或位置本为 0 且记忆位置已随 saveable 恢复（搜索态恢复，跳过重复保存），
     // 两个分支均无副作用，不破坏既有「滚动位置记忆」
@@ -119,7 +123,7 @@ fun SettingContent(
         onDispose {
             // 搜索栏打开期间（含 query 为空）一律不保存滚动位置：
             // 既避免以过滤后/零位覆盖正常位置的记录，也堵住
-            // 「防抖窗口内离开→返回→清空→再离开」的污染路径（v4 强化守卫）
+            // 「防抖窗口内离开→返回→清空→再离开」的污染路径（强化守卫）
             if (searchQuery.isBlank() && !isSearchOpen) {
                 onSaveScrollPosition(
                     listState.firstVisibleItemIndex,
@@ -210,7 +214,7 @@ fun SettingContent(
                     maintenanceBackupPreferenceItems(actions, filterQuery),
                 ).any { it }
 
-                // ---- 全部无命中时的空态提示（D5）----
+                // ---- 全部无命中时的空态提示----
                 if (!anyVisible && filterQuery.isNotEmpty()) {
                     item {
                         Text(

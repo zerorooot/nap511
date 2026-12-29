@@ -12,6 +12,11 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- ContextCompat.registerReceiver(RECEIVER_NOT_EXPORTED) 在 API 26-32 设备走
+         Api26Impl 权限模拟路径，未声明此权限即抛 RuntimeException（androidx 规范要求）；
+         API 33+ 框架原生支持 flag、不消费此权限 -->
+    <uses-permission
+        android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import github.zerorooot.nap511.platform.LocalToastProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +60,7 @@ fun CaptchaPromptDialog(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val toastProvider = LocalToastProvider.current
 
     var captchaData by remember { mutableStateOf<CaptchaChallengeData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -74,7 +76,7 @@ fun CaptchaPromptDialog(
             captchaData = authManager.fetchCaptchaChallenge()
             isLoading = false
             if (captchaData == null) {
-                Toast.makeText(context, "加载验证码失败，请重试", Toast.LENGTH_SHORT).show()
+                toastProvider.showToast("加载验证码失败，请重试")
             }
         }
     }
@@ -264,11 +266,7 @@ fun CaptchaPromptDialog(
                     Button(
                         onClick = {
                             if (selectedIndices.size < 4) {
-                                Toast.makeText(
-                                    context,
-                                    "请选择 4 个汉字后再提交",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                toastProvider.showToast("请选择 4 个汉字后再提交")
                                 return@Button
                             }
                             val codeString = selectedIndices.joinToString("")

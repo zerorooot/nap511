@@ -10,6 +10,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -80,31 +82,32 @@ fun ProvideSystemBars(
 ) {
     val activity = LocalActivity.current
     val controller = remember(activity) { SystemBarsController(activity?.window) }
-    controller.currentRoute = currentRoute
-
-    // 内存安全：自动清理已从 BackStack 出栈的路由记忆
-    activeRoutes?.let { routes ->
-        controller.visibilityMap.keys.retainAll(routes)
-    }
 
     // 综合仲裁最终可见性：抽屉手势优先保护安全区 -> 路由记忆 -> 路由固有默认策略
     val targetVisibility = isDrawerActive ||
             (controller.visibilityMap[currentRoute] ?: currentRoute.defaultSystemBarsVisible)
 
-    // 利用 SideEffect 在 Composition 提交时同步推入 Window，先于绘制阶段，杜绝 1 帧跳闪
+    // 组合期副作用统一收进 SideEffect（提交时同步）：路由记忆写入、出栈路由清理、
+    // Window 推入——原实现组合期直写 controller
     SideEffect {
+        controller.currentRoute = currentRoute
+        activeRoutes?.let { routes ->
+            controller.visibilityMap.keys.retainAll(routes)
+        }
         if (controller.lastAppliedVisibility != targetVisibility) {
             controller.applyToWindow(targetVisibility)
         }
     }
 
-    // 前后台切换 (ON_RESUME) 同步恢复
+    // 前后台切换 (ON_RESUME) 同步恢复——observer 一次性注册会捕获首次组合的
+    // targetVisibility，经 rememberUpdatedState 中转避免 ON_RESUME 读到过期值
+    val currentTargetVisibility by rememberUpdatedState(targetVisibility)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                XLog.d("SystemBarsController: ON_RESUME sync targetVisibility=$targetVisibility")
-                controller.applyToWindow(targetVisibility)
+                XLog.d("SystemBarsController: ON_RESUME sync targetVisibility=$currentTargetVisibility")
+                controller.applyToWindow(currentTargetVisibility)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

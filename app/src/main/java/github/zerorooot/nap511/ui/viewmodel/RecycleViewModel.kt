@@ -37,6 +37,12 @@ class RecycleViewModel @Inject constructor(
     private val thumbnailPathResolver: ThumbnailPathResolver,
 ) : AndroidViewModel(application) {
 
+    companion object {
+        /** 进程级回收站缓存：重进直出 + 后台静默刷新；单条目有界（API limit=999） */
+        private var cachedInfo: RecycleInfo? = null
+        private var cachedFileList: List<RecycleBean>? = null
+    }
+
     private val _isRefreshing = MutableStateFlow(false)
     private val _recycleInfo = MutableStateFlow(RecycleInfo())
     private val _recycleFileList = MutableStateFlow<List<RecycleBean>>(emptyList())
@@ -62,6 +68,12 @@ class RecycleViewModel @Inject constructor(
         if (_recycleFileList.value.isNotEmpty()) {
             return
         }
+        // 缓存命中直出：重进回收站即显（路由级 VM 随 pop 销毁，原每次进入全量重拉）；
+        // 直出后仍走下方后台刷新，删除/移动造成的缓存陈旧由刷新自愈
+        cachedInfo?.let { info ->
+            _recycleInfo.value = info
+            cachedFileList?.let { _recycleFileList.value = it }
+        }
         viewModelScope.launch {
             try {
                 _isRefreshing.value = true
@@ -81,6 +93,9 @@ class RecycleViewModel @Inject constructor(
                     _recycleFileList.value = recycleBeanList.map { bean ->
                         formatRecycleBean(bean).copy(localThumbPath = resolvedPaths[bean.id] ?: "")
                     }
+                    // 写入进程级缓存（重进直出）
+                    cachedInfo = _recycleInfo.value
+                    cachedFileList = _recycleFileList.value
                 }
 
             } catch (e: NullPointerException) {

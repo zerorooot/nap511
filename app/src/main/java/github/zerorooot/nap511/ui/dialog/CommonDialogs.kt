@@ -67,6 +67,8 @@ fun BaseDialog(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     confirmButtonText: String = "确认",
     dismissButtonText: String = "取消",
+    /** 取消按钮回传 enter 的值：默认 null（纯取消）——取代原「取消」字符串做行为契约 */
+    dismissValue: String? = null,
     selection: TextRange = TextRange(context.length),
     enter: (String?) -> Unit,
 ) {
@@ -101,13 +103,7 @@ fun BaseDialog(
         }, dismissButton = {
             TextButton(
                 onClick = {
-                    enter.invoke(
-                        if (dismissButtonText == "取消") {
-                            null
-                        } else {
-                            dismissButtonText
-                        }
-                    )
+                    enter.invoke(dismissValue)
                     text = TextFieldValue("")
                 },
             ) {

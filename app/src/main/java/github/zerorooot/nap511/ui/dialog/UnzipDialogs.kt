@@ -115,7 +115,8 @@ fun UnzipDialog(fileViewModel: FileViewModel) {
     val fileBean = dialogState.targetFileBean ?: return
     val zipBeanList = dialogState.unzipBeanList
 
-    SideEffect(Unit) {
+    // 弹窗打开时复位下拉刷新态一次（原 SideEffect 每次成功重组都调 VM）
+    LaunchedEffect(Unit) {
         fileViewModel.setRefreshingStatus(false)
     }
 

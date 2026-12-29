@@ -127,13 +127,8 @@ fun findMatchingSubtitle(mediaFileName: String, subtitles: List<SubtitleItem>): 
 class FileOpener(
     private val context: Context,
     private val fileRepository: FileRepository,
-    /**
-     * 第三方播放器调起器；null = 本实例无接管能力（单测 / 预览宿主）。
-     *
-     * **无默认值**：每个装配点必须显式表态。生产装配（AppNavHost）传真实例，
-     * 漏传即**编译失败**，不会静默关闭「默认播放器接管」。
-     */
-    private val externalPlayerLauncher: ExternalPlayerLauncher?,
+    /** 第三方播放器调起器：外跳分派与选择器列表数据源（生产装配 AppNavHost 注入真实例） */
+    private val externalPlayerLauncher: ExternalPlayerLauncher,
     private val mediaViewerStateHolder: MediaViewerStateHolder,
     private val audioPlayerController: AudioPlayerController,
     private val fileDialogController: FileDialogController? = null,
@@ -245,8 +240,7 @@ class FileOpener(
             XLog.d("FileOpener: takeover skipped, internal audio preparing, name=${fileBean.name}")
             return false
         }
-        // 无接管能力（单测 / 预览宿主）：零副作用按原逻辑继续
-        val launcher = externalPlayerLauncher ?: return false
+        val launcher = externalPlayerLauncher
 
         val subtitle = subtitleForTakeOver(fileBean, siblingFiles)
         XLog.d(

@@ -207,7 +207,8 @@ fun AppNavHost(
         entryProvider = entryProvider {
             entry<Route.Login> {
                 val loginViewModel: LoginViewModel = viewModel()
-                onSetGesturesEnabled(false)
+                // 组合期副作用收进 LaunchedEffect（原组合期直写 MainScreen 手势状态）
+                LaunchedEffect(Unit) { onSetGesturesEnabled(false) }
                 LoginScreen { credential ->
                     loginViewModel.performLogin(credential) {
                         fileViewModel.getRemainingSpace()
@@ -219,7 +220,7 @@ fun AppNavHost(
 
             entry<Route.MyFile> {
                 CompositionLocalProvider(LocalSystemBarsRoute provides Route.MyFile) {
-                    onSetGesturesEnabled(true)
+                    LaunchedEffect(Unit) { onSetGesturesEnabled(true) }
                     FileScreen(
                         fileViewModel = fileViewModel,
                         settingUiState = uiState,
@@ -291,7 +292,13 @@ fun AppNavHost(
                 )
             }
             entry<Route.OfflineFileInfoDialog> {
-                val task = it.task
+                // NavKey 仅携带 infoHash：任务经 VM 单点查找读取
+                val task = offlineFileViewModel.value.findTaskByInfoHash(it.infoHash)
+                if (task == null) {
+                    // 任务已不存在（如已被删除）：直接退出
+                    LaunchedEffect(Unit) { onPopBack() }
+                    return@entry
+                }
                 TaskDetailPane(
                     task,
                     onDeleteTask = { offlineTask: OfflineTask ->
@@ -307,7 +314,7 @@ fun AppNavHost(
             }
 
             entry<Route.WebScreen> {
-                onSetGesturesEnabled(false)
+                LaunchedEffect(Unit) { onSetGesturesEnabled(false) }
                 WebViewScreen(isLogEnabled = uiState.logEnabled) {
                     onOpenDrawer()
                 }
@@ -356,10 +363,14 @@ fun AppNavHost(
 
             entry<Route.Terminal> {
                 val terminalViewModel: TerminalViewModel = viewModel()
-                onSetGesturesEnabled(false)
-                terminalViewModel.initDirectoryIfNeeded(fileViewModel.pathList)
-                terminalViewModel.updateFileOpener(fileOpener)
-                terminalViewModel.avatarBean = avatarBeanProvider()
+                // 组合期副作用（手势禁用 + VM 目录/ opener/头像同步）统一收进 LaunchedEffect；
+                // avatarBean 随 pathList/fileOpener 变化重同步（头像独立变化不重推，终端页内罕见）
+                LaunchedEffect(fileViewModel.pathList, fileOpener) {
+                    onSetGesturesEnabled(false)
+                    terminalViewModel.initDirectoryIfNeeded(fileViewModel.pathList)
+                    terminalViewModel.updateFileOpener(fileOpener)
+                    terminalViewModel.avatarBean = avatarBeanProvider()
+                }
                 TerminalScreen(
                     viewModel = terminalViewModel,
                     onBack = onPopBack,
@@ -466,7 +477,7 @@ fun AppNavHost(
                     }
 
                     if (byteArray != null) {
-                        onSetGesturesEnabled(false)
+                        LaunchedEffect(Unit) { onSetGesturesEnabled(false) }
                         TxtReaderScreen(byteArray, title = route.title) {
                             onSetGesturesEnabled(true)
                             onPopBack()
@@ -494,7 +505,7 @@ fun AppNavHost(
                 }
 
                 if (byteArray != null) {
-                    onSetGesturesEnabled(false)
+                    LaunchedEffect(Unit) { onSetGesturesEnabled(false) }
                     HtmlWebViewScreen(byteArray, title = route.title) {
                         onSetGesturesEnabled(true)
                         onPopBack()

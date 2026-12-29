@@ -83,31 +83,52 @@ fun FullLyricsView(
                     .padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                itemsIndexed(entries) { index, entry ->
+                // key 含 index 兜底唯一性（同 startMs 的重复行不致 key 冲突崩溃）：
+                // 列表变化时按 key 复用而非位置 churn
+                itemsIndexed(entries, key = { index, entry -> "${index}_${entry.startMs}" }) { index, entry ->
                     val isSelected = index == currentIndex
-                    // 当前正在播放的歌词高亮放大显示
-                    val textColor = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    }
-                    val fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                    val fontSize = if (isSelected) 18.sp else 14.sp
-
-                    Text(
+                    // 高亮样式收拢独立小 composable：行推进时未变项重组成本降至单个 Text
+                    //（selection 读取的进一步失效收窄待状态流改造）
+                    LyricLine(
                         text = entry.text,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = fontWeight,
-                            fontSize = fontSize,
-                            textAlign = TextAlign.Center
-                        ),
-                        color = textColor,
-                        modifier = Modifier
-                            .clickable { onEntryClick(entry) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                        selected = isSelected,
+                        onClick = { onEntryClick(entry) }
                     )
                 }
             }
         }
     }
+}
+
+/**
+ * 单行歌词：高亮/放大样式收拢于此——itemsIndexed 加 key 后，
+ * 行推进时未变行仅此小容器参与重组（原内联写法全部可见行随 currentIndex 重组）
+ */
+@Composable
+private fun LyricLine(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    // 当前正在播放的歌词高亮放大显示
+    val textColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    }
+    val fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+    val fontSize = if (selected) 18.sp else 14.sp
+
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyLarge.copy(
+            fontWeight = fontWeight,
+            fontSize = fontSize,
+            textAlign = TextAlign.Center
+        ),
+        color = textColor,
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    )
 }

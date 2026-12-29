@@ -240,9 +240,8 @@ class TerminalViewModel(
     )
 
     init {
-        // 打印终端欢迎信息与快捷指引
-        printWelcomeBanner()
-        refreshCachedEntries(currentCid)
+        // 欢迎横幅与目录预取统一由 initDirectoryIfNeeded 负责（原此处与它重复，
+        // 且 init 时 currentCid 尚为空 cid，refreshCachedEntries 发无效请求）
         loadPersistentHistory()
     }
 

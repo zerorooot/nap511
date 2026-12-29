@@ -2,6 +2,8 @@ import java.io.FileInputStream
 import java.util.Properties
 
 plugins {
+    // 依赖分析（根 build.gradle.kts 声明版本；buildHealth 需子项目应用）
+    id("com.autonomousapps.dependency-analysis")
     alias(libs.plugins.android.application)
     alias(libs.plugins.baseline.profile)
     alias(libs.plugins.kotlin.compose)

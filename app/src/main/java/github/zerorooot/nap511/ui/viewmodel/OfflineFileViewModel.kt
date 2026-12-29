@@ -122,6 +122,16 @@ class OfflineFileViewModel @Inject constructor(
 
 
     /**
+     * 按 infoHash 跨三列表查找任务（NavKey 轻量化配套：路由仅携带 hash，
+     * 详情页经此单点读取）。读源 MutableStateFlow 而非 uiState——后者
+     * WhileSubscribed 无订阅时回退 initialValue，弹窗路由下不可靠。
+     */
+    fun findTaskByInfoHash(infoHash: String): OfflineTask? =
+        _downloadingList.value.firstOrNull { it.infoHash == infoHash }
+            ?: _failedList.value.firstOrNull { it.infoHash == infoHash }
+            ?: _completedList.value.firstOrNull { it.infoHash == infoHash }
+
+    /**
      * 首次进入页面时加载（若三项均为空则触发请求）
      */
     fun getOfflineFileList() {

@@ -86,16 +86,14 @@ class ExternalPlayerLauncher @Inject constructor(
     /** 通道 A 异步导出专用：进程级 scope，无 shutdown（@Singleton 生命周期即进程生命周期） */
     private val exportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** 扫描结果缓存：mimeType -> (缓存时刻, 玩家列表)——外跳首响免重扫描 */
-    private val scanCache = mutableMapOf<String, Pair<Long, List<InstalledPlayer>>>()
-
     init {
+        // 包广播观察器进程级单次注册（companion 缓存共享，见 registerPackageObserverOnce）
+        registerPackageObserverOnce(context)
+    }
+
+    private fun registerPackageObserverOnce(context: Context) {
+        if (packageObserverRegistered) return
         // 包增删即时失效扫描缓存（TTL 仅兜底）：安装播放器后选择器立即可见
-        val packageObserver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                synchronized(scanCache) { scanCache.clear() }
-            }
-        }
         ContextCompat.registerReceiver(
             context,
             packageObserver,
@@ -106,6 +104,7 @@ class ExternalPlayerLauncher @Inject constructor(
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        packageObserverRegistered = true
     }
 
     /**
@@ -570,6 +569,28 @@ class ExternalPlayerLauncher @Inject constructor(
     )
 
     companion object {
+        /**
+         * 扫描结果缓存：mimeType -> (缓存时刻, 玩家列表)——外跳首响免重扫描。
+         * companion 级共享：本类经 @ApplicationContext 注入但实例随 Activity/ViewModel
+         * 作用域反复构造，实例级缓存命中率近零且每实例注册观察器会泄漏接收器并钉住实例图。
+         */
+        private val scanCache = mutableMapOf<String, Pair<Long, List<InstalledPlayer>>>()
+
+        /** 包增删即时失效扫描缓存（TTL 仅兜底）：安装播放器后选择器立即可见。
+         *  仅引用 companion 缓存，不捕获任何实例——进程级单次注册无泄漏。 */
+        private val packageObserver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                synchronized(scanCache) { scanCache.clear() }
+            }
+        }
+
+        private var packageObserverRegistered = false
+
+        /** 可测性 seam：companion 缓存跨实例共享，JVM 测试逐例清空防状态残留 */
+        internal fun clearScanCacheForTest() {
+            synchronized(scanCache) { scanCache.clear() }
+        }
+
         /**
          * 扫描查询用假想 URI：仅用于让查询 Intent 与真实调起 Intent 同构（data+type），
          * 使「scheme+mimeType 混合声明」filter 的播放器（如 rex）可被 queryIntentActivities 命中；

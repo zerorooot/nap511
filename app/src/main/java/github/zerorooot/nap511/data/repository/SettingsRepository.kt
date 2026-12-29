@@ -81,7 +81,8 @@ interface SettingsRepository {
  */
 @Singleton
 class DataStoreSettingsRepository @Inject constructor(
-    private val dataStore: DataStore<Preferences> // 核心：构造注入 DataStore 实例
+    private val dataStore: DataStore<Preferences>, // 核心：构造注入 DataStore 实例
+    private val keystoreCipher: KeystoreCipher, // 敏感键加解密（Hilt 注入；JVM 测试注入明文实现）
 ) : SettingsRepository {
 
     // 独立的作用域，用于后台预热 DataStore
@@ -99,7 +100,7 @@ class DataStoreSettingsRepository @Inject constructor(
         repositoryScope.launch {
             ENCRYPTED_KEYS.forEach { key ->
                 val stored = getDataSuspend(key, "")
-                if (stored.isNotEmpty() && !KeystoreCipher.isEncrypted(stored)) {
+                if (stored.isNotEmpty() && !keystoreCipher.isEncrypted(stored)) {
                     saveData(key, stored)
                 }
             }
@@ -115,7 +116,7 @@ class DataStoreSettingsRepository @Inject constructor(
             val stored = preferences[prefKey] ?: return@map defaultValue
             @Suppress("UNCHECKED_CAST")
             if (stored is String && key in ENCRYPTED_KEYS) {
-                KeystoreCipher.readSensitive(stored) as T
+                keystoreCipher.readSensitive(stored) as T
             } else {
                 stored as T
             }
@@ -143,13 +144,13 @@ class DataStoreSettingsRepository @Inject constructor(
                 uid = pref[stringPreferencesKey(ConfigKeyUtil.UID)] ?: default.uid,
                 // 敏感键透明解密（双读开关：旧版明文原样）
                 cookie = pref[stringPreferencesKey(ConfigKeyUtil.COOKIE)]
-                    ?.let { KeystoreCipher.readSensitive(it) } ?: default.cookie,
+                    ?.let { keystoreCipher.readSensitive(it) } ?: default.cookie,
                 password = pref[stringPreferencesKey(ConfigKeyUtil.PASSWORD)]
-                    ?.let { KeystoreCipher.readSensitive(it) } ?: default.password,
+                    ?.let { keystoreCipher.readSensitive(it) } ?: default.password,
                 aria2Url = pref[stringPreferencesKey(ConfigKeyUtil.ARIA2_URL)]
                     ?: ConfigKeyUtil.ARIA2_URL_DEFAULT_VALUE,
                 aria2Token = pref[stringPreferencesKey(ConfigKeyUtil.ARIA2_TOKEN)]
-                    ?.let { KeystoreCipher.readSensitive(it) }
+                    ?.let { keystoreCipher.readSensitive(it) }
                     ?: default.aria2Token,
                 autoRotateEnabled = pref[booleanPreferencesKey(ConfigKeyUtil.AUTO_ROTATE)]
                     ?: default.autoRotateEnabled,
@@ -239,7 +240,7 @@ class DataStoreSettingsRepository @Inject constructor(
             @Suppress("UNCHECKED_CAST")
             preferences[prefKey] = (
                 if (key in ENCRYPTED_KEYS && newValue is String) {
-                    KeystoreCipher.encrypt(newValue)
+                    keystoreCipher.encrypt(newValue)
                 } else newValue
                 ) as T
         }
@@ -253,7 +254,7 @@ class DataStoreSettingsRepository @Inject constructor(
             entries.forEach { (key, value) ->
                 val transformed =
                     if (key in ENCRYPTED_KEYS && value is String) {
-                        KeystoreCipher.encrypt(value)
+                        keystoreCipher.encrypt(value)
                     } else value
                 preferences[getValueKey(key, value)] = transformed
             }
@@ -324,14 +325,14 @@ class DataStoreSettingsRepository @Inject constructor(
             }
             if (currentCookie.isNotEmpty()) {
                 preferences[getValueKey(ConfigKeyUtil.COOKIE, currentCookie)] =
-                    KeystoreCipher.encrypt(currentCookie)
+                    keystoreCipher.encrypt(currentCookie)
             }
             if (currentAvatar.isNotEmpty()) {
                 preferences[getValueKey(ConfigKeyUtil.AVATAR_BEAN, currentAvatar)] = currentAvatar
             }
             if (password.isNotEmpty()) {
                 preferences[getValueKey(ConfigKeyUtil.PASSWORD, password)] =
-                    KeystoreCipher.encrypt(password)
+                    keystoreCipher.encrypt(password)
             }
         }
     }

@@ -104,56 +104,49 @@ class NapApplication : Application(), ImageLoaderFactory, Configuration.Provider
 
 
 
-        // 预热 SettingsRepository，在应用进程启动时即触发后台异步预读 DataStore
-        //为了防护部分脱离 Hilt 容器的纯 JVM 单元测试（如直接手动 val app = NapApplication() 测试某个局部工具方法，未触发 super.onCreate()），
-        // 避免测试抛出 Kotlin 的 UninitializedPropertyAccessException。
-        if (::settingsRepository.isInitialized) {
-            appScope.launch {
-                // runCatching：初始化失败时保持默认空凭证，仍须放行门控，
-                // 否则 SplashScreen 只能等到 2000ms 熔断超时才退场
-                runCatching {
-                    val settings = settingsRepository.settingUiStateFlow.first { it.isLoaded }
-                    // 同步快速完成会话网络凭证初始化
-                    val limit = settings.requestLimitCount
-                        .toIntOrNull() ?: ConfigKeyUtil.DEFAULT_REQUEST_LIMIT_COUNT
-                    UserSessionManager.init(
-                        cookie = settings.cookie,
-                        uid = settings.uid,
-                        requestLimitCount = limit
-                    )
+        // 预热 SettingsRepository：应用进程启动即触发后台异步预读 DataStore
+        appScope.launch {
+            // runCatching：初始化失败时保持默认空凭证，仍须放行门控，
+            // 否则 SplashScreen 只能等到 2000ms 熔断超时才退场
+            runCatching {
+                val settings = settingsRepository.settingUiStateFlow.first { it.isLoaded }
+                // 同步快速完成会话网络凭证初始化
+                val limit = settings.requestLimitCount
+                    .toIntOrNull() ?: ConfigKeyUtil.DEFAULT_REQUEST_LIMIT_COUNT
+                UserSessionManager.init(
+                    cookie = settings.cookie,
+                    uid = settings.uid,
+                    requestLimitCount = limit
+                )
 
-                    FileCacheManager.saveRequestCache = settings.saveRequestCache
-                }
-                _sessionReady.value = true
+                FileCacheManager.saveRequestCache = settings.saveRequestCache
             }
-
-            // 持续同步 DataStore 中 saveRequestCache 设置至 FileCacheManager 单例
-            appScope.launch {
-                settingsRepository.settingUiStateFlow
-                    .map { it.saveRequestCache }
-                    .distinctUntilChanged()
-                    .collect { saveCache ->
-                        FileCacheManager.saveRequestCache = saveCache
-                    }
-            }
-
-            // 实时监听 SettingUiState 中的 LOG 开关状态更新 isLogEnabled
-            appScope.launch {
-                settingsRepository.getDataFlow(ConfigKeyUtil.LOG, false)
-                    .distinctUntilChanged()
-                    .collect { enabled ->
-                        //在本次更新发生前，日志是否曾经是关闭状态
-                        val wasDisabled = !isLogEnabled
-                        isLogEnabled = enabled
-                        //当前变为了开启，且之前处于关闭状态
-                        if (enabled && wasDisabled) {
-                            XLog.i("-----------------------init-----------------------------------")
-                        }
-                    }
-            }
-        } else {
-            // 脱离 Hilt 容器（纯 JVM 单测直接 new NapApplication()）时立即放行门控，避免 SplashScreen 悬挂
             _sessionReady.value = true
+        }
+
+        // 持续同步 DataStore 中 saveRequestCache 设置至 FileCacheManager 单例
+        appScope.launch {
+            settingsRepository.settingUiStateFlow
+                .map { it.saveRequestCache }
+                .distinctUntilChanged()
+                .collect { saveCache ->
+                    FileCacheManager.saveRequestCache = saveCache
+                }
+        }
+
+        // 实时监听 SettingUiState 中的 LOG 开关状态更新 isLogEnabled
+        appScope.launch {
+            settingsRepository.getDataFlow(ConfigKeyUtil.LOG, false)
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    //在本次更新发生前，日志是否曾经是关闭状态
+                    val wasDisabled = !isLogEnabled
+                    isLogEnabled = enabled
+                    //当前变为了开启，且之前处于关闭状态
+                    if (enabled && wasDisabled) {
+                        XLog.i("-----------------------init-----------------------------------")
+                    }
+                }
         }
 
         // 启动时在后台线程清理过期 7 天的 Coil 图片缓存
@@ -223,10 +216,7 @@ class NapApplication : Application(), ImageLoaderFactory, Configuration.Provider
             }
             val builder = Configuration.Builder()
                 .setMinimumLoggingLevel(if (BuildConfig.DEBUG) Log.DEBUG else Log.INFO)
-            // 防护：当运行在 NapApplicationTest 等纯单测环境中未走 Hilt 注入时，避免 UninitializedPropertyAccessException
-            if (::workerFactory.isInitialized) {
-                builder.setWorkerFactory(workerFactory)
-            }
+            builder.setWorkerFactory(workerFactory)
             return builder.build()
         }
 }

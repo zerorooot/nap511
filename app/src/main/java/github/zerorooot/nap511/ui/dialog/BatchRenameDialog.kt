@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.terminal.engine.GlobMatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import my.nanihadesuka.compose.LazyColumnScrollbar
 import my.nanihadesuka.compose.ScrollbarSettings
 
@@ -54,32 +57,39 @@ fun BatchRenameDialog(
     var findPattern by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
-    // 实时计算变更项列表（内置异常安全保护与单次预编译）
-    val previewItems = remember(wildcard, findPattern, replacement, targetFiles) {
-        if (findPattern.isBlank()) return@remember emptyList()
+    // 变更项列表异步演算：原 remember 内每次按键对全部选中文件同步跑 glob+正则
+    //（主线程重算致输入卡顿），移 LaunchedEffect + Dispatchers.Default；
+    // 异常安全与单次预编译语义不变
+    var previewItems by remember { mutableStateOf(emptyList<Pair<FileBean, String>>()) }
+    LaunchedEffect(wildcard, findPattern, replacement, targetFiles) {
+        previewItems = if (findPattern.isBlank()) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) {
+                // 1. 通配符模式解析，输入空时安全回退至 "*"
+                val effectiveWildcard = wildcard.ifBlank { "*" }
+                val globRegex = runCatching { GlobMatcher.globToRegex(effectiveWildcard) }.getOrNull()
 
-        // 1. 通配符模式解析，输入空时安全回退至 "*"
-        val effectiveWildcard = wildcard.ifBlank { "*" }
-        val globRegex = runCatching { GlobMatcher.globToRegex(effectiveWildcard) }.getOrNull()
+                // 2. 正则查找模式在循环外预编译，语法不合法时直接安全返回空列表（输入过程中平稳防崩）
+                val regex = runCatching { Regex(findPattern) }.getOrNull() ?: return@withContext emptyList()
 
-        // 2. 正则查找模式在循环外预编译，语法不合法时直接安全返回空列表（输入过程中平稳防崩）
-        val regex = runCatching { Regex(findPattern) }.getOrNull() ?: return@remember emptyList()
+                // 3. 遍历目标文件，执行通配符过滤与正则安全替换
+                targetFiles.mapNotNull { file ->
+                    // 通配符匹配筛选
+                    if (globRegex != null && !globRegex.matches(file.name)) return@mapNotNull null
 
-        // 3. 遍历目标文件，执行通配符过滤与正则安全替换
-        targetFiles.mapNotNull { file ->
-            // 通配符匹配筛选
-            if (globRegex != null && !globRegex.matches(file.name)) return@mapNotNull null
+                    // 安全替换（拦截反向引用越界或格式错误等 runtime 异常）
+                    val newName = runCatching {
+                        regex.replace(file.name, replacement)
+                    }.getOrDefault(file.name)
 
-            // 安全替换（拦截反向引用越界或格式错误等 runtime 异常）
-            val newName = runCatching {
-                regex.replace(file.name, replacement)
-            }.getOrDefault(file.name)
-
-            // 过滤空白文件名以及未产生实质变更的文件
-            if (newName.isNotBlank() && newName != file.name) {
-                file to newName
-            } else {
-                null
+                    // 过滤空白文件名以及未产生实质变更的文件
+                    if (newName.isNotBlank() && newName != file.name) {
+                        file to newName
+                    } else {
+                        null
+                    }
+                }
             }
         }
     }
