@@ -9,7 +9,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.elvishew.xlog.XLog
 import com.shuyu.gsyvideoplayer.listener.GSYMediaPlayerListener
-import com.shuyu.gsyvideoplayer.player.PlayerFactory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.FileBean
@@ -29,6 +28,7 @@ import github.zerorooot.nap511.ui.model.SubtitleUiState
 import github.zerorooot.nap511.ui.navigation.findMatchingSubtitle
 import github.zerorooot.nap511.ui.navigation.inDirectory
 import github.zerorooot.nap511.ui.player.AudioGSYManager
+import github.zerorooot.nap511.ui.player.ExoPlayerInitializer
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.subtitle.SubtitleDelegate
 import github.zerorooot.nap511.util.subtitle.SubtitleEntry
@@ -37,7 +37,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import tv.danmaku.ijk.media.exo2.Exo2PlayerManager
 import java.io.File
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
@@ -133,6 +132,7 @@ class AudioViewModel @Inject constructor(
             viewModelScope.launch {
                 updatePlayback { copy(isPlaying = false, progress = 1f) }
                 stopProgressTracker()
+                syncPlaybackState()
             }
         }
 
@@ -197,7 +197,8 @@ class AudioViewModel @Inject constructor(
 
     init {
         videoManger.initContext(context)
-        PlayerFactory.setPlayManager(Exo2PlayerManager::class.java)
+        // GSY Exo 内核与全局拦截监听单点延迟初始化（幂等，首个播放路径触发）
+        ExoPlayerInitializer.init()
         videoManger.setListener(listener)
         // 监听来自 Service 的状态同步事件
         viewModelScope.launch {
@@ -416,6 +417,7 @@ class AudioViewModel @Inject constructor(
         videoManger.pause()
         updatePlayback { copy(isPlaying = false) }
         stopProgressTracker()
+        syncPlaybackState()
     }
 
     fun togglePlayPause() {
@@ -481,12 +483,14 @@ class AudioViewModel @Inject constructor(
     fun onRewind() {
         videoManger.seekRelative(-SEEK_STEP_MS)
         updateAudioTime()
+        syncPlaybackState()
     }
 
     // 响应快进 15 秒
     fun onFastForward() {
         videoManger.seekRelative(SEEK_STEP_MS)
         updateAudioTime()
+        syncPlaybackState()
     }
 
     fun changeSpeed(speed: Float) {
@@ -581,6 +585,7 @@ class AudioViewModel @Inject constructor(
         val targetMs = (entry.startMs - subtitleOffsetMs).coerceAtLeast(0L)
         videoManger.seekTo(targetMs)
         updateAudioTime()
+        syncPlaybackState()
     }
 
     /**
@@ -590,24 +595,27 @@ class AudioViewModel @Inject constructor(
         subtitleDelegate.updateSubtitleForPosition(currentMs)
     }
 
-    // 修改轮询进度逻辑：高频轮询同步字幕与进度
+    /**
+     * 播放进度轮询：1s 一次驱动进度条与字幕定位。通知栏进度不依赖本循环——
+     * MediaSession 按 PlaybackState 的位置与速率连续插值，状态变更经
+     * [syncPlaybackState] 显式刷新即可。
+     */
     private fun startProgressTracker() {
         stopProgressTracker()
-        var lastNotifyTime = 0L
         progressJob = viewModelScope.launch {
             while (isPlaying) {
                 updateAudioTime()
-                val now = System.currentTimeMillis()
-                if (now - lastNotifyTime >= 300L) {
-                    notifyServiceUpdateState()
-                    lastNotifyTime = now
-                }
-                delay(150.milliseconds)
+                delay(1000.milliseconds)
             }
         }
     }
 
-    private fun notifyServiceUpdateState() {
+    /**
+     * 播放状态同步的唯一漏斗：每次播放状态变更（播放/暂停/seek/快进快退/切歌/播完）
+     * 必须经此刷新通知栏 MediaSession，取消周期轮询后通知栏状态不会停摆。
+     * 新增播放控制路径时须调用本函数，避免漏同步。
+     */
+    private fun syncPlaybackState() {
         val intent = Intent(context, AudioService::class.java).apply {
             action = AudioService.ACTION_UPDATE_STATE
             putExtra("title", currentMusic?.name ?: "")

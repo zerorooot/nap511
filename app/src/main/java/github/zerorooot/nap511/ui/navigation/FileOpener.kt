@@ -27,6 +27,7 @@ import github.zerorooot.nap511.ui.model.MediaViewerStateHolder
 import github.zerorooot.nap511.ui.model.SettingUiState
 import github.zerorooot.nap511.util.TextFileHelper
 import github.zerorooot.nap511.util.TextValidationResult
+import github.zerorooot.nap511.util.VideoLaunchExtras
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -400,7 +401,7 @@ class FileOpener(
             if (settings.videoUseCompose) ComposeVideoActivity::class.java
             else VideoActivity::class.java
         ).apply {
-            putExtra("bean", launchVideoParamsJson)
+            VideoLaunchExtras.putParams(this, launchVideoParamsJson)
         }
         onLaunchVideoIntent.invoke(intent)
         return true
@@ -628,10 +629,11 @@ class FileOpener(
             var cached = mediaViewerStateHolder.getCachedBytes(fileBean)
             if (cached == null) {
                 runCatching {
-                    val inputStream =
-                        fileRepository.getDownloadInputStream(fileBean.pickCode, fileBean.fileId)
-                    if (inputStream != null) {
-                        cached = inputStream.readBytes()
+                    // getDownloadBytes 直接返回字节（内部 use 关闭 Response、连接归还连接池），替代原裸流泄漏
+                    val downloaded =
+                        fileRepository.getDownloadBytes(fileBean.pickCode, fileBean.fileId)
+                    if (downloaded != null) {
+                        cached = downloaded
                         mediaViewerStateHolder.putCachedBytes(fileBean, cached)
                     }
                 }

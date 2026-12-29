@@ -79,8 +79,8 @@ fun AppNavHost(
     onPopBack: () -> Unit,
     avatarBeanProvider: () -> AvatarBean,
     fileViewModel: FileViewModel,
-    audioViewModel: AudioViewModel,
-    offlineFileViewModel: OfflineFileViewModel,
+    audioViewModel: Lazy<AudioViewModel>,
+    offlineFileViewModel: Lazy<OfflineFileViewModel>,
     uiState: SettingUiState,
     isDrawerOpen: () -> Boolean,
     onOpenDrawer: () -> Unit,
@@ -96,27 +96,28 @@ fun AppNavHost(
     val context = LocalContext.current
     val toastProvider = LocalToastProvider.current
     val mediaViewerStateHolder = remember { MediaViewerStateHolder() }
+    // AudioViewModel 经懒持有者传入：转发 lambda 内按需取值，构造推迟到首次播放交互
     val audioPlayerController = remember(audioViewModel) {
         object : AudioPlayerController {
             override fun playAudio(fileBean: FileBean, localSubtitles: List<SubtitleItem>) {
-                audioViewModel.playAudio(fileBean, localSubtitles)
+                audioViewModel.value.playAudio(fileBean, localSubtitles)
             }
 
             override fun pauseAudio() {
-                audioViewModel.pause()
+                audioViewModel.value.pause()
             }
 
             // 默认播放器接管的三件套：加载态守卫 / 让位钩子 / 音频取链。
             // 全部是无脑转发，播放器实例知识留在 AudioViewModel，本层只做端口适配。
             override val isInternalAudioPreparing: Boolean
-                get() = audioViewModel.isLoading
+                get() = audioViewModel.value.isLoading
 
             override fun yieldForExternalPlay() {
-                audioViewModel.yieldForExternalPlay()
+                audioViewModel.value.yieldForExternalPlay()
             }
 
             override suspend fun fetchExternalAudioUrl(fileBean: FileBean): ExternalUrlResult =
-                audioViewModel.fetchExternalAudioUrl(fileBean)
+                audioViewModel.value.fetchExternalAudioUrl(fileBean)
         }
     }
     val fileDialogController = remember(fileViewModel) {
@@ -220,7 +221,7 @@ fun AppNavHost(
                     FileScreen(
                         fileViewModel = fileViewModel,
                         settingUiState = uiState,
-                        audioViewModel = audioViewModel,
+                        audioViewModel = audioViewModel.value,
                         isGridScreen = isGridScreen,
                         gridCellMinSize = gridCellMinSize,
                         onNav = { route -> onNavigate(route) },
@@ -241,13 +242,15 @@ fun AppNavHost(
             }
 
             entry<Route.OfflineDownload> {
+                // 懒持有者取值：离线相关路由打开时才构造 OfflineFileViewModel
+                val offlineVm = offlineFileViewModel.value
                 LaunchedEffect(Unit) {
-                    offlineFileViewModel.quota()
+                    offlineVm.quota()
                 }
 
                 val path = "/" + fileViewModel.pathList.joinToString("/") { it.name }
-                val quotaBean by offlineFileViewModel.quotaBean.collectAsStateWithLifecycle()
-                val urlText by offlineFileViewModel.urlText
+                val quotaBean by offlineVm.quotaBean.collectAsStateWithLifecycle()
+                val urlText by offlineVm.urlText
 
                 OfflineDownloadScreen(
                     path = path,
@@ -255,7 +258,7 @@ fun AppNavHost(
                     url = urlText,
                     onClick = { onOpenDrawer() }
                 ) { list ->
-                    offlineFileViewModel.addTask(
+                    offlineVm.addTask(
                         list,
                         fileViewModel.currentCid,
                         path.substringAfterLast("/")
@@ -268,11 +271,12 @@ fun AppNavHost(
             }
 
             entry<Route.OfflineList> {
+                val offlineVm = offlineFileViewModel.value
                 LaunchedEffect(Unit) {
-                    offlineFileViewModel.getOfflineFileList()
+                    offlineVm.getOfflineFileList()
                 }
                 OfflineFileScreen(
-                    offlineFileViewModel = offlineFileViewModel,
+                    offlineFileViewModel = offlineVm,
                     isExpandedScreen = isExpandedScreen,
                     isGridScreen = isGridScreen,
                     gridCellMinSize = gridCellMinSize,
@@ -289,7 +293,7 @@ fun AppNavHost(
                 TaskDetailPane(
                     task,
                     onDeleteTask = { offlineTask: OfflineTask ->
-                        offlineFileViewModel.delete(offlineTask)
+                        offlineFileViewModel.value.delete(offlineTask)
                         onPopBack()
                     },
                     onOpenFile = {
@@ -375,7 +379,7 @@ fun AppNavHost(
                 CaptchaWebViewScreen({
                     fileViewModel.handleOfflineTask()
                     // 验证成功后自动重提被验证打断的应用内任务；仍需验证则叠一个新验证页
-                    offlineFileViewModel.retryPendingTask { needVerify ->
+                    offlineFileViewModel.value.retryPendingTask { needVerify ->
                         if (needVerify) {
                             onNavigate(Route.VerifyMagnetLinkAccount)
                         }
@@ -462,7 +466,7 @@ fun AppNavHost(
             }
 
             entry<Route.MusicDetail> {
-                MusicDetailScreen(audioViewModel) {
+                MusicDetailScreen(audioViewModel.value) {
                     onPopBack()
                 }
             }

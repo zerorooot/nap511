@@ -17,7 +17,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.util.Consumer
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -48,14 +50,26 @@ fun MainScreen(
     settingUiState: SettingUiState,
 ) {
     val fileViewModel: FileViewModel = viewModel()
-    val audioViewModel: AudioViewModel = viewModel()
 
-    LaunchedEffect(settingUiState.positionAfterAt, settingUiState.automaticSubtitle) {
-        audioViewModel.positionAfterAt = settingUiState.positionAfterAt
-        audioViewModel.automaticSubtitle = settingUiState.automaticSubtitle
+    // Audio/OfflineFile VM 懒持有者：owner 在主界面组合上下文显式捕获绑定——若 lazy 首次
+    // 求值发生在路由子树，viewModel() 会读取已漂移的 LocalViewModelStoreOwner（owner 变
+    // NavEntry，路由 pop 即销毁重建播放器状态），holder 捕获主界面 store 后求值位置无关。
+    // OfflineFile VM 仅离线相关路由打开时才求值构造，不占首帧前预算
+    val viewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current) {
+        "MainScreen 需要 ViewModelStoreOwner"
+    }
+    val audioViewModelHolder = remember(viewModelStoreOwner) {
+        lazy { ViewModelProvider.create(viewModelStoreOwner)[AudioViewModel::class.java] }
+    }
+    val offlineFileViewModelHolder = remember(viewModelStoreOwner) {
+        lazy { ViewModelProvider.create(viewModelStoreOwner)[OfflineFileViewModel::class.java] }
     }
 
-    val offlineFileViewModel: OfflineFileViewModel = viewModel()
+    LaunchedEffect(settingUiState.positionAfterAt, settingUiState.automaticSubtitle) {
+        val audio = audioViewModelHolder.value
+        audio.positionAfterAt = settingUiState.positionAfterAt
+        audio.automaticSubtitle = settingUiState.automaticSubtitle
+    }
 
     val context = LocalContext.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -70,7 +84,7 @@ fun MainScreen(
     val avatarBeanState = remember {
         derivedStateOf {
             try {
-                // P2-8：Gson 实例较重且线程安全，提为顶层单例，避免每次派生重算都新建
+                // Gson 实例较重且线程安全，提为顶层单例，避免每次派生重算都新建
                 avatarGson.fromJson(avatarJsonState.value, AvatarBean::class.java) ?: AvatarBean()
             } catch (_: Exception) {
                 AvatarBean()
@@ -216,8 +230,8 @@ fun MainScreen(
                 onPopBack = { popBack() },
                 avatarBeanProvider = { avatarBeanState.value },
                 fileViewModel = fileViewModel,
-                offlineFileViewModel = offlineFileViewModel,
-                audioViewModel = audioViewModel,
+                offlineFileViewModel = offlineFileViewModelHolder,
+                audioViewModel = audioViewModelHolder,
                 uiState = settingUiState,
                 isDrawerOpen = { drawerState.isOpen },
                 onOpenDrawer = { scope.launch { drawerState.open() } },

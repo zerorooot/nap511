@@ -49,7 +49,6 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
-import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.StringJoiner
@@ -629,21 +628,23 @@ class DefaultFileRepository @Inject constructor(
         return downloadUrl;
     }
 
-    override fun getDownloadInputStream(
-        pickCode: String, fileId: String
-    ): InputStream? {
-        val downloadUrl = getDownloadUrl(pickCode, fileId) ?: return null
-        val okHttpClient = NetworkClient.sharedOkHttpClient
-        val requestDownload: Request =
-            Request.Builder().url(downloadUrl).addHeader("cookie", UserSessionManager.cookie)
-                .addHeader("Content-Type", "application/x-www-form-urlencoded").addHeader(
-                    "User-Agent",
-                    ConfigKeyUtil.USER_AGENT
-                ).get().build()
-        val responseDownload = okHttpClient.newCall(requestDownload).execute();
-        val body = responseDownload.body.byteStream()
-        return body
-    }
+    override suspend fun getDownloadBytes(pickCode: String, fileId: String): ByteArray? =
+        withContext(Dispatchers.IO) {
+            val downloadUrl = getDownloadUrl(pickCode, fileId) ?: return@withContext null
+            val okHttpClient = NetworkClient.sharedOkHttpClient
+            val requestDownload: Request =
+                Request.Builder().url(downloadUrl).addHeader("cookie", UserSessionManager.cookie)
+                    .addHeader("Content-Type", "application/x-www-form-urlencoded").addHeader(
+                        "User-Agent",
+                        ConfigKeyUtil.USER_AGENT
+                    ).get().build()
+            // response.use 保证 body 关闭——原返回裸 byteStream 而 Response 永不 close，
+            // readBytes 到 EOF 后连接不归还连接池，每次网页预览泄漏一条连接/FD
+            okHttpClient.newCall(requestDownload).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                response.body.bytes()
+            }
+        }
 
 
     override suspend fun music(pickCode: String): String {

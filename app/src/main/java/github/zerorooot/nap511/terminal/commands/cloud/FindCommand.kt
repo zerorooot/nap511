@@ -17,9 +17,18 @@ import github.zerorooot.nap511.terminal.viewmodel.emitPath
 import github.zerorooot.nap511.terminal.viewmodel.emitSystem
 import github.zerorooot.nap511.util.formatFileBeanList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/** find 树搜索同层子目录列表并发预取上限——与云端接口防雪崩量级匹配，
+ *  过高的并发会触发风控限流，反而拖慢整体遍历。 */
+private const val FIND_LISTING_CONCURRENCY = 5
 
 /**
  * 待删除目标实体数据载体
@@ -537,44 +546,73 @@ class FindCommand : TerminalCommand {
 
         // 3. Depth 1..N 递归子项扫描（仅当 maxDepth >= 1 时才需要发起 DFS 递归）
         if (maxDepth >= 1) {
-            suspend fun searchRecursive(currentCid: String, currentPrefix: String, currentDepth: Int) {
-                if (currentDepth > maxDepth) return
-                val files = ctx.listDirectory(currentCid)
-                for (file in files) {
-                    // 防双斜杠规范化路径拼接：去除当前前缀末尾多余斜杠
-                    val prefixForChild = if (currentPrefix == "/") "" else currentPrefix.trimEnd('/')
-                    val fullPath = "$prefixForChild/${file.name}"
+            val listingSemaphore = Semaphore(FIND_LISTING_CONCURRENCY)
 
-                    // 仅在 currentDepth >= minDepth 时执行条件表达式评估与输出/收集
-                    if (currentDepth >= minDepth) {
-                        val matches = plan.expression.evaluate(file, ctx)
-                        if (matches) {
-                            if (plan.deletePolicy != FindDeletePolicy.None) {
-                                val fid = if (file.isFolder) file.categoryId else file.fileId
-                                deletableTargets.add(
-                                    DeletableTarget(
-                                        parentCid = currentCid.takeIf { it.isNotEmpty() },
-                                        fid = fid,
-                                        name = file.name,
-                                        isFolder = file.isFolder,
-                                        path = fullPath
+            suspend fun searchRecursive(
+                currentCid: String,
+                currentPrefix: String,
+                currentDepth: Int,
+                prefetchedListing: Deferred<List<FileBean>>? = null
+            ) {
+                coroutineScope {
+                    if (currentDepth > maxDepth) return@coroutineScope
+                    val files = prefetchedListing?.await() ?: ctx.listDirectory(currentCid)
+
+                    // 进入目录即并发预取全部同层子目录列表（Semaphore 限流），使网络往返
+                    // 与下方串行扫描重叠；-empty 判空与后续递归经 Single-Flight/缓存门禁
+                    // 复用同一分页结果，不发重复请求。输出仍在串行循环中按 DFS 先序发射，顺序不变
+                    val childListings: Map<String, Deferred<List<FileBean>>> =
+                        if (currentDepth < maxDepth) {
+                            files.filter { it.isFolder }.associate { child ->
+                                child.categoryId to async {
+                                    listingSemaphore.withPermit { ctx.listDirectory(child.categoryId) }
+                                }
+                            }
+                        } else {
+                            emptyMap()
+                        }
+
+                    for (file in files) {
+                        // 防双斜杠规范化路径拼接：去除当前前缀末尾多余斜杠
+                        val prefixForChild = if (currentPrefix == "/") "" else currentPrefix.trimEnd('/')
+                        val fullPath = "$prefixForChild/${file.name}"
+
+                        // 仅在 currentDepth >= minDepth 时执行条件表达式评估与输出/收集
+                        if (currentDepth >= minDepth) {
+                            val matches = plan.expression.evaluate(file, ctx)
+                            if (matches) {
+                                if (plan.deletePolicy != FindDeletePolicy.None) {
+                                    val fid = if (file.isFolder) file.categoryId else file.fileId
+                                    deletableTargets.add(
+                                        DeletableTarget(
+                                            parentCid = currentCid.takeIf { it.isNotEmpty() },
+                                            fid = fid,
+                                            name = file.name,
+                                            isFolder = file.isFolder,
+                                            path = fullPath
+                                        )
                                     )
-                                )
-                            } else {
-                                // 遵循 GNU find 标准：目录输出无尾随斜杠
-                                val pathStr = fullPath
-                                if (plan.isPrint0) {
-                                    emitPath("$pathStr\u0000")
                                 } else {
-                                    emitPath(pathStr)
+                                    // 遵循 GNU find 标准：目录输出无尾随斜杠
+                                    val pathStr = fullPath
+                                    if (plan.isPrint0) {
+                                        emitPath("$pathStr\u0000")
+                                    } else {
+                                        emitPath(pathStr)
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    // 只要当前项为目录且未达到最大层级深度，继续向下递归搜索
-                    if (file.isFolder && currentDepth < maxDepth) {
-                        searchRecursive(file.categoryId, fullPath, currentDepth + 1)
+                        // 只要当前项为目录且未达到最大层级深度，继续向下递归搜索
+                        if (file.isFolder && currentDepth < maxDepth) {
+                            searchRecursive(
+                                file.categoryId,
+                                fullPath,
+                                currentDepth + 1,
+                                childListings[file.categoryId]
+                            )
+                        }
                     }
                 }
             }

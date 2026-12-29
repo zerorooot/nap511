@@ -79,7 +79,7 @@
 }
 
 # -------------------------------------------------------------------------
-# Network: Retrofit & OkHttp (含 OkHttp 5.x 及嵌入式 MockWebServer)
+# Network: Retrofit & OkHttp
 # -------------------------------------------------------------------------
 # 1) Retrofit 业务接口定义与方法签名保护
 -keep interface github.zerorooot.nap511.data.network.api.** { *; }
@@ -88,10 +88,8 @@
 }
 
 # 2) Retrofit and OkHttp include consumer rules in their AARs (retrofit2.pro / okhttp-android).
-# Suppress optional runtime dependency warnings (增加对 OkHttp 5.x 核心包 mockwebserver3 的防御性告警抑制).
+# Suppress optional runtime dependency warnings.
 -dontwarn okhttp3.**
--dontwarn okhttp3.mockwebserver.**
--dontwarn mockwebserver3.**
 -dontwarn okio.**
 -dontwarn retrofit2.**
 -dontwarn org.conscrypt.**

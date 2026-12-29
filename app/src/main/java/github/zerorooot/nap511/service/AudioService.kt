@@ -90,7 +90,8 @@ class AudioService : Service() {
             }
 
             ACTION_UPDATE_STATE -> {
-                // 来自 ViewModel 定时器轮询：仅更新通知栏 MediaSession，不反向通知 UI
+                // 来自 ViewModel 播放状态变更漏斗（播放/暂停/seek/切歌/播完）：
+                // 仅刷新通知栏 MediaSession，不反向通知 UI；进度由系统按速率插值
                 updateMediaState(title, notifyUi = false)
                 return START_STICKY
             }

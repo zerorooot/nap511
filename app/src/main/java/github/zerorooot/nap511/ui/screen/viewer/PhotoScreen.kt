@@ -31,14 +31,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +52,7 @@ import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Scale
+import coil.size.Size
 import com.elvishew.xlog.XLog
 import com.smarttoolfactory.zoom.enhancedZoom
 import com.smarttoolfactory.zoom.rememberEnhancedZoomState
@@ -69,7 +71,7 @@ fun MyPhotoScreen(
     onLoadImage: (fileBean: FileBean) -> Unit,
     onNav: () -> Unit
 ) {
-    SideEffect(Unit) {
+    LaunchedEffect(Unit) {
         XLog.d("MyPhotoScreen enter: totalPhotos=${photoList.size}, currentIndex=$currentIndex, cid=$cid")
     }
 
@@ -247,6 +249,15 @@ private fun PhotoBottomBar(currentIndex: Int, totalCount: Int) {
 @Composable
 private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
     var isLoading by remember { mutableStateOf(true) }
+    // 解码目标尺寸提示：Coil 按屏幕尺寸做 in-sample 降采样——12MP 照片原图内禀解码
+    // 约 48MB/张， pager 三页同屏即超 140MB；降采样后单页仅数 MB
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val decodeWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
+    val decodeHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
+    val decodeSize = Size(decodeWidthPx, decodeHeightPx)
+    // 实际解码内禀尺寸（加载成功后可得），供缩放边界计算派生
+    var intrinsicImageSize by remember { mutableStateOf<IntSize?>(null) }
 
     val imageData = image.url.ifEmpty { null }
     val cacheKey = image.pickCode.ifEmpty { null }
@@ -262,6 +273,7 @@ private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
                 .data(imageData)
                 .memoryCacheKey(cacheKey)
                 .diskCacheKey(cacheKey)
+                .size(decodeSize)
                 .error(R.drawable.ic_image_broken)
                 .crossfade(true)
                 .scale(Scale.FIT)
@@ -272,6 +284,10 @@ private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
                 isLoading = state is AsyncImagePainter.State.Loading || imageData == null
                 when (state) {
                     is AsyncImagePainter.State.Success -> {
+                        val drawable = state.result.drawable
+                        if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                            intrinsicImageSize = IntSize(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                        }
                         XLog.d("MyPhotoScreen [图片加载成功] name=${image.fileName}, imageData=$imageData, source=${state.result.dataSource}")
                     }
 
@@ -294,7 +310,9 @@ private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
                     enhancedZoomState = rememberEnhancedZoomState(
                         minZoom = 0.8f,
                         maxZoom = 5f,
-                        imageSize = IntSize(1080, 1920),
+                        // 缩放边界按图片实际内禀尺寸派生（原硬编码 1080x1920 与真实比例不符，
+                        // limitPan/moveToBounds 边界计算错误）；加载完成前沿解码目标尺寸兜底
+                        imageSize = intrinsicImageSize ?: IntSize(decodeWidthPx, decodeHeightPx),
                         limitPan = true,
                         moveToBounds = true
                     ),

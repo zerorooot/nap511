@@ -17,7 +17,6 @@ import github.zerorooot.nap511.util.formatFileBeanList
 import github.zerorooot.nap511.worker.UnzipQueueManager
 import kotlinx.coroutines.flow.toList
 import okhttp3.RequestBody
-import java.io.InputStream
 
 /**
  * 终端命令单元测试辅助函数与测试基础设施
@@ -174,9 +173,9 @@ internal open class TestMockFileRepository(
     val directoryFilesMap = mutableMapOf<String, MutableList<FileBean>>()
     val folderPaths = mutableMapOf<String, List<PathBean>>()
 
-    override fun getDownloadInputStream(pickCode: String, fileId: String): InputStream? {
+    override suspend fun getDownloadBytes(pickCode: String, fileId: String): ByteArray? {
         val content = mockDownloadStreams[fileId] ?: mockDownloadStreams[pickCode]
-        return content?.byteInputStream(Charsets.UTF_8)
+        return content?.toByteArray(Charsets.UTF_8)
     }
 
     override suspend fun getFiles(

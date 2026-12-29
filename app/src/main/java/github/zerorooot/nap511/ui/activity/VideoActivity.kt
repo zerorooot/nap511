@@ -34,7 +34,6 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.gson.Gson
 import com.shuyu.gsyvideoplayer.GSYVideoManager
 import com.shuyu.gsyvideoplayer.listener.GSYSampleCallBack
-import com.shuyu.gsyvideoplayer.player.PlayerFactory
 import okhttp3.MediaType
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.ui.activity.helper.SubtitlePanelController
@@ -59,6 +58,7 @@ import github.zerorooot.nap511.data.network.client.isHandledException
 import github.zerorooot.nap511.ui.viewmodel.VideoUiEvent
 import github.zerorooot.nap511.ui.viewmodel.VideoViewModel
 import github.zerorooot.nap511.platform.ToastProvider
+import github.zerorooot.nap511.util.VideoLaunchExtras
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import tv.danmaku.ijk.media.exo2.Exo2PlayerManager
@@ -102,7 +102,7 @@ class VideoActivity : AppCompatActivity() {
     /** Seek 进度预览悬浮控制器（播放 URL 实时抽帧，请求头与播放请求同源） */
     private lateinit var videoPreviewController: VideoPreviewController
 
-    /** 拦截器错误委托：全局注册（NapApplication → ExoPlayerInitializer.init）回调本页处理逻辑 */
+    /** 拦截器错误委托：经 ExoPlayerInitializer.init 注册的全局拦截器回调本页处理逻辑 */
     private val interceptorErrorHandler: (String, MediaType, String) -> Boolean =
         { url, contentType, errorBody ->
             viewModel.handleInterceptorError(
@@ -224,7 +224,7 @@ class VideoActivity : AppCompatActivity() {
         // ----------------------------------------------------
         // 2. 解析启动参数并初始化 ViewModel
         // ----------------------------------------------------
-        val paramsJson = intent.getStringExtra("bean")
+        val paramsJson = VideoLaunchExtras.readParams(intent)
         launchVideoParams = Gson().fromJson(paramsJson, LaunchVideoParams::class.java)
 
         // 初始化状态机为 PENDING
@@ -250,10 +250,10 @@ class VideoActivity : AppCompatActivity() {
             viewModel.onRealVideoDimensionsLoaded(width, height, rotation)
         }
 
-        // 全局初始化已上收 NapApplication；本页仅装载错误委托（销毁时按身份清除）
+        // GSY Exo 内核与全局拦截监听单点延迟初始化（幂等，本页为播放路径之一）；
+        // 错误委托装载（销毁时按身份清除）
+        ExoPlayerInitializer.init()
         ExoPlayerInitializer.setErrorHandler(interceptorErrorHandler)
-        // 设置 GSYVideoPlayer 使用 Exo2PlayerManager 作为播放引擎内核
-        PlayerFactory.setPlayManager(Exo2PlayerManager::class.java)
 
         // ----------------------------------------------------
         // 4. 动态为顶部控制栏 (layout_top) 设置系统边距避让 (WindowInsets)

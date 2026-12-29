@@ -23,7 +23,6 @@ import github.zerorooot.nap511.data.model.ZipStatus
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import okhttp3.RequestBody
 import java.io.File
-import java.io.InputStream
 
 /**
  * 文件与网盘数据仓库接口
@@ -210,9 +209,7 @@ interface FileRepository {
 
     fun getDownloadUrl(pickCode: String, fileId: String): String?
 
-    fun getDownloadInputStream(
-        pickCode: String, fileId: String
-    ): InputStream?
+    suspend fun getDownloadBytes(pickCode: String, fileId: String): ByteArray?
 
     suspend fun music(pickCode: String): String
 

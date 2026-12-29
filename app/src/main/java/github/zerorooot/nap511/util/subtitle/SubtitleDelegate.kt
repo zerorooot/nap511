@@ -42,8 +42,11 @@ class SubtitleDelegate(
     val state: SubtitleUiState get() = _uiState.value
 
     private fun updateState(update: SubtitleUiState.() -> SubtitleUiState) {
+        val old = _uiState.value
         _uiState.update(update)
-        onStateChanged?.invoke(_uiState.value)
+        val new = _uiState.value
+        // distinct 门：状态实际变化才外发回调，播放期高频调用不产生冗余下游拷贝
+        if (new != old) onStateChanged?.invoke(new)
     }
 
     private var loadSubtitlesJob: Job? = null
@@ -327,16 +330,24 @@ class SubtitleDelegate(
 
         val adjustedMs = currentMs + state.offsetMs
 
-        val index = entries.indexOfLast { entry ->
-            adjustedMs >= entry.startMs
+        // 二分查找最后一条 startMs <= adjustedMs 的条目（entries 已按 startMs 升序），
+        // 全部条目晚于当前时刻时回落首条，与原线性扫描语义一致
+        var lo = 0
+        var hi = entries.size - 1
+        var matched = 0
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (entries[mid].startMs <= adjustedMs) {
+                matched = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
         }
 
-        if (index != -1) {
-            val entry = entries[index]
-            updateState { copy(currentText = entry.text, currentIndex = index) }
-        } else {
-            val text = entries.firstOrNull()?.text ?: ""
-            updateState { copy(currentText = text, currentIndex = 0) }
-        }
+        // 仍定位在同一条目且文案未变则跳过——播放期每秒多次调用，
+        // 仅歌词行边界产生状态变化
+        if (matched == state.currentIndex && state.currentText == entries[matched].text) return
+        updateState { copy(currentText = entries[matched].text, currentIndex = matched) }
     }
 }

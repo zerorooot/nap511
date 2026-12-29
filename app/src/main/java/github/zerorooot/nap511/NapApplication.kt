@@ -31,7 +31,7 @@ import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.util.cleanExpiredCoilDiskCache
 import github.zerorooot.nap511.data.network.client.NetworkClient
 import github.zerorooot.nap511.data.network.client.UserSessionManager
-import github.zerorooot.nap511.ui.player.ExoPlayerInitializer
+
 import github.zerorooot.nap511.util.resolveCallerTag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -102,8 +102,7 @@ class NapApplication : Application(), ImageLoaderFactory, Configuration.Provider
         // 同步初始化 XLog 日志框架，确保在冷启动或独立 Activity 启动时 XLog 已就绪
         initLog()
 
-        // 一次性注册 GSY/Exo 全局 OkHttp 数据源与视频错误拦截器（错误委托由各视频页装载/清除）
-        ExoPlayerInitializer.init()
+
 
         // 预热 SettingsRepository，在应用进程启动时即触发后台异步预读 DataStore
         //为了防护部分脱离 Hilt 容器的纯 JVM 单元测试（如直接手动 val app = NapApplication() 测试某个局部工具方法，未触发 super.onCreate()），

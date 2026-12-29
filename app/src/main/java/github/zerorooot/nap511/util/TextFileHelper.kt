@@ -129,11 +129,9 @@ object TextFileHelper {
                 }
             }
 
-            // 3. 发起网络请求获取下载输入流
-            val inputStream = repository.getDownloadInputStream(fileBean.pickCode, fileBean.fileId)
+            // 3. 发起网络请求获取下载字节（getDownloadBytes 直接返回字节，内部 use 关闭 Response）
+            val bytes = repository.getDownloadBytes(fileBean.pickCode, fileBean.fileId)
                 ?: throw IllegalStateException("未能获取文件下载流")
-
-            val bytes = inputStream.use { it.readBytes() }
 
             // 4. 回写双级缓存，供后续查看器与终端命令无缝复用
             if (cacheKey.isNotEmpty()) {

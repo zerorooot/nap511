@@ -19,7 +19,6 @@ import androidx.lifecycle.lifecycleScope
 import com.elvishew.xlog.XLog
 import com.google.gson.Gson
 import com.shuyu.gsyvideoplayer.GSYVideoManager
-import com.shuyu.gsyvideoplayer.player.PlayerFactory
 import dagger.hilt.android.AndroidEntryPoint
 import github.zerorooot.nap511.data.model.LaunchVideoParams
 import github.zerorooot.nap511.platform.ExternalPlayerLauncher
@@ -27,14 +26,15 @@ import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.screen.video.foundation.OrientationCoordinator
 import github.zerorooot.nap511.ui.dialog.CaptchaHolder
 import github.zerorooot.nap511.ui.dialog.awaitVerification
+import github.zerorooot.nap511.ui.player.ExoPlayerInitializer
 import github.zerorooot.nap511.ui.player.PlayerPickerHolder
 import github.zerorooot.nap511.ui.screen.video.PipControlHolder
 import github.zerorooot.nap511.ui.screen.video.VideoScreen
 import github.zerorooot.nap511.ui.theme.Nap511Theme
 import github.zerorooot.nap511.ui.viewmodel.VideoUiEvent
 import github.zerorooot.nap511.ui.viewmodel.VideoViewModel
+import github.zerorooot.nap511.util.VideoLaunchExtras
 import kotlinx.coroutines.launch
-import tv.danmaku.ijk.media.exo2.Exo2PlayerManager
 import javax.inject.Inject
 
 /**
@@ -115,9 +115,10 @@ class ComposeVideoActivity : ComponentActivity() {
         }
 
         launchVideoParams =
-            Gson().fromJson(intent.getStringExtra("bean"), LaunchVideoParams::class.java)
+            Gson().fromJson(VideoLaunchExtras.readParams(intent), LaunchVideoParams::class.java)
         viewModel.initParams(launchVideoParams)
-        PlayerFactory.setPlayManager(Exo2PlayerManager::class.java)
+        // GSY Exo 内核与全局拦截监听单点延迟初始化（幂等，本页为播放路径之一）
+        ExoPlayerInitializer.init()
         pip.autoEnabled = launchVideoParams.videoAttribute.pipAuto
         pip.register()
 

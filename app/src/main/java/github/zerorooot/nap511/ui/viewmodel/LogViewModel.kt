@@ -109,7 +109,9 @@ class LogViewModel(
             XLog.e("LogViewModel readLogText error", e)
             ""
         }
-        withContext(Dispatchers.Main.immediate) {
+        // 解析（LogParser 逐行正则 + groupingBy + filter + findSearchMatches）移出主线程——
+        // _uiState.update 线程安全（MutableStateFlow），无需切回 Main；日志页开启时每秒全量解析原在主线程
+        withContext(Dispatchers.Default) {
             updateLogContent(raw)
         }
     }
@@ -258,9 +260,12 @@ class LogViewModel(
     fun exportLog() {
         val formatter = DateTimeFormatter.ofPattern("yyyy_MM_dd_HH_mm_ss")
         val fileName = "nap511_log_${LocalDateTime.now().format(formatter)}.txt"
-        val content = _uiState.value.logs.joinToString("\n") { it.raw }
-        XLog.i("LogViewModel exportLog: $fileName, total lines: ${_uiState.value.logs.size}")
         viewModelScope.launch {
+            // 全量日志 joinToString 移入协程 IO——原在调用线程（主线程）join MB 级字符串，1s 级卡顿/ANR 风险
+            val content = withContext(Dispatchers.IO) {
+                _uiState.value.logs.joinToString("\n") { it.raw }
+            }
+            XLog.i("LogViewModel exportLog: $fileName, total lines: ${_uiState.value.logs.size}")
             when (val result = logFileManager.exportLogFile(fileName, content)) {
                 is LogExportResult.Success -> {
                     XLog.i("LogViewModel exportLog saved to: ${result.destination}")
