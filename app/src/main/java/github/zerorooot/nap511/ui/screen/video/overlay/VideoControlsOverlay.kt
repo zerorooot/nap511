@@ -29,12 +29,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.spatial.RelativeLayoutBounds
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayState
@@ -250,14 +252,21 @@ private fun BoxScope.ActionRow(
     callbacks: VideoControlCallbacks,
     onAnchorTopChanged: ((Float) -> Unit)?,
 ) {
+    // 这里要同时满足「实例恒定」和「内容最新」，故拆成两步：
+    // - rememberUpdatedState：调用方可能每次重组都传入新的内联 lambda，
+    //   显式 holder 让回调触发时读到最新实例，避免无键 remember 捕获到过期的首组合 lambda；
+    // - 无键 remember：rectChangedCallback 实例恒定，重组时 Modifier 不被判为变化而重建，
+    //   onLayoutRectChanged 的节流状态（100ms 计时）得以跨重组保留。
+    val currentAnchorTopChanged = rememberUpdatedState(onAnchorTopChanged)
+    val rectChangedCallback: (RelativeLayoutBounds) -> Unit = remember {
+        { bounds -> currentAnchorTopChanged.value?.invoke(bounds.boundsInRoot.top.toFloat()) }
+    }
     val bottomModifier = Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
         .padding(start = 12.dp, end = 12.dp, bottom = 64.dp)
-        .onGloballyPositioned { coords ->
-            // 上报按钮排顶边（根坐标）作为 Snackbar 锚点；padding 之后的内区即按钮可视顶边
-            onAnchorTopChanged?.invoke(coords.boundsInRoot().top)
-        }
+        // 节流+去抖（debounce=0 时框架以 throttle 值代用）限制高频布局期间的 State 写入
+        .onLayoutRectChanged(throttleMillis = 100L, debounceMillis = 0L, callback = rectChangedCallback)
 
     if (isLandscape) {
         Row(bottomModifier, horizontalArrangement = Arrangement.SpaceBetween) {

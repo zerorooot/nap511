@@ -1,7 +1,7 @@
 @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package github.zerorooot.nap511.ui.screen.viewer
 
-import android.app.Activity
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -30,25 +30,24 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -62,15 +61,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
-import github.zerorooot.nap511.ui.system.SystemBarsVisibility
 import github.zerorooot.nap511.ui.components.bar.TopAppBarTxtReaderNormal
 import github.zerorooot.nap511.ui.components.bar.TopAppBarTxtReaderSearch
+import github.zerorooot.nap511.ui.system.SystemBarsVisibility
 import github.zerorooot.nap511.util.buildSearchHighlightedText
 import github.zerorooot.nap511.util.findSearchMatches
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +142,10 @@ fun TxtReaderScreen(
     // 计算所有匹配项的位置列表
     val searchMatches = remember(paragraphs, searchQuery) {
         findSearchMatches(paragraphs, searchQuery)
+    }
+    // 按段落分组：item 内 O(1) 取用，消除逐项全量 filter
+    val matchesByParagraph = remember(searchMatches) {
+        searchMatches.groupBy { it.itemIndex }
     }
 
 // 搜索匹配项改变时重置当前焦点索引
@@ -338,21 +340,21 @@ fun TxtReaderScreen(
                                 .align(Alignment.TopCenter),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                         ) {
-                            itemsIndexed(paragraphs) { index, paragraph ->
+                            itemsIndexed(
+                                items = paragraphs,
+                                contentType = { _, _ -> "paragraph" },
+                            ) { index, paragraph ->
                                 // 1. 动态生成高亮文本（当前选中的匹配项深色高亮，其他匹配项浅色高亮）
+                                val matchesForThisParagraph =
+                                    matchesByParagraph[index] ?: emptyList()
                                 val annotatedParagraph = remember(
                                     paragraph,
-                                    index,
                                     searchQuery,
-                                    searchMatches,
+                                    matchesForThisParagraph,
                                     currentMatchIndex
                                 ) {
-                                    val textToDraw = paragraph.ifBlank { " " }
-                                    val matchesForThisParagraph =
-                                        if (searchQuery.isBlank()) emptyList()
-                                        else searchMatches.filter { it.itemIndex == index }
                                     buildSearchHighlightedText(
-                                        text = textToDraw,
+                                        text = paragraph.ifBlank { " " },
                                         searchQuery = searchQuery,
                                         matches = matchesForThisParagraph,
                                         textStartInRaw = 0,
@@ -556,7 +558,9 @@ fun TxtReaderScreen(
                 val lineHeightSliderState = rememberSliderState(
                     value = lineHeightMultiplier, steps = 10, trackRange = 1.2f..2.2f
                 )
-                LaunchedEffect(lineHeightMultiplier) { lineHeightSliderState.value = lineHeightMultiplier }
+                LaunchedEffect(lineHeightMultiplier) {
+                    lineHeightSliderState.value = lineHeightMultiplier
+                }
                 Slider(
                     state = lineHeightSliderState,
                     onValueChange = {

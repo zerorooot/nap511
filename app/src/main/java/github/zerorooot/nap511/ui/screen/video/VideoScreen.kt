@@ -164,7 +164,7 @@ fun VideoScreen(
     var interactionTick by remember { mutableIntStateOf(0) }
     var gestureToast by remember { mutableStateOf<GSYGestureUpdate?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
-    // ActionRow 顶边（根坐标 px）：由控制层 onGloballyPositioned 上报，
+    // ActionRow 顶边（根坐标 px）：由控制层 onLayoutRectChanged（节流）上报，
     // 作为 Snackbar 的锚点（Compose 等价于旧 VideoActivity 的 snackbar.anchorView）；
     // 控制层卸载时不会回调 null，由消费处按控制层可见性自行判活
     var anchorTopPx by remember { mutableStateOf<Float?>(null) }

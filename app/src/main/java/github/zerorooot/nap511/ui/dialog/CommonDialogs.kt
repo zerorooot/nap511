@@ -7,15 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -27,8 +24,6 @@ import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -46,11 +41,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,9 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.google.gson.JsonObject
 import github.zerorooot.nap511.util.ConfigKeyUtil
-import github.zerorooot.nap511.ui.viewmodel.FileViewModel
 import kotlinx.coroutines.delay
-import java.nio.charset.Charset
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -154,10 +145,7 @@ fun BaseDialog(
             usePlatformDefaultWidth = false
         )
     )
-    LaunchedEffect(Unit) {
-        delay(10.milliseconds)
-        focusRequester.requestFocus()
-    }
+    AutoFocusOnEnter(focusRequester)
 }
 
 @Composable
@@ -283,7 +271,7 @@ fun SearchDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        strategies.forEach { (label, icon) ->
+                        strategies.forEach { [label, icon] ->
                             FilterChip(
                                 selected = true,
                                 onClick = { onSelectStrategy(label) },
@@ -316,10 +304,7 @@ fun SearchDialog(
         shape = MaterialTheme.shapes.medium
     )
 
-    LaunchedEffect(Unit) {
-        delay(10.milliseconds)
-        focusRequester.requestFocus()
-    }
+    AutoFocusOnEnter(focusRequester)
 }
 
 @Composable
@@ -414,9 +399,16 @@ fun Aria2Dialog(context: String, enter: (String) -> Unit) {
             usePlatformDefaultWidth = false
         )
     )
+    AutoFocusOnEnter(focusRequester)
+}
+
+// 集中保留「进入组合后延迟聚焦」的时序策略：Dialog window/IME 就绪时机不能仅凭
+// FocusRequester attach 认定，故保留原 LaunchedEffect + delay(10ms)。
+// delay 使协程为挂起操作，与 skill「禁止非挂起 LaunchedEffect」规则不冲突。
+@Composable
+private fun AutoFocusOnEnter(focusRequester: FocusRequester) {
     LaunchedEffect(Unit) {
         delay(10.milliseconds)
         focusRequester.requestFocus()
     }
 }
-

@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AspectRatio
@@ -413,13 +414,14 @@ private fun CategoryListPane(
             )
         }
     ) { padding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
+                .verticalScroll(rememberScrollState())
         ) {
-            itemsIndexed(categories) { index, item ->
+            categories.forEachIndexed { index, item ->
                 val isSelected = (index == selectedIndex)
                 Card(
                     modifier = Modifier
@@ -482,7 +484,7 @@ private fun CategoryListPane(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+
 @Composable
 private fun CategoryDetailPane(
     categoryIndex: Int,

@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,7 +115,7 @@ fun UnzipDialog(fileViewModel: FileViewModel) {
     val fileBean = dialogState.targetFileBean ?: return
     val zipBeanList = dialogState.unzipBeanList
 
-    LaunchedEffect(Unit) {
+    SideEffect(Unit) {
         fileViewModel.setRefreshingStatus(false)
     }
 
@@ -133,7 +134,7 @@ fun UnzipDialog(fileViewModel: FileViewModel) {
      */
     fun navigateToBreadcrumb(targetIndex: Int) {
         if (targetIndex >= pathSegments.size - 1) return
-        val (targetFileName, targetPaths) = if (targetIndex <= 0) {
+        val [targetFileName, targetPaths] = if (targetIndex <= 0) {
             "" to "文件"
         } else {
             pathSegments[targetIndex] to pathSegments.subList(0, targetIndex).joinToString(separator = "/")

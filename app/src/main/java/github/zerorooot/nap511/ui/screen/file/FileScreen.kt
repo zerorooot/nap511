@@ -75,8 +75,10 @@ import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.util.asScrollState
 import github.zerorooot.nap511.util.copy
 import github.zerorooot.nap511.util.isNotificationEnabled
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 
 @Composable
@@ -152,7 +154,9 @@ fun FileScreen(
         mutableStateOf(true)
     }
     LaunchedEffect(Unit) {
-        isNotificationEnabled = context.isNotificationEnabled()
+        isNotificationEnabled = withContext(Dispatchers.IO) {
+            context.isNotificationEnabled()
+        }
     }
 
     var isNotificationBannerDismissed by rememberSaveable { mutableStateOf(false) }
@@ -378,7 +382,7 @@ fun FileScreen(
     }
 
     // ============================================================
-    // Phase 2.3: Extract onBackClick
+    // Extract onBackClick
     // ============================================================
     fun onBack() {
         if (drawerState.invoke()) {
