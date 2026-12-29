@@ -2,6 +2,7 @@ package github.zerorooot.nap511.ui.screen.video
 
 import android.app.Activity
 import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -177,6 +178,11 @@ fun VideoScreen(
 
     /** seek 反馈（横滑/Slider/双击共用单一出口渲染，见 SeekFeedbackOverlay） */
     var seekFeedback by remember { mutableStateOf<SeekFeedback?>(null) }
+
+    // 横滑拖动的反馈与交互复位信号按 100ms 粒度节流：原实现每 move（~60Hz）写
+    // seekFeedback 与 interactionTick，两个自动隐藏 Effect 随之 60Hz 重启、整个
+    // VideoScreen 主体逐 move 重组；终值在手势结束处补写一次，反馈胶囊不停留旧值
+    val seekDragThrottleMs = remember { longArrayOf(0L) }
 
     /** seek 反馈自动清除：与手势 toast 同窗口（连续更新重置计时） */
     LaunchedEffect(seekFeedback) {
@@ -439,10 +445,26 @@ fun VideoScreen(
                                     volumeScaleFactor = VideoGesture.VOLUME_SCALE_FACTOR,
                                     brightnessScaleFactor = VideoGesture.BRIGHTNESS_SCALE_FACTOR,
                                     onSeekUpdate = { target, delta, dur ->
-                                        seekFeedback = SeekFeedback(target, dur, delta)
+                                        val now = SystemClock.uptimeMillis()
+                                        if (now - seekDragThrottleMs[0] >= 100L) {
+                                            seekDragThrottleMs[0] = now
+                                            seekFeedback = SeekFeedback(target, dur, delta)
+                                            interactionTick++
+                                        }
+                                    },
+                                    onSeekEnd = { target ->
+                                        // 拖动结束前不 seek：当前位置即拖起点的近似，用于终值 delta
+                                        val st = controller.stateFlow.value
+                                        val dur = st.duration.coerceAtLeast(0L)
+                                        val fromMs = st.currentPosition
+                                        controller.seekTo(target)
+                                        if (dur > 0L) {
+                                            seekFeedback = SeekFeedback(
+                                                target.coerceIn(0L, dur), dur, target - fromMs
+                                            )
+                                        }
                                         interactionTick++
                                     },
-                                    onSeekEnd = { controller.seekTo(it) },
                                     onLevelUpdate = { g ->
                                         gestureToast = g
                                         interactionTick++

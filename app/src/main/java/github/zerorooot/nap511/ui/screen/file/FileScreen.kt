@@ -163,10 +163,15 @@ fun FileScreen(
 
     var isNotificationBannerDismissed by rememberSaveable { mutableStateOf(false) }
 
+    val scope = rememberCoroutineScope()
+
     val notificationSettingLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
-        isNotificationEnabled = context.isNotificationEnabled()
+        // AppOps 权限查询移入 IO：与首帧 LaunchedEffect 同口径，回调不在主线程阻塞
+        scope.launch(Dispatchers.IO) {
+            isNotificationEnabled = context.isNotificationEnabled()
+        }
     }
 
     val isIgnoringBatteryOptimizations by fileViewModel.isIgnoringBatteryOptimizations.collectAsStateWithLifecycle()
@@ -194,8 +199,6 @@ fun FileScreen(
             listLocation.firstVisibleItemIndex, listLocation.firstVisibleItemScrollOffset
         )
     }
-
-    val scope = rememberCoroutineScope()
 
     val density = LocalDensity.current
     // 1. 设置 35dp 的防抖阈值

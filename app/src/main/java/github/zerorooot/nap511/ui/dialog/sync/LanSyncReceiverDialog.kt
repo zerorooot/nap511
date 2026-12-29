@@ -182,9 +182,13 @@ fun LanSyncReceiverDialog(
     // 释放 CameraProvider 绑定与后台分析线程池
     DisposableEffect(lifecycleOwner) {
         onDispose {
+            // 释放路径异步化：原 .get() 在主线程阻塞等待 CameraProvider Future；
+            // addListener 回调内 Future 已完成，get() 即时返回（与绑定侧同 executor）
             try {
-                val cameraProvider = ProcessCameraProvider.getInstance(context).get()
-                cameraProvider.unbindAll()
+                val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+                cameraProviderFuture.addListener({
+                    runCatching { cameraProviderFuture.get().unbindAll() }
+                }, ContextCompat.getMainExecutor(context))
             } catch (_: Exception) {
             }
             cameraExecutor.shutdown()

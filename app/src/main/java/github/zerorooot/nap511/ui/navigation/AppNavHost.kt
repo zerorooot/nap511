@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -416,6 +417,11 @@ fun AppNavHost(
 
             entry<Route.Photo> {
                 CompositionLocalProvider(LocalSystemBarsRoute provides Route.Photo) {
+                    // 查看器 payload 随路由退出：任意退出方式（返回/手势/程序化 pop）
+                    // 离开路由即释放目录级图片集与字节载荷，不驻留整个 Activity 生命周期
+                    DisposableEffect(Unit) {
+                        onDispose { mediaViewerStateHolder.clear() }
+                    }
                     val photoList = mediaViewerStateHolder.photoFileBeanList
                     val photoIndex = mediaViewerStateHolder.photoIndexOf
                     val photoCid =
@@ -447,6 +453,9 @@ fun AppNavHost(
 
             entry<Route.TxtReader> { route ->
                 CompositionLocalProvider(LocalSystemBarsRoute provides route) {
+                    DisposableEffect(Unit) {
+                        onDispose { mediaViewerStateHolder.clear() }
+                    }
                     val byteArray = mediaViewerStateHolder.textBodyByteArray
 
                     LaunchedEffect(byteArray) {
@@ -472,6 +481,9 @@ fun AppNavHost(
             }
 
             entry<Route.HtmlWebViewScreen> { route ->
+                DisposableEffect(Unit) {
+                    onDispose { mediaViewerStateHolder.clear() }
+                }
                 val byteArray = mediaViewerStateHolder.webBodyByteArray
 
                 LaunchedEffect(byteArray) {

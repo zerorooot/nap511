@@ -1,5 +1,6 @@
 package github.zerorooot.nap511.ui.model
 
+import androidx.collection.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,9 +80,12 @@ class MediaViewerStateHolder {
     var photoCid by mutableStateOf("0")
 
     /**
-     * 小文件（文本/HTML）下载结果的内存字节缓存，避免重复网络 I/O
+     * 小文件（文本/HTML）下载结果的内存字节缓存，避免重复网络 I/O。
+     * 按字节计费的 LruCache（8MB 预算）——原无上限 hashMap 为只增不减的内存曲线
      */
-    private val textFileCache = hashMapOf<FileBean, ByteArray>()
+    private val textFileCache = object : LruCache<FileBean, ByteArray>(TEXT_FILE_CACHE_MAX_BYTES) {
+        override fun sizeOf(key: FileBean, value: ByteArray): Int = value.size
+    }
 
     /** 设置文本阅读数据 */
     fun setTextContent(bytes: ByteArray) {
@@ -109,7 +113,7 @@ class MediaViewerStateHolder {
     /** 将小文件字节放入内存缓存 */
     @Synchronized
     fun putCachedBytes(file: FileBean, bytes: ByteArray) {
-        textFileCache[file] = bytes
+        textFileCache.put(file, bytes)
     }
 
     /** 清空所有瞬态预览数据 */
@@ -121,3 +125,6 @@ class MediaViewerStateHolder {
         photoCid = "0"
     }
 }
+
+/** 小文件字节缓存预算：与全局文本缓存（TextFileHelper）同档 8MB */
+private const val TEXT_FILE_CACHE_MAX_BYTES = 8 * 1024 * 1024

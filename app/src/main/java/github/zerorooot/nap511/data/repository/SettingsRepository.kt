@@ -58,6 +58,12 @@ interface SettingsRepository {
     suspend fun <T : Any> saveData(key: String, newValue: T)
 
     /**
+     * 批量保存配置项：多次写入合并为单事务（一次 IO、一次发射），
+     * 替代 N 次连续 saveData
+     */
+    suspend fun saveDataBatch(entries: Map<String, Any>)
+
+    /**
      * 导入并解析 JsonObject 配置信息，存储至 DataStore
      */
     suspend fun importConfig(jsonObject: JsonObject)
@@ -203,33 +209,49 @@ class DataStoreSettingsRepository @Inject constructor(
     }
 
     /**
+     * 批量保存配置项：多次写入合并为单 DataStore 事务（一次 IO、一次发射）
+     */
+    override suspend fun saveDataBatch(entries: Map<String, Any>) {
+        dataStore.edit { preferences ->
+            entries.forEach { (key, value) ->
+                preferences[getValueKey(key, value)] = value
+            }
+        }
+    }
+
+    /**
      * 导入并解析 JsonObject 配置信息，存储至 DataStore
      */
     override suspend fun importConfig(jsonObject: JsonObject) {
+        // 批量导入：全部键合并为单 DataStore 事务（原逐键连续 saveData，N 次 IO N 次发射）
+        val entries = HashMap<String, Any>()
         jsonObject.entrySet().forEach { (key, element) ->
             if (element.isJsonPrimitive) {
                 val primitive = element.asJsonPrimitive
                 when {
-                    primitive.isBoolean -> saveData(key, primitive.asBoolean)
-                    primitive.isString -> saveData(key, primitive.asString)
+                    primitive.isBoolean -> entries[key] = primitive.asBoolean
+                    primitive.isString -> entries[key] = primitive.asString
                     primitive.isNumber -> {
                         val num = primitive.asNumber
                         try {
                             if (num.toDouble() == num.toLong().toDouble()) {
                                 if (num.toLong() in Int.MIN_VALUE..Int.MAX_VALUE) {
-                                    saveData(key, primitive.asInt)
+                                    entries[key] = primitive.asInt
                                 } else {
-                                    saveData(key, primitive.asLong)
+                                    entries[key] = primitive.asLong
                                 }
                             } else {
-                                saveData(key, primitive.asDouble)
+                                entries[key] = primitive.asDouble
                             }
                         } catch (_: Throwable) {
-                            saveData(key, primitive.asString)
+                            entries[key] = primitive.asString
                         }
                     }
                 }
             }
+        }
+        if (entries.isNotEmpty()) {
+            saveDataBatch(entries)
         }
 
         // 如果导入配置包含 Cookie / UID，同步更新 UserSessionManager
@@ -253,19 +275,21 @@ class DataStoreSettingsRepository @Inject constructor(
         val currentAvatar = getDataSuspend(ConfigKeyUtil.AVATAR_BEAN, "")
         val password = getDataSuspend(ConfigKeyUtil.PASSWORD, "")
 
-        dataStore.edit { it.clear() }
-
-        if (currentUid.isNotEmpty()) {
-            saveData(ConfigKeyUtil.UID, currentUid)
-        }
-        if (currentCookie.isNotEmpty()) {
-            saveData(ConfigKeyUtil.COOKIE, currentCookie)
-        }
-        if (currentAvatar.isNotEmpty()) {
-            saveData(ConfigKeyUtil.AVATAR_BEAN, currentAvatar)
-        }
-        if (password.isNotEmpty()) {
-            saveData(ConfigKeyUtil.PASSWORD, password)
+        // 清空与凭证恢复合并为单事务（原 1+N 次事务）
+        dataStore.edit { preferences ->
+            preferences.clear()
+            if (currentUid.isNotEmpty()) {
+                preferences[getValueKey(ConfigKeyUtil.UID, currentUid)] = currentUid
+            }
+            if (currentCookie.isNotEmpty()) {
+                preferences[getValueKey(ConfigKeyUtil.COOKIE, currentCookie)] = currentCookie
+            }
+            if (currentAvatar.isNotEmpty()) {
+                preferences[getValueKey(ConfigKeyUtil.AVATAR_BEAN, currentAvatar)] = currentAvatar
+            }
+            if (password.isNotEmpty()) {
+                preferences[getValueKey(ConfigKeyUtil.PASSWORD, password)] = password
+            }
         }
     }
 

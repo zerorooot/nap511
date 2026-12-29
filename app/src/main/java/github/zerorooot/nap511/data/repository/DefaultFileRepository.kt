@@ -37,6 +37,8 @@ import github.zerorooot.nap511.util.formatFileSize
 import github.zerorooot.nap511.data.network.client.NetworkClient
 import github.zerorooot.nap511.data.network.client.UserSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -62,6 +64,13 @@ import javax.inject.Singleton
  * 依赖显式注入的 [FileApi] 与 [OfflineApi]，内部杜绝任何静态单例调用。
  */
 @Singleton
+/** 写操作重试基础退避：1s 起倍增至 4s 封顶（3 次重试，最坏阻塞 7s） */
+private const val RETRY_BASE_DELAY_MS = 1000L
+
+/** 解压/解密轮询退避：1s 起倍增至 5s 封顶 */
+private const val POLL_BASE_DELAY_MS = 1000L
+private const val POLL_MAX_DELAY_MS = 5000L
+
 class DefaultFileRepository @Inject constructor(
     private val fileApi: FileApi,
     private val offlineApi: OfflineApi
@@ -113,14 +122,19 @@ class DefaultFileRepository @Inject constructor(
         if (!downloadPath.state) {
             return Pair(false, downloadPath.error)
         }
-        val quota = offlineApi.quota()
+        // quota 与 sign 无依赖：并行拉取省一次 RTT
+        val (quota, signBean) = coroutineScope {
+            val quotaDeferred = async { offlineApi.quota() }
+            val signDeferred = async { getOfflineSign() }
+            quotaDeferred.await() to signDeferred.await()
+        }
         val surplus = quota.surplus - list.size
 
         val map = HashMap<String, String>()
         map["savepath"] = ""
         map["wp_path_id"] = currentCid
         map["uid"] = UserSessionManager.uid
-        map["sign"] = getOfflineSign().sign
+        map["sign"] = signBean.sign
         map["time"] = (System.currentTimeMillis() / 1000).toString()
         list.forEachIndexed { index, s ->
             map["url[$index]"] = s
@@ -329,11 +343,11 @@ class DefaultFileRepository @Inject constructor(
     }
 
     private suspend fun executeWithRetry(
-        maxRetries: Int = 20,
-        delayMs: Long = 1000L,
+        maxRetries: Int = 3,
         block: suspend () -> BaseReturnMessage
     ): BaseReturnMessage {
         var retries = 0
+        var delayMs = RETRY_BASE_DELAY_MS
         while (true) {
             val res = block()
             if (res.state) {
@@ -346,10 +360,35 @@ class DefaultFileRepository @Inject constructor(
             ) {
                 retries++
                 delay(delayMs.milliseconds)
+                delayMs *= 2 // 指数退避 1s→2s→4s，最坏阻塞 20s→7s
                 continue
             }
             return res
         }
+    }
+
+    /**
+     * 轮询工具：首查结果不满足条件时按指数退避（1s 起、5s 封顶）重取，
+     * 直至满足/出错/耗尽尝试次数。解压/解密等长任务相对固定 1s 轮询大幅降低
+     * 云端请求压力；尝试次数按「与原固定轮询等时的时间窗」折算。
+     */
+    private suspend fun <T> pollUntil(
+        initial: T,
+        maxAttempts: Int,
+        isDone: (T) -> Boolean,
+        fetch: suspend () -> T,
+        isError: (T) -> Boolean = { false }
+    ): T {
+        var current = initial
+        var attempts = 0
+        var delayMs = POLL_BASE_DELAY_MS
+        while (!isDone(current) && !isError(current) && attempts < maxAttempts) {
+            delay(delayMs.milliseconds)
+            current = fetch()
+            attempts++
+            delayMs = (delayMs * 2).coerceAtMost(POLL_MAX_DELAY_MS)
+        }
+        return current
     }
 
     /**
@@ -445,22 +484,22 @@ class DefaultFileRepository @Inject constructor(
 
         // {"state":true,"message":"","code":"","data":{"extract_id":"id","to_pid":"pid","percent":100}}
 
-        for (i in 1..50) {
-            val json = fileApi.unzipFileProcess(extractId)
-            XLog.v("unzipFile process $i $json")
-            state = json.state
-            if (!state) {
-                message = json.message
-                break
-            }
-            val process = json.data?.percent ?: 0
-            if (process == 100) {
-                state = true
-                message = "${unzipFolderName}后台解压完成～"
-                break
-            }
-            delay(1000.milliseconds)
+        // 解压进度轮询：指数退避（1s→5s 封顶，~50s 窗与原 50×1s 等价），请求数大幅下降
+        val processJson = pollUntil(
+            initial = fileApi.unzipFileProcess(extractId),
+            maxAttempts = 12,
+            isDone = { it.state && (it.data?.percent ?: 0) == 100 },
+            isError = { !it.state },
+            fetch = { fileApi.unzipFileProcess(extractId) }
+        )
+        XLog.v("unzipFile process final $processJson")
+        state = processJson.state
+        if (!state) {
+            message = processJson.message
+        } else if ((processJson.data?.percent ?: 0) == 100) {
+            message = "${unzipFolderName}后台解压完成～"
         }
+        // 窗口耗尽未完成：state/message 保持末次轮询值（与原实现行为一致）
         return Pair(state, message)
     }
 
@@ -481,17 +520,14 @@ class DefaultFileRepository @Inject constructor(
             return false
         }
 
-        //等待解压中
-        for (i in 1..100) {
-            val json = fileApi.getDecryptZipProcess(pickCode)
-            val process = json.data?.extractStatus?.progress
-            XLog.v("tryToExtract zip $i $json")
-            if (process == 100) {
-                return true
-            }
-            delay(1000.milliseconds)
-        }
-        return false
+        //等待解压中：指数退避（1s→5s 封顶，~100s 窗与原 100×1s 等价），首查结果复用不重请求
+        val finalStatus = pollUntil(
+            initial = checkDecryptZip,
+            maxAttempts = 22,
+            isDone = { it.data?.extractStatus?.progress == 100 },
+            fetch = { fileApi.getDecryptZipProcess(pickCode) }
+        )
+        return finalStatus.data?.extractStatus?.progress == 100
     }
 
     private fun formatZipBean(bean: ZipBean): ZipBean {

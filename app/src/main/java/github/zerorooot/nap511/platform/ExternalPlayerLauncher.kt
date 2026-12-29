@@ -2,12 +2,16 @@ package github.zerorooot.nap511.platform
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Parcelable
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -59,6 +63,9 @@ sealed interface ExternalUrlResult {
     data class Failure(val code: Int, val message: String) : ExternalUrlResult
 }
 
+/** 扫描缓存 TTL：60s 兜底（包增删广播即时失效，TTL 仅防漏广播） */
+private const val SCAN_CACHE_TTL_MS = 60_000L
+
 /**
  * 第三方播放器调起器：扫描、分派、调起、字幕导出收拢一处（高内聚单点）。
  *
@@ -79,6 +86,28 @@ class ExternalPlayerLauncher @Inject constructor(
     /** 通道 A 异步导出专用：进程级 scope，无 shutdown（@Singleton 生命周期即进程生命周期） */
     private val exportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** 扫描结果缓存：mimeType -> (缓存时刻, 玩家列表)——外跳首响免重扫描 */
+    private val scanCache = mutableMapOf<String, Pair<Long, List<InstalledPlayer>>>()
+
+    init {
+        // 包增删即时失效扫描缓存（TTL 仅兜底）：安装播放器后选择器立即可见
+        val packageObserver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                synchronized(scanCache) { scanCache.clear() }
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            packageObserver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addDataScheme("package")
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
     /**
      * 扫描可调起播放器（公开能力：dispatchAndLaunch 内部分派与设置页选择器共用）。
      * queryIntentActivities 是 Binder IPC，固定在 IO 线程调用；过滤自身包名并按 packageName 去重。
@@ -94,7 +123,21 @@ class ExternalPlayerLauncher @Inject constructor(
      * 已安装条目在前，未安装代表按注册表顺序追加；某系已装任一包
      * 则不再追加该系未安装代表（避免「装了 MX 又显示未装 MX」的矛盾）。
      */
-    suspend fun scanPlayers(mimeType: String): List<InstalledPlayer> =
+    suspend fun scanPlayers(mimeType: String): List<InstalledPlayer> {
+        val now = SystemClock.uptimeMillis()
+        val cached = synchronized(scanCache) {
+            scanCache[mimeType]
+                ?.takeIf { now - it.first < SCAN_CACHE_TTL_MS }
+                ?.second
+        }
+        if (cached != null) return cached
+        val fresh = scanPlayersUncached(mimeType)
+        synchronized(scanCache) { scanCache[mimeType] = SystemClock.uptimeMillis() to fresh }
+        return fresh
+    }
+
+    /** 无缓存扫描本体：Binder 查询 + 逐结果 loadLabel/loadIcon，仅缓存未命中时执行 */
+    private suspend fun scanPlayersUncached(mimeType: String): List<InstalledPlayer> =
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
             // 查询构造与 canHandle 共用同一点（buildQueryIntent）：两者必须严格同构，
@@ -266,7 +309,8 @@ class ExternalPlayerLauncher @Inject constructor(
     ) {
         preLaunch?.invoke()
         val settings = settingsRepository.settingUiStateFlow.value
-        val players = scanPlayers(mimeType)
+        // setPackage 非 null 直走该包（绕过默认值判定），玩家列表仅余日志用途：跳过重扫描
+        val players = if (setPackage == null) scanPlayers(mimeType) else emptyList()
         XLog.i(
             "ExternalPlayerLauncher: dispatch start, mimeType=$mimeType, " +
                     "setPackage=$setPackage, mediaName=$mediaName, subtitle=${subtitle?.name}"

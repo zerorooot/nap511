@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,6 +26,9 @@ import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
 import github.zerorooot.nap511.ui.screen.video.foundation.seekTargetMs
 import kotlin.math.abs
+
+/** 亮度 WM 写入节流间隔：60Hz 拖拽逐帧写 window.attributes 即 ~60 次 WM 提交/秒 */
+private const val BRIGHTNESS_WRITE_INTERVAL_MS = 80L
 
 /**
  * 视频区「横滑 seek + 纵滑音量/亮度 + tap/双击」**单层**手势。
@@ -118,6 +122,11 @@ internal fun Modifier.videoGestures(
                         var appliedVolume = 0
                         var maxVolume = 0
                         var minVolume = 0
+                        // 亮度 WM 写入节流状态：距上次写入 ≥80ms 或变化 ≥1% 才提交，
+                        // 终值在手势结束处补写一次
+                        var lastBrightnessWriteMs = 0L
+                        var lastBrightnessWritten = -1f
+                        var lastBrightnessTarget = -1f
                         if (!isLeftHalf) {
                             startVolume =
                                 audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
@@ -144,12 +153,20 @@ internal fun Modifier.videoGestures(
                                 val cur = act.window.attributes.screenBrightness
                                     .takeIf { it >= 0f } ?: 0.5f
                                 val target = (cur + percent).coerceIn(0.01f, 1f)
-                                act.window.attributes = act.window.attributes.apply {
-                                    screenBrightness = target
+                                lastBrightnessTarget = target
+                                val nowMs = SystemClock.uptimeMillis()
+                                if (nowMs - lastBrightnessWriteMs >= BRIGHTNESS_WRITE_INTERVAL_MS ||
+                                    abs(target - lastBrightnessWritten) >= 0.01f
+                                ) {
+                                    lastBrightnessWriteMs = nowMs
+                                    lastBrightnessWritten = target
+                                    act.window.attributes = act.window.attributes.apply {
+                                        screenBrightness = target
+                                    }
+                                    currentOnLevelUpdate(
+                                        GSYGestureUpdate(GSYGestureType.Brightness, target)
+                                    )
                                 }
-                                currentOnLevelUpdate(
-                                    GSYGestureUpdate(GSYGestureType.Brightness, target)
-                                )
                             } else {
                                 val am = audioManager ?: break
                                 volumeDelta += dy * volumeScaleFactor
@@ -170,6 +187,20 @@ internal fun Modifier.videoGestures(
                                         GSYGestureType.Volume,
                                         newVol.toFloat() / maxVolume,
                                     )
+                                )
+                            }
+                        }
+                        // 终值补写一次：节流可能吞掉最后几帧变化
+                        if (isLeftHalf && lastBrightnessTarget >= 0f &&
+                            lastBrightnessTarget != lastBrightnessWritten
+                        ) {
+                            val act = activity
+                            if (act != null) {
+                                act.window.attributes = act.window.attributes.apply {
+                                    screenBrightness = lastBrightnessTarget
+                                }
+                                currentOnLevelUpdate(
+                                    GSYGestureUpdate(GSYGestureType.Brightness, lastBrightnessTarget)
                                 )
                             }
                         }

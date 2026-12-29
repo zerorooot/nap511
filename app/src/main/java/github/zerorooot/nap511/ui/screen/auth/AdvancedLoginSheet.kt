@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
@@ -39,6 +40,9 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import github.zerorooot.nap511.platform.LocalToastProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // ==========================================
 // 4. 高级模式：Cookie 粘贴与文件导入 Sheet
@@ -56,22 +60,28 @@ internal fun AdvancedLoginSheetContent(
     val toastProvider = LocalToastProvider.current
 
     // 系统 SAF 文件选择器（支持 .json 或所有文件）
+    val filePickerScope = rememberCoroutineScope()
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let {
-            try {
-                val content =
-                    context.contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
-                        reader.readText()
-                    }
-                if (!content.isNullOrBlank()) {
-                    onConfigImported(content)
-                } else {
-                    toastProvider.showToast("文件内容为空")
+        uri?.let { picked ->
+            // 全量读取移入 IO：原回调在主线程 readText，任意大小配置文件即卡顿；
+            // UI 回调切回主线程执行
+            filePickerScope.launch(Dispatchers.IO) {
+                val result = runCatching {
+                    context.contentResolver.openInputStream(picked)
+                        ?.bufferedReader()?.use { it.readText() }
                 }
-            } catch (e: Exception) {
-                toastProvider.showToast("读取文件失败: ${e.message}")
+                withContext(Dispatchers.Main) {
+                    val content = result.getOrNull()
+                    when {
+                        !content.isNullOrBlank() -> onConfigImported(content)
+                        result.isFailure ->
+                            toastProvider.showToast("读取文件失败: ${result.exceptionOrNull()?.message}")
+
+                        else -> toastProvider.showToast("文件内容为空")
+                    }
+                }
             }
         }
     }

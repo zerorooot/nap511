@@ -8,7 +8,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStreamWriter
+import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets
+
+/** 尾部倒读块大小与总上限：末行通常远小于块，一两次读取即得 */
+private const val TAIL_CHUNK_BYTES = 8192L
+private const val MAX_TAIL_BYTES = 65536L
+
+/** 截断门限：文件超 ~200KB（约 5000 行）即截断保留最近 2000 行 */
+private const val TRUNCATE_GATE_BYTES = 200_000L
+private const val KEEP_HISTORY_LINES = 2000
 
 /**
  * 终端历史记录持久化与流式加载管理器
@@ -30,8 +39,20 @@ class TerminalHistoryManager(
     private fun initLastRecordedCommand() {
         if (historyFile.exists() && historyFile.length() > 0) {
             runCatching {
-                historyFile.useLines { lines ->
-                    lastRecordedCommand = lines.lastOrNull()
+                RandomAccessFile(historyFile, "r").use { raf ->
+                    var pos = raf.length()
+                    val chunk = ByteArray(minOf(pos, TAIL_CHUNK_BYTES).toInt())
+                    val tail = StringBuilder()
+                    // 尾部倒读分块取末行：原 useLines 构造期（主线程）全文件扫描 O(file)
+                    while (pos > 0 && tail.length < MAX_TAIL_BYTES) {
+                        val readSize = minOf(pos, chunk.size.toLong()).toInt()
+                        pos -= readSize
+                        raf.seek(pos)
+                        raf.readFully(chunk, 0, readSize)
+                        tail.insert(0, String(chunk, 0, readSize, StandardCharsets.UTF_8))
+                    }
+                    lastRecordedCommand = tail.toString().trimEnd('\n').substringAfterLast('\n')
+                        .ifEmpty { null }
                 }
             }
         }
@@ -93,8 +114,24 @@ class TerminalHistoryManager(
                 writer.write("\n")
             }
             lastRecordedCommand = trimmed
+            // 只追加不截断 → 文件无界增长，启动读取与流式发射 IO 同步放大；
+            // 超门限截断保留最近 KEEP_HISTORY_LINES 行（调用方均在 IO 线程）
+            if (historyFile.length() > TRUNCATE_GATE_BYTES) {
+                truncateKeepRecent(KEEP_HISTORY_LINES)
+            }
             true
         }.getOrDefault(false)
+    }
+
+    /** 截断保留最近 N 行：writeText 重写文件并同步去重基准 */
+    private fun truncateKeepRecent(keepLines: Int) {
+        runCatching {
+            val lines = historyFile.readLines()
+            if (lines.size > keepLines) {
+                historyFile.writeText(lines.takeLast(keepLines).joinToString("\n") + "\n")
+                lastRecordedCommand = lines.lastOrNull()
+            }
+        }
     }
 
     /**

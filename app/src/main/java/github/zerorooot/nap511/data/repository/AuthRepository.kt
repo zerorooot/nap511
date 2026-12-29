@@ -94,10 +94,14 @@ class DefaultAuthRepository(
 
                 // 纯内存态更新 UserSession
                 UserSessionManager.updateSession(cookie, avatarBean.userId)
-                // 链式顺序写 DataStore 进行持久化落盘
-                settingsRepository.saveData(ConfigKeyUtil.COOKIE, cookie)
-                settingsRepository.saveData(ConfigKeyUtil.UID, avatarBean.userId)
-                settingsRepository.saveData(ConfigKeyUtil.AVATAR_BEAN, gson.toJson(avatarBean))
+                // 批量持久化：三项配置合并为单 DataStore 事务（原链式 3 次 saveData = 3 次 IO 3 次发射）
+                settingsRepository.saveDataBatch(
+                    mapOf(
+                        ConfigKeyUtil.COOKIE to cookie,
+                        ConfigKeyUtil.UID to avatarBean.userId,
+                        ConfigKeyUtil.AVATAR_BEAN to gson.toJson(avatarBean)
+                    )
+                )
                 XLog.d("DefaultAuthRepository: checkLogin successful for userId ${avatarBean.userId}")
 
                 avatarBean

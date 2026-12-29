@@ -40,6 +40,9 @@ import github.zerorooot.nap511.ui.components.bar.BaseTopAppBar
 import github.zerorooot.nap511.ui.components.common.HtmlWebViewTopBarDropdownMenu
 import github.zerorooot.nap511.ui.components.common.MenuItemAction
 import github.zerorooot.nap511.ui.components.bar.TopAppBarSearch
+import github.zerorooot.nap511.platform.AndroidToastProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.nio.charset.Charset
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,8 +66,13 @@ fun HtmlWebViewScreen(
     var currentEncoding by remember { mutableStateOf("UTF-8") }
     var showEncodingDialog by remember { mutableStateOf(false) }
 
-    val htmlContent = remember(byteArray, currentEncoding) {
-        runCatching { String(byteArray, Charset.forName(currentEncoding)) }.getOrDefault("")
+    // 全量解码移出主线程：大 HTML 文件的 String(byteArray, charset) 原在组合期
+    // 主线程全量解码致秒级卡顿；null = 未解码完成，加载等待解码结果
+    var htmlContent by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(byteArray, currentEncoding) {
+        htmlContent = withContext(Dispatchers.Default) {
+            runCatching { String(byteArray, Charset.forName(currentEncoding)) }.getOrDefault("")
+        }
     }
 
     LaunchedEffect(webViewInstance) {
@@ -77,7 +85,8 @@ fun HtmlWebViewScreen(
     }
 
     LaunchedEffect(htmlContent, webViewInstance) {
-        webViewInstance?.loadDataWithBaseURL(null, htmlContent, "text/html", currentEncoding, null)
+        val content = htmlContent ?: return@LaunchedEffect
+        webViewInstance?.loadDataWithBaseURL(null, content, "text/html", currentEncoding, null)
     }
 
     BackHandler {
@@ -149,7 +158,7 @@ fun HtmlWebViewScreen(
                                     MenuItemAction.SEARCH_IN_PAGE -> isSearchOpen = true
                                     MenuItemAction.SHARE_LINK -> shareLink(
                                         context,
-                                        webViewInstance?.url ?: htmlContent,
+                                        webViewInstance?.url ?: htmlContent.orEmpty(),
                                         title
                                     )
 
@@ -250,7 +259,16 @@ fun HtmlWebViewScreen(
 }
 
 
+/** 全文分享字符上限：512k 字符 ≈ 1MB UTF-16 载荷，超此经 Binder 事务有溢出风险 */
+private const val MAX_SHARE_TEXT_CHARS = 512 * 1024
+
 private fun shareLink(context: Context, content: String, title: String) {
+    // 分享限长：MB 级文本整份放入 EXTRA_TEXT 走 Binder 事务有 TransactionTooLargeException
+    // 风险，超限时不分享全文，提示后中止
+    if (content.length > MAX_SHARE_TEXT_CHARS) {
+        AndroidToastProvider(context).showToast("内容超过 1MB，不支持全文分享")
+        return
+    }
     runCatching {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

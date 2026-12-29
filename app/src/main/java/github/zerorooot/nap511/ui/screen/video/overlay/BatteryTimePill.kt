@@ -32,11 +32,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import github.zerorooot.nap511.ui.screen.video.foundation.formatTimeMs
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import kotlin.time.Duration.Companion.milliseconds
+
+/** 分钟级时间格式化（DateTimeFormatter 线程安全可复用，替代每秒新建 SimpleDateFormat） */
+private val HH_MM_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
 
 /** 时间/电量胶囊文本：统一一档字号字重，两段信息读作一个整体标签而非零碎小字 */
 private val PillTextSize = 12.sp
@@ -70,6 +71,16 @@ internal fun BatteryTimePill(modifier: Modifier = Modifier) {
     var batteryText by remember { mutableStateOf("") }
     var charging by remember { mutableStateOf(false) }
     var lowBattery by remember { mutableStateOf(false) }
+    // 时间实际每分钟才变：对齐分钟边界 tick（原每秒 sticky 广播读取 + 新建
+    // SimpleDateFormat + 每秒重组，分钟级信息不配秒级刷新）
+    LaunchedEffect(Unit) {
+        while (true) {
+            timeText = LocalTime.now().format(HH_MM_FORMATTER)
+            val now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(60_000 - now % 60_000)
+        }
+    }
+    // 电量 30s 轮询即可（充电状态与百分比变化远慢于分钟）
     LaunchedEffect(Unit) {
         while (true) {
             val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -82,8 +93,7 @@ internal fun BatteryTimePill(modifier: Modifier = Modifier) {
                 batteryText = "$pct%"
                 lowBattery = pct < 20
             }
-            timeText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            kotlinx.coroutines.delay(1000.milliseconds)
+            kotlinx.coroutines.delay(30_000.milliseconds)
         }
     }
     val batteryTint = when {
