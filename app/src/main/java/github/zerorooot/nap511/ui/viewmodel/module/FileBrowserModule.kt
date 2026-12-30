@@ -74,6 +74,9 @@ class FileBrowserModule(
     private val toastProvider: ToastProvider,
     private val scrollPositionStore: ScrollPositionStore = ScrollPositionStore()
 ) {
+    // 内聚性拆分：多选状态机抽出独立协调器（仅依赖 stateHolder）
+    private val selectionCoordinator = FileSelectionCoordinator(stateHolder)
+
     private val _navigationEvent = MutableSharedFlow<NavEvent>(extraBufferCapacity = 1)
     val navigationEvent: SharedFlow<NavEvent> = _navigationEvent.asSharedFlow()
 
@@ -982,117 +985,29 @@ class FileBrowserModule(
 
     // ==================== 选择模式内聚逻辑 ====================
 
-    fun selectToUp() {
-        stateHolder.updateContentState {
-            val firstSelectedIndex = fileBeanList.indexOfFirst { it.uniqueId in selectedFileIds }
-            if (firstSelectedIndex == -1) return@updateContentState this
+    fun selectToUp() = selectionCoordinator.selectToUp()
 
-            val newlySelected = fileBeanList.take(firstSelectedIndex + 1).map { it.uniqueId }
-            val newSelectedIds = selectedFileIds + newlySelected
-            copy(
-                selectedFileIds = newSelectedIds,
-                appBarTitle = newSelectedIds.size.toString()
-            )
-        }
-    }
+    fun selectToDown() = selectionCoordinator.selectToDown()
 
-    fun selectToDown() {
-        stateHolder.updateContentState {
-            val firstSelectedIndex = fileBeanList.indexOfFirst { it.uniqueId in selectedFileIds }
-            if (firstSelectedIndex == -1) return@updateContentState this
+    fun selectReverse() = selectionCoordinator.selectReverse()
 
-            val newlySelected = fileBeanList.drop(firstSelectedIndex).map { it.uniqueId }
-            val newSelectedIds = selectedFileIds + newlySelected
-            copy(
-                selectedFileIds = newSelectedIds,
-                appBarTitle = newSelectedIds.size.toString()
-            )
-        }
-    }
+    fun select(fileBean: FileBean) = selectionCoordinator.select(fileBean)
 
-    fun selectReverse() {
-        stateHolder.updateContentState {
-            val allIds = fileBeanList.map { it.uniqueId }.toSet()
-            val newSelectedIds = allIds - selectedFileIds
-            val count = newSelectedIds.size
-            copy(
-                selectedFileIds = newSelectedIds,
-                appBarTitle = count.toString()
-            )
-        }
-    }
+    fun select(index: Int) = selectionCoordinator.select(index)
 
-    fun select(fileBean: FileBean) {
-        toggleSelect(fileBean)
-    }
+    fun toggleSelect(fileBean: FileBean) = selectionCoordinator.toggleSelect(fileBean)
 
-    fun select(index: Int) {
-        stateHolder.currentContentState.fileBeanList.getOrNull(index)?.let { select(it) }
-    }
+    fun toggleSelect(index: Int) = selectionCoordinator.toggleSelect(index)
 
-    fun toggleSelect(fileBean: FileBean) {
-        stateHolder.updateContentState {
-            val uid = fileBean.uniqueId
-            val newSelectedIds = if (uid in selectedFileIds) {
-                selectedFileIds - uid
-            } else {
-                selectedFileIds + uid
-            }
-            val count = newSelectedIds.size
-            copy(
-                selectedFileIds = newSelectedIds,
-                appBarTitle = count.toString()
-            )
-        }
-    }
+    fun startMultiSelect(fileBean: FileBean) = selectionCoordinator.startMultiSelect(fileBean)
 
-    fun toggleSelect(index: Int) {
-        stateHolder.currentContentState.fileBeanList.getOrNull(index)?.let { toggleSelect(it) }
-    }
+    fun startMultiSelect(index: Int) = selectionCoordinator.startMultiSelect(index)
 
-    fun startMultiSelect(fileBean: FileBean) {
-        stateHolder.updateContentState {
-            val newSelectedIds = selectedFileIds + fileBean.uniqueId
-            copy(
-                isLongClickState = true,
-                selectedFileIds = newSelectedIds,
-                appBarTitle = newSelectedIds.size.toString()
-            )
-        }
-    }
+    fun toggleSelectAll() = selectionCoordinator.toggleSelectAll()
 
-    fun startMultiSelect(index: Int) {
-        stateHolder.currentContentState.fileBeanList.getOrNull(index)?.let { startMultiSelect(it) }
-    }
+    fun clearSelection() = selectionCoordinator.clearSelection()
 
-    fun toggleSelectAll() {
-        stateHolder.updateContentState {
-            val isAll =
-                fileBeanList.isNotEmpty() && fileBeanList.all { it.uniqueId in selectedFileIds }
-            val newSelectedIds = if (isAll) emptySet() else fileBeanList.map { it.uniqueId }.toSet()
-            val count = newSelectedIds.size
-            copy(
-                selectedFileIds = newSelectedIds,
-                appBarTitle = count.toString(),
-                isLongClickState = true // 保留多选状态机，便于继续点选
-            )
-        }
-        XLog.d("toggleSelectAll: 切换全选状态，当前选中数: ${stateHolder.currentContentState.appBarTitle}")
-    }
-
-    fun clearSelection() {
-        stateHolder.updateContentState {
-            copy(
-                selectedFileIds = emptySet(),
-                isLongClickState = false,
-                appBarTitle = source.appName
-            )
-        }
-    }
-
-    fun recoverFromLongPress() {
-        clearSelection()
-    }
+    fun recoverFromLongPress() = selectionCoordinator.recoverFromLongPress()
 
     // ==================== 返回导航层级路由 ====================
 

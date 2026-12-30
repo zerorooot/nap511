@@ -101,6 +101,9 @@ class TerminalViewModel(
     val screenBuffer = TerminalScreenBuffer(TerminalScreenBuffer.DEFAULT_MAX_SCROLLBACK_LINES)
     val modifiers = TerminalKeyModifiers()
     val historyNavigator = TerminalHistoryNavigator()
+
+    // Readline 快捷键处理器（处理器体迁出，VM 保留公开委托）
+    private val readlineKeys = TerminalReadlineKeys(this)
     val completionCoordinator = TerminalCompletionCoordinator()
 
     /**
@@ -157,12 +160,12 @@ class TerminalViewModel(
     fun resetModifiers() = modifiers.reset()
 
     var inputState by mutableStateOf(TextFieldValue(""))
-        private set
+        internal set // TerminalReadlineKeys 经 with(vm) 写入（getter 仍 public 供 UI 读）
 
-    private var lastSubmittedText = ""
+    internal var lastSubmittedText = ""
 
     var ghostText by mutableStateOf("")
-        private set
+        internal set // TerminalReadlineKeys 经 with(vm) 写入
 
     val isExecuting: Boolean get() = commandExecutor.isExecuting
 
@@ -232,7 +235,7 @@ class TerminalViewModel(
     )
     private val engine = PipelineEngine(registry)
 
-    private val commandExecutor = TerminalCommandExecutor(
+    internal val commandExecutor = TerminalCommandExecutor(
         engine = engine,
         screenBuffer = screenBuffer,
         uiDispatcher = uiDispatcher,
@@ -393,7 +396,7 @@ class TerminalViewModel(
 
     private var ghostDebounceJob: Job? = null
 
-    private fun updateGhostText(text: String, cursor: Int) {
+    internal fun updateGhostText(text: String, cursor: Int) {
         if (isWaitingConfirmation) {
             ghostText = ""
             return
@@ -677,194 +680,57 @@ class TerminalViewModel(
         )
     }
 
-    // --- Readline / Linux 风格快捷键处理 ---
+    // --- Readline / Linux 风格快捷键处理（处理器体迁 TerminalReadlineKeys，VM 保留公开委托）---
 
-    /**
-     * Ctrl+C:
-     * - 执行中：取消当前运行的协程 Job 并输出 "^C"
-     * - 空闲中：带 "^C" 归档当前行到历史记录，另起新提示符
-     */
-    fun handleCtrlC() {
-        resetModifiers()
-        dismissCompletionBar()
-        historyNavigator.resetPointer()
-        lastSubmittedText = ""
-        if (commandExecutor.cancelExecution()) {
-            appendTerminalLine(TerminalLine("^C", TerminalLineType.Output.TEXT))
-        } else {
-            val raw = inputState.text
-            appendTerminalLine(
-                TerminalLine(
-                    "${contextPromptText()}\n$ $raw^C",
-                    TerminalLineType.System.COMMAND
-                )
-            )
-            inputState = TextFieldValue("")
-            ghostText = ""
-        }
-    }
+    /** Ctrl+C: 执行中取消协程并输出 "^C"；空闲中归档当前行另起提示符 */
+    fun handleCtrlC() = readlineKeys.handleCtrlC()
 
-    /**
-     * Ctrl+U: 清除光标至行首
-     */
-    fun handleCtrlU() {
-        resetModifiers()
-        inputState = TerminalLineEditor.deleteToBeginning(inputState)
-        updateGhostText(inputState.text, inputState.selection.end)
-    }
+    /** Ctrl+U: 清除光标至行首 */
+    fun handleCtrlU() = readlineKeys.handleCtrlU()
 
-    /**
-     * Ctrl+K: 清除光标至行尾
-     */
-    fun handleCtrlK() {
-        resetModifiers()
-        inputState = TerminalLineEditor.deleteToEnd(inputState)
-        updateGhostText(inputState.text, inputState.selection.end)
-    }
+    /** Ctrl+K: 清除光标至行尾 */
+    fun handleCtrlK() = readlineKeys.handleCtrlK()
 
-    /**
-     * Ctrl+W: 向前删除一个词
-     */
-    fun handleCtrlW() {
-        resetModifiers()
-        inputState = TerminalLineEditor.deleteWordBackward(inputState)
-        updateGhostText(inputState.text, inputState.selection.end)
-    }
+    /** Ctrl+W: 向前删除一个词 */
+    fun handleCtrlW() = readlineKeys.handleCtrlW()
 
-    /**
-     * Ctrl+L: 清屏
-     */
-    fun handleCtrlL() {
-        resetModifiers()
-        clearScreen()
-    }
+    /** Ctrl+L: 清屏 */
+    fun handleCtrlL() = readlineKeys.handleCtrlL()
 
-    /**
-     * Ctrl+A: 光标移到行首
-     */
-    fun handleCtrlA() {
-        resetModifiers()
-        inputState = TerminalLineEditor.moveCursorHome(inputState)
-        ghostText = ""
-    }
+    /** Ctrl+A: 光标移到行首 */
+    fun handleCtrlA() = readlineKeys.handleCtrlA()
 
-    /**
-     * Ctrl+E: 光标移到行尾
-     */
-    fun handleCtrlE() {
-        resetModifiers()
-        if (ghostText.isNotEmpty() && inputState.selection.end == inputState.text.length) {
-            acceptGhostText()
-        } else {
-            inputState = TerminalLineEditor.moveCursorEnd(inputState)
-            updateGhostText(inputState.text, inputState.selection.end)
-        }
-    }
+    /** Ctrl+E: 光标移到行尾 */
+    fun handleCtrlE() = readlineKeys.handleCtrlE()
 
-    /**
-     * Ctrl+D: 输入为空时退出终端；输入非空时向后删除一个字符
-     */
-    fun handleCtrlD(onExit: () -> Unit) {
-        resetModifiers()
-        if (inputState.text.isEmpty()) {
-            onExit()
-        } else {
-            inputState = TerminalLineEditor.deleteCharacterForward(inputState)
-            updateGhostText(inputState.text, inputState.selection.end)
-        }
-    }
+    /** Ctrl+D: 输入为空时退出；非空时向后删除一个字符 */
+    fun handleCtrlD(onExit: () -> Unit) = readlineKeys.handleCtrlD(onExit)
 
-    /**
-     * Ctrl+Left: 光标向左跳跃一个单词
-     */
-    fun handleCtrlLeft() {
-        resetModifiers()
-        inputState = TerminalLineEditor.moveWordBackward(inputState)
-        ghostText = ""
-    }
+    /** Ctrl+Left: 光标向左跳跃一个单词 */
+    fun handleCtrlLeft() = readlineKeys.handleCtrlLeft()
 
-    /**
-     * Ctrl+Right: 光标向右跳跃一个单词（若光标在行尾且存在幽灵文本，则采纳幽灵文本的下一个单词）
-     */
-    fun handleCtrlRight() {
-        resetModifiers()
-        if (inputState.selection.end == inputState.text.length && ghostText.isNotEmpty()) {
-            acceptNextWordOfGhostText()
-        } else {
-            inputState = TerminalLineEditor.moveWordForward(inputState)
-            updateGhostText(inputState.text, inputState.selection.end)
-        }
-    }
+    /** Ctrl+Right: 光标向右跳跃一个单词（行尾且有幽灵文本则采纳下一词） */
+    fun handleCtrlRight() = readlineKeys.handleCtrlRight()
 
-    /**
-     * Alt+B: 光标后退一个单词
-     */
-    fun handleAltB() {
-        resetModifiers()
-        inputState = TerminalLineEditor.moveWordBackward(inputState)
-        ghostText = ""
-    }
+    /** Alt+B: 光标后退一个单词 */
+    fun handleAltB() = readlineKeys.handleAltB()
 
-    /**
-     * Alt+F: 光标前进一个单词（若光标在行尾且存在幽灵文本，则采纳幽灵文本的下一个单词）
-     */
-    fun handleAltF() {
-        resetModifiers()
-        if (inputState.selection.end == inputState.text.length && ghostText.isNotEmpty()) {
-            acceptNextWordOfGhostText()
-        } else {
-            inputState = TerminalLineEditor.moveWordForward(inputState)
-            updateGhostText(inputState.text, inputState.selection.end)
-        }
-    }
+    /** Alt+F: 光标前进一个单词（行尾且有幽灵文本则采纳下一词） */
+    fun handleAltF() = readlineKeys.handleAltF()
 
-    /**
-     * Alt+D: 向后删除一个单词
-     */
-    fun handleAltD() {
-        resetModifiers()
-        inputState = TerminalLineEditor.deleteWordForward(inputState)
-        updateGhostText(inputState.text, inputState.selection.end)
-    }
+    /** Alt+D: 向后删除一个单词 */
+    fun handleAltD() = readlineKeys.handleAltD()
 
-    /**
-     * Alt+Backspace: 向前删除一个单词
-     */
-    fun handleAltBackspace() {
-        resetModifiers()
-        inputState = TerminalLineEditor.deleteWordBackward(inputState)
-        updateGhostText(inputState.text, inputState.selection.end)
-    }
+    /** Alt+Backspace: 向前删除一个单词 */
+    fun handleAltBackspace() = readlineKeys.handleAltBackspace()
 
-    /**
-     * Alt+.: 提取上一条历史命令的最后一个参数并插入
-     */
-    fun handleAltDot() {
-        resetModifiers()
-        val lastCmd = historyNavigator.lastCommand
-        val lastArg = TerminalLineEditor.extractLastArgument(lastCmd)
-        if (!lastArg.isNullOrEmpty()) {
-            inputState = TerminalLineEditor.insertTextAtCursor(inputState, lastArg)
-            updateGhostText(inputState.text, inputState.selection.end)
-        }
-    }
+    /** Alt+.: 提取上一条历史命令最后一个参数并插入 */
+    fun handleAltDot() = readlineKeys.handleAltDot()
 
     // 历史命令漫游 (↑ / ↓)
-    fun navigateHistoryUp() {
-        val target = historyNavigator.navigateUp(inputState.text)
-        if (target != null) {
-            inputState = TextFieldValue(target, selection = TextRange(target.length))
-            ghostText = ""
-        }
-    }
+    fun navigateHistoryUp() = readlineKeys.navigateHistoryUp()
 
-    fun navigateHistoryDown() {
-        val target = historyNavigator.navigateDown()
-        if (target != null) {
-            inputState = TextFieldValue(target, selection = TextRange(target.length))
-            ghostText = ""
-        }
-    }
+    fun navigateHistoryDown() = readlineKeys.navigateHistoryDown()
 
     // 悬浮工具栏按键动作
     fun insertCharacter(char: String) {

@@ -14,6 +14,8 @@ import github.zerorooot.nap511.data.repository.DefaultRepeatRepository
 import github.zerorooot.nap511.data.repository.SettingsRepository
 import github.zerorooot.nap511.data.repository.paging.DirectoryPagingCoordinator
 import github.zerorooot.nap511.data.repository.paging.DirectoryPagingCoordinatorImpl
+import github.zerorooot.nap511.data.network.client.SessionProvider
+import github.zerorooot.nap511.data.network.client.SessionProviderImpl
 import javax.inject.Singleton
 
 /**
@@ -40,6 +42,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindRepeatRepository(impl: DefaultRepeatRepository): RepeatRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSessionProvider(impl: SessionProviderImpl): SessionProvider
 
     @Binds
     @Singleton

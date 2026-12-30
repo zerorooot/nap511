@@ -530,29 +530,3 @@ fun TopAppBarSearch(
         }
     )
 }
-
-@Composable
-fun TopAppBarTxtReaderSearch(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onCloseSearch: () -> Unit,
-    matchCount: Int,
-    currentMatchIndex: Int,
-    onPrevMatch: () -> Unit,
-    onNextMatch: () -> Unit,
-    modifier: Modifier = Modifier,
-    focusRequester: FocusRequester
-) {
-    TopAppBarSearch(
-        searchQuery = searchQuery,
-        onSearchQueryChange = onSearchQueryChange,
-        onCloseSearch = onCloseSearch,
-        matchCount = matchCount,
-        currentMatchIndex = currentMatchIndex,
-        onPrevMatch = onPrevMatch,
-        onNextMatch = onNextMatch,
-        modifier = modifier,
-        placeholderText = "搜索文本...",
-        focusRequester = focusRequester
-    )
-}

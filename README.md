@@ -15,13 +15,13 @@
   </tr>
   <tr>
     <td colspan="2">
-      <a href="./assets/01.png"><img src="./assets/01.png?raw=true" width="300" alt="文件批量多选管理"/></a>
+      <a href="./assets/01.webp"><img src="./assets/01.webp?raw=true" width="300" alt="文件批量多选管理"/></a>
     </td>
     <td colspan="2">
-      <a href="./assets/02.png"><img src="./assets/02.png?raw=true" width="300" alt="离线任务极速监控"/></a>
+      <a href="./assets/02.webp"><img src="./assets/02.webp?raw=true" width="300" alt="离线任务极速监控"/></a>
     </td>
     <td colspan="2">
-      <a href="./assets/03.png"><img src="./assets/03.png?raw=true" width="300" alt="音乐播放与黑胶唱片"/></a>
+      <a href="./assets/03.webp"><img src="./assets/03.webp?raw=true" width="300" alt="音乐播放与黑胶唱片"/></a>
     </td>
   </tr>
   <tr>
@@ -31,13 +31,13 @@
   </tr>
   <tr>
     <td colspan="2">
-      <a href="./assets/04.png"><img src="./assets/04.png?raw=true" width="300" alt="全盘重复文件清理"/></a>
+      <a href="./assets/04.webp"><img src="./assets/04.webp?raw=true" width="300" alt="全盘重复文件清理"/></a>
     </td>
     <td colspan="2">
-      <a href="./assets/05.png"><img src="./assets/05.png?raw=true" width="300" alt="Material 3 设置中心"/></a>
+      <a href="./assets/05.webp"><img src="./assets/05.webp?raw=true" width="300" alt="Material 3 设置中心"/></a>
     </td>
     <td colspan="2">
-      <a href="./assets/06.png"><img src="./assets/06.png?raw=true" width="300" alt="实时运行日志监控"/></a>
+      <a href="./assets/06.webp"><img src="./assets/06.webp?raw=true" width="300" alt="实时运行日志监控"/></a>
     </td>
   </tr>
   <tr>
@@ -46,10 +46,10 @@
   </tr>
   <tr>
     <td colspan="3">
-      <a href="./assets/07.png"><img src="./assets/07.png?raw=true" width="600" alt="横屏高清图库瀑布流"/></a>
+      <a href="./assets/07.webp"><img src="./assets/07.webp?raw=true" width="600" alt="横屏高清图库瀑布流"/></a>
     </td>
     <td colspan="3">
-      <a href="./assets/08.png"><img src="./assets/08.png?raw=true" width="600" alt="大屏沉浸双栏音乐播放"/></a>
+      <a href="./assets/08.webp"><img src="./assets/08.webp?raw=true" width="600" alt="大屏沉浸双栏音乐播放"/></a>
     </td>
   </tr>
   <tr>
@@ -58,10 +58,10 @@
   </tr>
   <tr>
     <td colspan="3">
-      <a href="./assets/09.png"><img src="./assets/09.png?raw=true" width="600" alt="大屏双栏自适应设置"/></a>
+      <a href="./assets/09.webp"><img src="./assets/09.webp?raw=true" width="600" alt="大屏双栏自适应设置"/></a>
     </td>
     <td colspan="3">
-      <a href="./assets/10.png"><img src="./assets/10.png?raw=true" width="600" alt="大屏双栏运行日志中心"/></a>
+      <a href="./assets/10.webp"><img src="./assets/10.webp?raw=true" width="600" alt="大屏双栏运行日志中心"/></a>
     </td>
   </tr>
 </table>

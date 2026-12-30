@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import github.zerorooot.nap511.ui.components.bar.TopAppBarTxtReaderNormal
-import github.zerorooot.nap511.ui.components.bar.TopAppBarTxtReaderSearch
+import github.zerorooot.nap511.ui.components.bar.TopAppBarSearch
 import github.zerorooot.nap511.ui.system.SystemBarsVisibility
 import github.zerorooot.nap511.util.buildSearchHighlightedText
 import github.zerorooot.nap511.util.findSearchMatches
@@ -184,7 +184,7 @@ fun TxtReaderScreen(
                 exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec())
             ) {
                 if (isSearchOpen) {
-                    TopAppBarTxtReaderSearch(
+                    TopAppBarSearch(
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         onCloseSearch = {
@@ -205,6 +205,7 @@ fun TxtReaderScreen(
                                     if (currentMatchIndex < searchMatches.lastIndex) currentMatchIndex + 1 else 0
                             }
                         },
+                        placeholderText = "搜索文本...",
                         focusRequester = focusRequester
                     )
                 } else {

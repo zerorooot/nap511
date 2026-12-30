@@ -16,6 +16,7 @@ import github.zerorooot.nap511.platform.AndroidAppStringProvider
 import github.zerorooot.nap511.platform.AndroidToastProvider
 import github.zerorooot.nap511.platform.AppStringProvider
 import github.zerorooot.nap511.platform.CoilThumbnailPathResolver
+import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.platform.ThumbnailPathResolver
 import github.zerorooot.nap511.platform.ToastProvider
 import javax.inject.Singleton
@@ -53,5 +54,10 @@ abstract class PlatformModule {
         @Singleton
         fun provideImageLoader(@ApplicationContext context: Context): ImageLoader =
             context.imageLoader
+
+        /** FileCacheManager object 单例暴露为可注入（服务定位器 DI 化的过渡桥，调用点渐进迁移） */
+        @Provides
+        @Singleton
+        fun provideFileCacheManager(): FileCacheManager = FileCacheManager
     }
 }

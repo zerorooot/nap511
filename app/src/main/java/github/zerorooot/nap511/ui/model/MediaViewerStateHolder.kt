@@ -1,5 +1,6 @@
 package github.zerorooot.nap511.ui.model
 
+import github.zerorooot.nap511.util.ByteCacheHolder
 import androidx.collection.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,7 +64,7 @@ interface FileDialogController {
  * 查看器独立状态仓
  * 集中管理文本阅读、网页展示、图片全屏预览的瞬时数据源以及小文本文件的内存字节缓存 * 实现 Compose 单向数据流，使文件打开操作彻底脱离对 FileViewModel 的直接依赖。
  */
-class MediaViewerStateHolder {
+class MediaViewerStateHolder : ByteCacheHolder {
     /** 文本阅读器当前展示的字节数据 */
     var textBodyByteArray by mutableStateOf<ByteArray?>(null)
 
@@ -106,13 +107,13 @@ class MediaViewerStateHolder {
 
     /** 从内存缓存获取小文件字节 */
     @Synchronized
-    fun getCachedBytes(file: FileBean): ByteArray? {
+    override fun getCachedBytes(file: FileBean): ByteArray? {
         return textFileCache[file]
     }
 
     /** 将小文件字节放入内存缓存 */
     @Synchronized
-    fun putCachedBytes(file: FileBean, bytes: ByteArray) {
+    override fun putCachedBytes(file: FileBean, bytes: ByteArray) {
         textFileCache.put(file, bytes)
     }
 

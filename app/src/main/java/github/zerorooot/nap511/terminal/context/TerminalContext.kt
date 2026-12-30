@@ -9,6 +9,8 @@ import github.zerorooot.nap511.data.repository.paging.DirectoryPagingCoordinator
 import github.zerorooot.nap511.data.repository.paging.DirectoryPagingCoordinatorImpl
 import github.zerorooot.nap511.data.repository.paging.PagingOptions
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
+import github.zerorooot.nap511.data.network.client.SessionProvider
+import github.zerorooot.nap511.data.network.client.SessionProviderImpl
 import github.zerorooot.nap511.ui.navigation.FileOpener
 import github.zerorooot.nap511.util.TextFileHelper
 import github.zerorooot.nap511.worker.UnzipQueueManager
@@ -62,6 +64,7 @@ class TerminalContext(
     initialPathList: List<PathBean> = emptyList(),
     fileRepository: FileRepository,
     val fileCacheManager: FileCacheManager = FileCacheManager,
+    sessionProvider: SessionProvider = SessionProviderImpl(),
     pagingCoordinator: DirectoryPagingCoordinator? = null,
     val onConfirmRequest: (suspend (prompt: String) -> Boolean)? = null,
     val onDirectoryChanged: ((cid: String, path: String) -> Unit)? = null,
@@ -76,7 +79,7 @@ class TerminalContext(
 ) {
     val fileRepository: FileRepository = fileRepository
     val pagingCoordinator: DirectoryPagingCoordinator =
-        pagingCoordinator ?: DirectoryPagingCoordinatorImpl(fileRepository, fileCacheManager)
+        pagingCoordinator ?: DirectoryPagingCoordinatorImpl(fileRepository, fileCacheManager, sessionProvider)
     val pathList: MutableList<PathBean> = initialPathList.toMutableList()
 
     @Volatile

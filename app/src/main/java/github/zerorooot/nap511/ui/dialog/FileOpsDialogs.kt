@@ -51,7 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import github.zerorooot.nap511.data.model.ForceOpenType
+import github.zerorooot.nap511.ui.model.ForceOpenType
+import github.zerorooot.nap511.ui.model.icon
 import github.zerorooot.nap511.data.model.OrderBean
 import github.zerorooot.nap511.data.model.OrderType
 import github.zerorooot.nap511.data.model.VideoBean

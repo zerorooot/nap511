@@ -47,6 +47,8 @@ android {
             ?.split(",")
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
+        // ABI 安装矩阵显式决策：自用客户端分发不经 Play，arm64-v8a 单 ABI 即满足，
+        // 无需 AAB 化；ABI_FILTERS 属性可覆盖（多 ABI 实验包等特例）
         ndk {
             if (!targetAbis.isNullOrEmpty()) {
                 abiFilters.addAll(targetAbis)

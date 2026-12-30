@@ -9,7 +9,7 @@ import github.zerorooot.nap511.data.model.PagingCache
 import github.zerorooot.nap511.data.repository.FileRepository
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.util.formatFileBeanList
-import github.zerorooot.nap511.data.network.client.UserSessionManager
+import github.zerorooot.nap511.data.network.client.SessionProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -34,13 +34,11 @@ import javax.inject.Singleton
  * 统一目录分页与缓存协同器标准实现
  */
 @Singleton
-class DirectoryPagingCoordinatorImpl(
+class DirectoryPagingCoordinatorImpl @Inject constructor(
     private val fileRepository: FileRepository,
-    private val fileCacheManager: FileCacheManager = FileCacheManager
+    private val fileCacheManager: FileCacheManager,
+    private val sessionProvider: SessionProvider,
 ) : DirectoryPagingCoordinator {
-
-    @Inject
-    constructor(fileRepository: FileRepository) : this(fileRepository, FileCacheManager)
 
     private val flightMutex = Mutex()
     private val inFlightBatchTasks = ConcurrentHashMap<String, Deferred<List<FileBean>>>()
@@ -53,7 +51,7 @@ class DirectoryPagingCoordinatorImpl(
         order: OrderBean,
         fcMix: Int
     ): PageAppendResult = withContext(Dispatchers.IO) {
-        val limit = UserSessionManager.requestLimitCount
+        val limit = sessionProvider.requestLimitCount
 
         XLog.d("DirectoryPagingCoordinator.fetchNextPage start: source=$source, offset=$currentPhysicalOffset, limit=$limit, order=$order, fcMix=$fcMix")
 
@@ -210,7 +208,7 @@ class DirectoryPagingCoordinatorImpl(
 
         // 2. 零时间衰减：未命中完整缓存时，一律从 0 开始全新分页拉取
         val stagedRawList = ArrayList<FileBean>()
-        val limit = UserSessionManager.requestLimitCount
+        val limit = sessionProvider.requestLimitCount
         var currentOffset = 0
         var pageCount = 0
         var latestTotalCount = 0
@@ -331,7 +329,7 @@ class DirectoryPagingCoordinatorImpl(
 
         var currentOffset = 0
         var pageCount = 0
-        val limit = UserSessionManager.requestLimitCount
+        val limit = sessionProvider.requestLimitCount
         val stagedStreamList = ArrayList<FileBean>()
         var latestCount = 0
         var lastPath = emptyList<github.zerorooot.nap511.data.model.PathBean>()

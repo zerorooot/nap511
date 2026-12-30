@@ -3,7 +3,6 @@ package github.zerorooot.nap511.ui.viewmodel
 import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -43,7 +42,14 @@ class SettingViewModel @Inject constructor(
     private val gson = GsonBuilder().setPrettyPrinting().create()
     internal val _currentLocation = MutableStateFlow(LocationBean(0, 0))
     var currentLocation = _currentLocation.asStateFlow()
-    var selectedCategoryIndex by mutableIntStateOf(0)
+
+    // 单向数据流：分类选中态由 UI 直写快照状态改 MutableStateFlow + VM 方法
+    private val _selectedCategoryIndex = MutableStateFlow(0)
+    var selectedCategoryIndex = _selectedCategoryIndex.asStateFlow()
+
+    fun selectCategory(index: Int) {
+        _selectedCategoryIndex.value = index
+    }
 
     fun setLocation(i: Int, i1: Int) {
         _currentLocation.value = LocationBean(i, i1)

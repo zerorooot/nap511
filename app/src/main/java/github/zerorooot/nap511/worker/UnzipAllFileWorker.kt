@@ -1,14 +1,9 @@
 package github.zerorooot.nap511.worker
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.net.toUri
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -18,7 +13,6 @@ import androidx.work.WorkerParameters
 import com.elvishew.xlog.XLog
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import github.zerorooot.nap511.MainActivity
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.data.model.FileBean
@@ -45,47 +39,20 @@ class UnzipAllFileWorker @AssistedInject constructor(
     private val settingsRepository: SettingsRepository,
     private val toastProvider: ToastProvider
 ) : CoroutineWorker(appContext, workerParams) {
-    private val NOTIFICATION_ID = 1001
-    private val CHANNEL_ID = "unzip_completion_channel"
     private val maxWaitMs = 20 * 1000L // 最大轮询等待 20 秒
 
     @Volatile
     private var lastUpdateTime: Long = 0
     private val UPDATE_INTERVAL = 500L // 500毫秒更新一次，避免频繁刷新导致系统丢弃更新
 
-    private val notificationManager =
-        applicationContext.getSystemService(NotificationManager::class.java)
+
+    // 通知渲染层抽出：Worker 保留任务编排，通知 UI 委托 UnzipNotifier
+    private val unzipNotifier = UnzipNotifier(applicationContext)
 
     private val cancelPendingIntent: PendingIntent =
         WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)
 
     private val affectedCids = mutableSetOf<String>()
-
-    private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID, "文件解压", NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "文件在线解压结果"
-            setShowBadge(false) // 进度条不需要应用图标上的小红点
-            enableLights(false)
-            enableVibration(false)
-        }
-        notificationManager.createNotificationChannel(channel)
-    }
-
-    private fun getJumpPendingIntent(targetCid: String): PendingIntent {
-        val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            action = "jump"
-            putExtra("cid", targetCid)
-        }
-        return PendingIntent.getActivity(
-            applicationContext,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    }
 
     private data class TaskProgressState(
         val item: UnzipTaskItem? = null,
@@ -141,8 +108,8 @@ class UnzipAllFileWorker @AssistedInject constructor(
         }
 
         try {
-            val build = createNotification("解压中", content, shortCritical, p, t)
-                .setContentIntent(getJumpPendingIntent(targetCid))
+            val build = unzipNotifier.createNotification("解压中", content, shortCritical, p, t)
+                .setContentIntent(unzipNotifier.getJumpPendingIntent(targetCid))
                 .addAction(
                     android.R.drawable.ic_menu_close_clear_cancel,
                     "取消",
@@ -152,23 +119,23 @@ class UnzipAllFileWorker @AssistedInject constructor(
 
             val foregroundInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ForegroundInfo(
-                    NOTIFICATION_ID, build, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                    UnzipNotifier.NOTIFICATION_ID, build, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
                 )
             } else {
-                ForegroundInfo(NOTIFICATION_ID, build)
+                ForegroundInfo(UnzipNotifier.NOTIFICATION_ID, build)
             }
 
             setForegroundAsync(foregroundInfo)
-            notificationManager.notify(NOTIFICATION_ID, foregroundInfo.notification)
+            unzipNotifier.notifyForeground(foregroundInfo.notification)
         } catch (e: Exception) {
             XLog.w("UnzipAllFileWorker updateProgress 刷新通知失败: ${e.message}", e)
         }
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
-        createNotificationChannel()
+        unzipNotifier.createNotificationChannel()
         val [processed, total] = unzipQueueManager.getProgress()
-        return createForegroundInfo(
+        return unzipNotifier.createForegroundInfo(
             "准备解压任务 ($processed/$total)...",
             processed,
             total
@@ -176,7 +143,7 @@ class UnzipAllFileWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        createNotificationChannel()
+        unzipNotifier.createNotificationChannel()
 
         val resultSummary = StringJoiner("\n")
         val unzipFailList = arrayListOf<FileBean>()
@@ -404,7 +371,7 @@ class UnzipAllFileWorker @AssistedInject constructor(
         }
 
         // 2. 统一处理通知、日志和 Toast
-        showCompletionNotification(isAllSuccess, message, unzipResult, targetCid)
+        unzipNotifier.showCompletionNotification(isAllSuccess, message, unzipResult, targetCid)
         XLog.i("UnzipAllFileWorker 完成提示: $message $unzipResult")
         toastProvider.showToast(message)
 
@@ -503,95 +470,4 @@ class UnzipAllFileWorker @AssistedInject constructor(
         }
     }
 
-    private fun createNotification(
-        titleString: String, detailedText: String, shortCritical: String, progress: Int, max: Int
-    ): NotificationCompat.Builder {
-        val notificationBuilder =
-            NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-                .setContentTitle(titleString)
-                .setContentText(detailedText)
-                .setAutoCancel(false)
-                .setSmallIcon(R.drawable.ic_splash_cloud_logo)
-                .setOnlyAlertOnce(true)
-                .setShortCriticalText(shortCritical)
-                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                .setStyle(
-                    NotificationCompat.ProgressStyle()
-                        .setProgress(((progress.toFloat() / max) * 100).toInt())
-                        .setProgressIndeterminate(progress == 0)
-                )
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-
-        if (Build.VERSION.SDK_INT >= 35) {
-            notificationBuilder.setOngoing(true)
-            notificationBuilder.setRequestPromotedOngoing(true)
-        }
-
-        notificationBuilder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        return notificationBuilder
-    }
-
-    private fun createForegroundInfo(
-        detailedText: String,
-        progress: Int,
-        max: Int
-    ): ForegroundInfo {
-        val build =
-            createNotification("解压中", detailedText, "初始化", progress, max)
-                .setContentIntent(getJumpPendingIntent("0"))
-                .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            return ForegroundInfo(
-                NOTIFICATION_ID, build, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        }
-        return ForegroundInfo(NOTIFICATION_ID, build)
-    }
-
-    private fun showCompletionNotification(
-        success: Boolean, message: String, info: String, cid: String
-    ) {
-        val channel = NotificationChannel(
-            "unzip_completion_channel", "文件在线解压结果", NotificationManager.IMPORTANCE_HIGH
-        )
-        notificationManager.createNotificationChannel(channel)
-
-        val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            action = Intent.ACTION_VIEW
-        }
-
-        if (!success) {
-            intent.data = "nap511://detail/unzipError?param=$info".toUri()
-            intent.putExtra("message", info)
-        } else {
-            intent.data = "nap511://detail/jump?param=$cid".toUri()
-            intent.putExtra("cid", cid)
-        }
-
-        val pendingIntent = PendingIntent.getActivity(
-            applicationContext,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notificationBuilder =
-            NotificationCompat.Builder(applicationContext, "unzip_completion_channel")
-                .setContentTitle(if (success) "解压完成" else "解压失败")
-                .setContentText(message)
-                .setSmallIcon(R.drawable.ic_splash_cloud_logo)
-                .setContentIntent(pendingIntent)
-                .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-
-        if (Build.VERSION.SDK_INT >= 35) {
-            notificationBuilder.setOngoing(true)
-            notificationBuilder.setRequestPromotedOngoing(true)
-        }
-
-        notificationManager.notify(
-            System.currentTimeMillis().toInt(), notificationBuilder.build()
-        )
-    }
 }

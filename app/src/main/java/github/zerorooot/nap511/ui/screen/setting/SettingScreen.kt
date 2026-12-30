@@ -148,6 +148,7 @@ fun SettingScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentLocation by viewModel.currentLocation.collectAsStateWithLifecycle()
+    val selectedCategoryIndex by viewModel.selectedCategoryIndex.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val toastProvider = LocalToastProvider.current
     var lastClick by remember { mutableStateOf(false) }
@@ -307,8 +308,8 @@ fun SettingScreen(
     if (isExpandedScreen) {
         AdaptiveSettingContent(
             uiState = uiState,
-            selectedCategoryIndex = viewModel.selectedCategoryIndex,
-            onSelectCategory = { index -> viewModel.selectedCategoryIndex = index },
+            selectedCategoryIndex = selectedCategoryIndex,
+            onSelectCategory = { index -> viewModel.selectCategory(index) },
             actions = actions
         )
     } else {
@@ -336,7 +337,6 @@ fun AdaptiveSettingContent(
 ) {
     // 1. 自适应分栏指令：计算当前视口是否支持双栏并排 (isDualPane)
     val directive = rememberListDetailDirective()
-//    val isDualPane = directive.isDualPane
 
     // 2. Nav3 返回栈：以分类列表作为起始页
     val backStack: NavBackStack<NavKey> = rememberNavBackStack(SettingNavKey.CategoryList)
@@ -373,10 +373,6 @@ fun AdaptiveSettingContent(
                     onDrawerClick = actions.onDrawerClick,
                     onSelectCategory = { index ->
                         onSelectCategory(index)
-                        // 单栏手机模式下，点击分类推入详情路由；双栏模式下仅切换选中索引
-//                        if (!isDualPane) {
-//                            backStack.add(SettingNavKey.CategoryDetail(index))
-//                        }
                     }
                 )
             }
@@ -500,16 +496,6 @@ private fun CategoryDetailPane(
         topBar = {
             BaseTopAppBar(
                 title = { Text(category.title) },
-//                navigationIcon = {
-//                    if (showBackButton) {
-//                        IconButton(onClick = onBack) {
-//                            Icon(
-//                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-//                                contentDescription = "返回"
-//                            )
-//                        }
-//                    }
-//                }
             )
         }
     ) { padding ->

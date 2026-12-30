@@ -1,26 +1,7 @@
 package github.zerorooot.nap511.data.model
 
 import android.os.Parcelable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FolderZip
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.SortByAlpha
-import androidx.compose.material.icons.filled.StarOutline
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.VideoFile
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.vector.ImageVector
 import com.google.gson.annotations.SerializedName
 import github.zerorooot.nap511.R
 import kotlinx.parcelize.Parcelize
@@ -28,18 +9,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
-enum class ForceOpenType(
-    val label: String,
-    val icon: ImageVector
-) {
-    VIDEO("视频", Icons.Default.VideoFile),
-    AUDIO("音频", Icons.Default.AudioFile),
-    IMAGE("图像", Icons.Default.Image),
-    TEXT("文本", Icons.Default.Description),
-    WEB("网页", Icons.Default.Language),
-    ARCHIVE("压缩", Icons.Default.FolderZip),
-    TORRENT("种子", Icons.AutoMirrored.Filled.InsertDriveFile)
-}
 
 @Immutable
 data class FilesBean(
@@ -126,19 +95,6 @@ enum class OrderType(
     // 本地自定义排序项
     VIDEO_DURATION(OrderEnum.videoDuration, "视频时长", isShow = true, isLocalOnly = true),
     STAR_FILE(OrderEnum.starFile, "标星文件", isShow = true, isLocalOnly = true);
-
-    val icon: ImageVector
-        get() = when (this) {
-            NAME -> Icons.Default.SortByAlpha
-            SIZE -> Icons.Default.Storage
-            TYPE -> Icons.Default.Category
-            UPDATE -> Icons.Default.AccessTime
-            CREATE -> Icons.Default.CalendarToday
-            OPEN -> Icons.Default.History
-            STAR -> Icons.Default.StarOutline
-            VIDEO_DURATION -> Icons.Outlined.Schedule
-            STAR_FILE -> Icons.Outlined.StarOutline
-        }
 
     companion object {
         fun fromRaw(raw: String): OrderType = entries.find { it.rawValue == raw } ?: NAME
@@ -276,17 +232,6 @@ data class FileInfo(
     @SerializedName("desc") val desc: String = "",
     @SerializedName("file_category") val fileCategory: String = "",
     val paths: List<PathsBean> = emptyList()
-)
-
-data class InfoSection(
-    val title: String,
-    val items: List<InfoItem>
-)
-
-data class InfoItem(
-    val label: String,
-    val value: String,
-    val customContent: (@Composable () -> Unit)? = null
 )
 
 data class PathsBean(

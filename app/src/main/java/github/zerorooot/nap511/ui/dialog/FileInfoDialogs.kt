@@ -31,8 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.model.FileInfo
-import github.zerorooot.nap511.data.model.InfoItem
-import github.zerorooot.nap511.data.model.InfoSection
+import github.zerorooot.nap511.ui.model.InfoItem
+import github.zerorooot.nap511.ui.model.InfoSection
 import github.zerorooot.nap511.data.model.PathsBean
 
 @Composable

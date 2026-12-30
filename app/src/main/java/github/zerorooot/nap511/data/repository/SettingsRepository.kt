@@ -1,5 +1,6 @@
 package github.zerorooot.nap511.data.repository
 
+import com.elvishew.xlog.XLog
 import javax.inject.Inject
 import javax.inject.Singleton
 import android.content.Context
@@ -96,13 +97,19 @@ class DataStoreSettingsRepository @Inject constructor(
     )
 
     init {
-        // 一次性搬运迁移：旧版明文敏感值重写为 Keystore 密文（幂等——迁移后密文命中即跳过）
+        // 一次性搬运迁移：旧版明文敏感值重写为 Keystore 密文（幂等——迁移后密文命中即跳过）。
+        // best-effort：Keystore 异常时记录并跳过（双读开关保证明文透传仍可用），
+        // 后台协程无异常处理器，不加守卫则任何加解密失败都会崩进程
         repositoryScope.launch {
-            ENCRYPTED_KEYS.forEach { key ->
-                val stored = getDataSuspend(key, "")
-                if (stored.isNotEmpty() && !keystoreCipher.isEncrypted(stored)) {
-                    saveData(key, stored)
+            runCatching {
+                ENCRYPTED_KEYS.forEach { key ->
+                    val stored = getDataSuspend(key, "")
+                    if (stored.isNotEmpty() && !keystoreCipher.isEncrypted(stored)) {
+                        saveData(key, stored)
+                    }
                 }
+            }.onFailure {
+                XLog.e("SettingsRepository: 敏感值迁移失败（明文透传不受影响）", it)
             }
         }
     }

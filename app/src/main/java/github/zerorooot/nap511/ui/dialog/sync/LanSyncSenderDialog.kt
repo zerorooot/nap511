@@ -67,6 +67,7 @@ import github.zerorooot.nap511.data.network.sync.LanIpUtil
 import github.zerorooot.nap511.data.network.sync.LanSyncCrypto
 import github.zerorooot.nap511.data.network.sync.LanSyncServerSession
 import github.zerorooot.nap511.data.model.sync.LanSyncType
+import github.zerorooot.nap511.data.model.sync.SyncRequestData
 import github.zerorooot.nap511.data.network.sync.NetworkIpInfo
 import github.zerorooot.nap511.util.qr.QrCodeUtil
 import kotlinx.coroutines.Dispatchers
@@ -127,8 +128,20 @@ fun LanSyncSenderDialog(
             expectedToken = tokenHex,
             keyBytes = keyBytes,
             payloadProvider = {
-                // 动态获取当前选定模式的明文 JSON
-                LanSyncCrypto.buildPayloadJson(syncType, currentState, gson)
+                // 动态获取当前选定模式的明文 JSON——调用方组装入参（data 层不再依赖 SettingUiState）
+                LanSyncCrypto.buildPayloadJson(
+                    SyncRequestData(
+                        syncType = syncType,
+                        cookie = currentState.cookie,
+                        uid = currentState.uid,
+                        configJson = if (syncType == LanSyncType.APP_CONFIG) {
+                            gson.toJson(currentState)
+                        } else {
+                            null
+                        },
+                    ),
+                    gson = gson
+                )
             },
             onCompleted = {
                 coroutineScope.launch(Dispatchers.Main) {

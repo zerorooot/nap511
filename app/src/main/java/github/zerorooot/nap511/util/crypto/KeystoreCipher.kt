@@ -28,7 +28,10 @@ open class KeystoreCipher @Inject constructor() {
     companion object {
         /** 密文标记：读取时据此区分加密密文与旧版明文（双读开关） */
         private const val MARKER = "enc1:"
-        private const val KEY_ALIAS = "nap511_sensitive_v1"
+        // v2：v1 key 未带 setRandomizedEncryptionRequired(false)（真机拒调用方 IV），
+    // getOrCreateKey 对已存在 key 直接返回不校验参数，故 bump alias 强制按新 spec 重建。
+    // 迁移从未成功完成 → 无 v1 密文存量，bump 无数据丢失；v1 key 孤儿化无害
+    private const val KEY_ALIAS = "nap511_sensitive_v2"
         private const val IV_LENGTH_BYTES = 12
         private const val TAG_LENGTH_BITS = 128
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -72,6 +75,11 @@ open class KeystoreCipher @Inject constructor() {
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
+            // AndroidKeyStore AES 默认 randomizedEncryptionRequired=true，此时 keystore2
+            // 拒绝 ENCRYPT_MODE 调用方传入的 IV（要求硬件 TRNG 自生成）——真机抛
+            // "Caller-provided IV not permitted"。显式关闭以允许调用方 IV；本实现 IV 由
+            // SecureRandom（CSPRNG）逐次生成，满足该 flag 对 IV 随机性的要求
+            .setRandomizedEncryptionRequired(false)
             .build()
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
             .apply { init(spec) }

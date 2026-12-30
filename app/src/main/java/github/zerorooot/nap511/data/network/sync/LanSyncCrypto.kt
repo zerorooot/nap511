@@ -2,7 +2,6 @@ package github.zerorooot.nap511.data.network.sync
 
 import android.net.Uri
 import com.google.gson.Gson
-import github.zerorooot.nap511.ui.model.SettingUiState
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -16,6 +15,7 @@ import github.zerorooot.nap511.data.model.sync.EncryptedResponse
 import github.zerorooot.nap511.data.model.sync.LanSyncType
 import github.zerorooot.nap511.data.model.sync.LanSyncUriInfo
 import github.zerorooot.nap511.data.model.sync.SyncPayload
+import github.zerorooot.nap511.data.model.sync.SyncRequestData
 
 /**
  * 局域网同步加解密与协议编解码工具类
@@ -110,30 +110,31 @@ object LanSyncCrypto {
     }
 
     /**
-     * 根据二选一模式组装待发送的明文 JSON 字符串
+     * 根据二选一模式组装待发送的明文 JSON 字符串。
+     * 入参 [SyncRequestData] 由调用方组装（configJson 序列化由调用方完成）——
+     * data 层不再依赖 ui.model.SettingUiState。
      */
     fun buildPayloadJson(
-        syncType: LanSyncType,
-        currentState: SettingUiState,
+        request: SyncRequestData,
         gson: Gson
     ): String {
-        val payload = when (syncType) {
+        val payload = when (request.syncType) {
             LanSyncType.ACCOUNT_CREDENTIAL -> {
                 // 模式 1：仅传输 Cookie 与 UID，不附带应用配置
                 SyncPayload(
-                    cookie = currentState.cookie.takeIf { it.isNotBlank() },
-                    uid = currentState.uid.takeIf { it.isNotBlank() },
+                    cookie = request.cookie.takeIf { it.isNotBlank() },
+                    uid = request.uid.takeIf { it.isNotBlank() },
                     configJson = null,
                     ts = System.currentTimeMillis()
                 )
             }
             LanSyncType.APP_CONFIG -> {
-                // 模式 2：完整同步 SettingUiState（保留 Cookie、UID 及全部功能配置项，不抹除凭证）
-                val fullConfigJson = gson.toJson(currentState)
+                // 模式 2：完整配置同步（保留 Cookie、UID 及全部功能配置项，不抹除凭证）；
+                // configJson 由调用方序列化传入
                 SyncPayload(
-                    cookie = currentState.cookie.takeIf { it.isNotBlank() },
-                    uid = currentState.uid.takeIf { it.isNotBlank() },
-                    configJson = fullConfigJson,
+                    cookie = request.cookie.takeIf { it.isNotBlank() },
+                    uid = request.uid.takeIf { it.isNotBlank() },
+                    configJson = request.configJson,
                     ts = System.currentTimeMillis()
                 )
             }

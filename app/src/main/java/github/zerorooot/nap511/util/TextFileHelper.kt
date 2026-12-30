@@ -3,7 +3,6 @@ package github.zerorooot.nap511.util
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.model.FileBean
 import github.zerorooot.nap511.data.repository.FileRepository
-import github.zerorooot.nap511.ui.model.MediaViewerStateHolder
 import github.zerorooot.nap511.util.TextFileHelper.DEFAULT_TXT_SIZE_KB
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -91,7 +90,7 @@ object TextFileHelper {
     }
 
     /**
-     * 安全拉取文件的原始字节流（支持优先读取/回写 [MediaViewerStateHolder] 内存缓存）
+     * 安全拉取文件的原始字节流（支持优先读取/回写 [ByteCacheHolder] 内存缓存）
      *
      * @param repository 115 仓库层实例
      * @param fileBean 目标文件
@@ -114,7 +113,7 @@ object TextFileHelper {
     suspend fun fetchBytes(
         repository: FileRepository,
         fileBean: FileBean,
-        cacheHolder: MediaViewerStateHolder? = null
+        cacheHolder: ByteCacheHolder? = null
     ): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
             // 1. 优先尝试从传入的状态仓瞬态缓存中复用

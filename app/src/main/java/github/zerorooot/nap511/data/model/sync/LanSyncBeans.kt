@@ -39,6 +39,19 @@ data class EncryptedResponse(
  * @param configJson SettingUiState 的完整序列化 JSON 字符串
  * @param ts 发送端生成载荷时的时间戳（毫秒），用于防重放与时效性校验
  */
+/**
+ * buildPayloadJson 入参：同步模式 + 其所需的凭证/配置字段。
+ * 调用方（UI 层）组装并传入序列化后的 configJson——data 层不再依赖 ui.model.SettingUiState。
+ */
+data class SyncRequestData(
+    val syncType: LanSyncType,
+    val cookie: String,
+    val uid: String,
+
+    /** APP_CONFIG 模式的完整配置 JSON（调用方 gson.toJson 序列化）；ACCOUNT_CREDENTIAL 模式传 null */
+    val configJson: String?,
+)
+
 data class SyncPayload(
     @SerializedName("cookie")
     val cookie: String? = null,

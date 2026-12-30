@@ -39,7 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.model.FileBean
-import github.zerorooot.nap511.data.model.ForceOpenType
+import github.zerorooot.nap511.ui.model.ForceOpenType
 import github.zerorooot.nap511.data.model.SubtitleItem
 import github.zerorooot.nap511.data.model.uniqueId
 import github.zerorooot.nap511.platform.LocalToastProvider
