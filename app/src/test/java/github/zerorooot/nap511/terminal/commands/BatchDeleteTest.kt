@@ -200,7 +200,7 @@ class BatchDeleteTest {
     }
 
     /**
-     * 6. 测试 RmCommand 跨目录删除时的自动目录分组处理与全局统一单行汇总回显（决策 5 & 15）
+     * 6. 测试 RmCommand 跨目录删除时的自动目录分组处理与全局统一单行汇总回显
      */
     @Test
     fun testRmCommandMultiDirectoryGrouping() = runBlocking {
@@ -245,7 +245,7 @@ class BatchDeleteTest {
     }
 
     /**
-     * 7. 测试 RmCommand 显式 -i 交互确认中用户部分确认、部分取消的批处理行为（决策 2 & 7）
+     * 7. 测试 RmCommand 显式 -i 交互确认中用户部分确认、部分取消的批处理行为
      */
     @Test
     fun testRmCommandInteractivePartialConfirm() = runBlocking {
@@ -349,7 +349,7 @@ class BatchDeleteTest {
     }
 
     /**
-     * 10. 测试 RmCommand 默认策略下的单次汇总确认与取消文案（决策 2）
+     * 10. 测试 RmCommand 默认策略下的单次汇总确认与取消文案
      */
     @Test
     fun testRmCommandDefaultSummaryConfirm() = runBlocking {
@@ -390,7 +390,7 @@ class BatchDeleteTest {
     }
 
     /**
-     * 11. 测试缺失 path 路径元数据时的 folderFids 拓扑剪枝防护（决策 11）
+     * 11. 测试缺失 path 路径元数据时的 folderFids 拓扑剪枝防护
      */
     @Test
     fun testPruneBatchItemsWithEmptyPathFolder() {
@@ -408,7 +408,7 @@ class BatchDeleteTest {
     }
 
     /**
-     * 12. 验证 BatchOpResult.state 与 isAllSuccess 契约向后兼容性（决策 13）
+     * 12. 验证 BatchOpResult.state 与 isAllSuccess 契约向后兼容性
      */
     @Test
     fun testBatchOpResultStateContract() {
@@ -423,7 +423,7 @@ class BatchDeleteTest {
     }
 
     /**
-     * 13. 验证分片批量删除中途抛出网络异常时的统计保全与部分成功回显（决策 12）
+     * 13. 验证分片批量删除中途抛出网络异常时的统计保全与部分成功回显
      */
     @Test
     fun testDeleteGroupChunkNetworkExceptionPartialSuccess() = runBlocking {

@@ -7,7 +7,7 @@ import androidx.compose.runtime.snapshots.Snapshot
  * 缩略图本地缓存路径账本（fileId → Coil 本地缓存绝对路径）。
  *
  * 由 ViewModel 在 Dispatchers.IO 上批量解析 [github.zerorooot.nap511.util.getCoilCacheUrl]
- * 后写入，UI 组合期只读表零磁盘 I/O（P0-1 性能优化，替代 FileThumbnail 组合期同步查盘）。
+ * 后写入，UI 组合期只读表零磁盘 I/O（性能优化，替代 FileThumbnail 组合期同步查盘）。
  *
  * 值语义：非空 = 本地物理缓存路径；空字符串 = 已解析但确认无缓存。
  *

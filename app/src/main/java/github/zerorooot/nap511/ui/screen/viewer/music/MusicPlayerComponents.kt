@@ -84,7 +84,7 @@ fun AlbumCover(
             val cacheKey = fileBean.fileId
             val context = LocalContext.current
             val imageLoader = context.imageLoader
-            // P0-1：本地缓存路径按曲目一次性在 IO 协程解析（produceState 键控 cacheKey），
+            // 本地缓存路径按曲目一次性在 IO 协程解析（produceState 键控 cacheKey），
             // 杜绝播放进度等高频重组期间反复执行同步磁盘 I/O；解析完成前回退远端 URL，Coil 照常命中自身缓存。
             val imageData by produceState(
                 initialValue = fileBean.photoThumb,

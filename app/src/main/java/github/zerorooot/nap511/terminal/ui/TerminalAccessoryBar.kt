@@ -321,7 +321,7 @@ private class RepeatingClickableNode(
     var onClick: () -> Unit,
     private val initialDelayMillis: Long,
     private val repeatIntervalMillis: Long
-    // 注：本版本 PointerInputModifierNode 并不继承 Modifier.Node（审计清单 5c 有误），
+    // 注：本版本 PointerInputModifierNode 并不继承 Modifier.Node，
     // 显式组合 Modifier.Node 以获取 coroutineScope / onReset / onDetach 生命周期
 ) : PointerInputModifierNode, Modifier.Node() {
 

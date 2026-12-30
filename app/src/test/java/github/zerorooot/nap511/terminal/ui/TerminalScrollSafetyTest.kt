@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * 终端吸底与滚动安全边界单元测试
- * 针对【关键机制 3 - safeScrollToBottom 防越界】与【关键机制 4B - autoScrollToBottom 跟随输出模式】建立自动化看护
+ * 针对【safeScrollToBottom 防越界】与【autoScrollToBottom 跟随输出模式】建立自动化看护
  */
 class TerminalScrollSafetyTest {
 

@@ -501,7 +501,7 @@ fun formatBytes(bytes: Long): String {
     )
 }
 
-// P2-9 修正：改用线程安全且不可变的 DateTimeFormatter，不再依赖「仅主线程调用」的注释约束
+// 改用线程安全且不可变的 DateTimeFormatter，不再依赖「仅主线程调用」的注释约束
 private val timestampFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
 // 工具函数：时间戳格式化

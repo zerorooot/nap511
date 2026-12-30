@@ -54,7 +54,7 @@ import github.zerorooot.nap511.util.copy
 import kotlinx.serialization.Serializable
 
 /**
- * 离线下载任务模块 Nav3 路由 Key 规范
+ * 离线下载任务模块路由 Key 规范
  */
 @Serializable
 sealed interface OfflineNavKey : NavKey {

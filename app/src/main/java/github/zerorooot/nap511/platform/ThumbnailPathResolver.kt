@@ -9,7 +9,7 @@ import javax.inject.Inject
 /**
  * 缩略图本地缓存路径批量解析抽象。
  *
- * ViewModel 经此抽象在 IO 协程上批量解析 Coil 本地缓存路径，实现组合期零磁盘 I/O（P0-1）；
+ * ViewModel 经此抽象在 IO 协程上批量解析 Coil 本地缓存路径，实现组合期零磁盘 I/O；
  * ViewModel 与 Coil 类型解耦，单测中以假件替换即可，无需 Android Context。
  */
 interface ThumbnailPathResolver {

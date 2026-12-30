@@ -400,7 +400,7 @@ private fun MusicCoverArea(
     contentModifier: Modifier,
     crossfadeLabel: String,
 ) {
-    // reduced-motion 兜底（R1 内联）：一次 remember 读动画标度，标度=0 退化为静态切换。
+    // reduced-motion 兜底：一次 remember 读动画标度，标度=0 退化为静态切换。
     // 库动画（LoadingIndicator/IconButton morph）不受此标度控——简报已记为已文档化限制。
     val context = LocalContext.current
     val animationScale = remember {
