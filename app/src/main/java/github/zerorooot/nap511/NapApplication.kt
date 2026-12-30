@@ -120,6 +120,8 @@ class NapApplication : Application(), ImageLoaderFactory, Configuration.Provider
                 )
 
                 FileCacheManager.saveRequestCache = settings.saveRequestCache
+            }.onFailure {
+                XLog.w("NapApplication: 会话凭证预初始化失败，保持默认空凭证放行门控")
             }
             _sessionReady.value = true
         }

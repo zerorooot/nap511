@@ -20,7 +20,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewConfiguration
+import com.elvishew.xlog.XLog
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureType
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
@@ -29,6 +31,10 @@ import kotlin.math.abs
 
 /** 亮度 WM 写入节流间隔：60Hz 拖拽逐帧写 window.attributes 即 ~60 次 WM 提交/秒 */
 private const val BRIGHTNESS_WRITE_INTERVAL_MS = 80L
+
+/** 双击位移容差下限（dp）：大平板上手指标称漂移常越过 touchSlop，双击被判「过远」而失效；
+ *  双击的距离判定单独放宽到「touchSlop 与此值取大」。单击 / 音量 / 亮度拖拽仍用原 slop，不受影响。 */
+private const val DOUBLE_TAP_MIN_DIST_DP = 32f
 
 /**
  * 视频区「横滑 seek + 纵滑音量/亮度 + tap/双击」**单层**手势。
@@ -89,13 +95,19 @@ internal fun Modifier.videoGestures(
     val currentOnLevelUpdate by rememberUpdatedState(onLevelUpdate)
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
+    // 屏幕密度：双击位移容差 dp→px 用。密度不随旋转/分屏变化，捕获安全（区别于窗口宽等组合期快照）。
+    val density = LocalDensity.current.density
 
     pointerInput(controller, scaleFactor, volumeScaleFactor, brightnessScaleFactor) {
         val slop = viewConfiguration.touchSlop
         val tapTimeout = viewConfiguration.doubleTapTimeoutMillis
+        // 双击位移容差：touchSlop 与 32dp 取大。仅放宽双击的距离判定；单击/音量/亮度拖拽的 slop 不变。
+        val doubleTapTolerance = maxOf(slop, DOUBLE_TAP_MIN_DIST_DP * density)
 
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            // 诊断：手势起点时间戳，供第二下到达耗时 / 超时判定计算 elapsed
+            val gestureStartMs = SystemClock.uptimeMillis()
             var dragStarted = false
             var baseMs = 0L
             var targetMs = 0L
@@ -113,6 +125,7 @@ internal fun Modifier.videoGestures(
                     val dx0 = abs(change.position.x - down.position.x)
                     val dy0 = abs(change.position.y - down.position.y)
                     if (dy0 > slop && dy0 > dx0) {
+                        XLog.d("VideoGestures: tap 被误判为纵向(亮度/音量) dy0=$dy0 dx0=$dx0 slop=$slop elapsed=${SystemClock.uptimeMillis() - gestureStartMs}ms")
                         // ---- 纵向会话：左半屏 = 亮度、右半屏 = 音量（与库分区语义一致）----
                         // 算法移植自库 GSYGestureModifier（volumeAfterDrag /
                         // GSYVideoControlView.onBrightnessSlide），差异仅在 drag 位移先乘系数。
@@ -207,6 +220,7 @@ internal fun Modifier.videoGestures(
                         return@awaitEachGesture
                     }
                     if (dx0 < slop) continue
+                    XLog.d("VideoGestures: tap 被误判为横向 seek 拖拽 dx0=$dx0 slop=$slop elapsed=${SystemClock.uptimeMillis() - gestureStartMs}ms")
                     dragStarted = true
                     baseMs = controller.snapshot.value.currentPosition
                     targetMs = baseMs
@@ -226,19 +240,31 @@ internal fun Modifier.videoGestures(
             }
 
             // ---- 阶段二：tap / 双击 ----
-            // 三种情况都回落单击：① 双击窗口超时；② 第二次 down 位移超 slop；③ 其 up 被消费/越界。
+            // 三种情况都回落单击：① 双击窗口超时；② 第二次 down 位移超双击容差；③ 其 up 被消费/越界。
             // withTimeoutOrNull 对这三者都返回 null（内部提前 return@withTimeoutOrNull 同样是 null），
             // 与「超时走单击」语义一致，故统一在 null 分支触发 onTap —— 此巧合是有意的，勿改。
+            // 诊断：secondDownSeen 区分「第二下根本没来（超时）」与「来了但位移超阈（过远）」
+            var secondDownSeen = false
+            XLog.d("VideoGestures: 进入双击窗口，等待第二下 (timeout=${tapTimeout}ms)")
             val isDouble = withTimeoutOrNull(tapTimeout) {
                 val second = awaitFirstDown(requireUnconsumed = false)
-                if ((second.position - down.position).getDistance() >= slop) null
-                else {
+                secondDownSeen = true
+                val dist = (second.position - down.position).getDistance()
+                val elapsed = SystemClock.uptimeMillis() - gestureStartMs
+                if (dist >= doubleTapTolerance) {
+                    XLog.d("VideoGestures: 第二下已到达但过远 dist=$dist>=$doubleTapTolerance elapsed=${elapsed}ms → 单击")
+                    null
+                } else {
+                    XLog.d("VideoGestures: 双击确认 off.x=${second.position.x} width=${size.width} elapsed=${elapsed}ms")
                     // 宽度取本层当前值（PointerInputScope.size）：分区不得依赖组合期快照
                     currentOnDoubleTap(second.position, size.width.toFloat())
                     true
                 }
             }
-            if (isDouble != true) currentOnTap()
+            if (isDouble != true) {
+                if (!secondDownSeen) XLog.d("VideoGestures: 双击超时(${tapTimeout}ms)——第二下始终未到 → 单击(onTap)")
+                currentOnTap()
+            }
         }
     }
 }

@@ -178,12 +178,11 @@ class VideoPreviewController(
     }
 
     companion object {
-        /** 拖动防抖窗口：连续拖动时每 120ms 最多发起一次抽帧请求 */
-        private const val DEBOUNCE_MS = 120L
+        /** 拖动防抖窗口：连续拖动需停顿 ≥800ms 才发起抽帧——大幅压低拖动期请求量以规避 115 风控（验证码），停顿处仍保留稀疏实时预览 */
+        private const val DEBOUNCE_MS = 800L
 
-        /** 缓存粒度：同一 5 秒区间内复用同一帧。预览图仅 160dp 宽，5s 粒度肉眼无差，
-         * 抽帧次数比 2s 粒度降约 60% */
-        private const val FRAME_GRANULARITY_MS = 5000L
+        /** 缓存粒度：同一 8 秒区间复用同一帧。预览图仅 160dp 宽，放宽粒度提高缓存命中、减少唯一抽帧位置（降请求量规避风控） */
+        private const val FRAME_GRANULARITY_MS = 8000L
 
         /** seek 预览帧字节预算≈堆上限 4%（降采样后单帧 ~230KB，256MB 堆下预算 ~10MB） */
         private fun previewFrameByteBudget(): Int =

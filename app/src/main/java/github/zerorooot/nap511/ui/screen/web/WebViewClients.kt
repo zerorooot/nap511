@@ -14,7 +14,7 @@ import com.acsbendi.requestinspectorwebview.WebViewRequest
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.data.network.client.NetworkClient
 import github.zerorooot.nap511.data.network.client.UserSessionManager
-import github.zerorooot.nap511.platform.AndroidToastProvider
+import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.util.ConfigKeyUtil
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -63,7 +63,7 @@ private val logKeywords = listOf(
     "files", "task", "ajax", "dialog"
 )
 
-fun webViewClient(onUrl: (String) -> Unit): WebViewClient {
+fun webViewClient(toastProvider: ToastProvider, onUrl: (String) -> Unit): WebViewClient {
     return object : WebViewClient() {
         override fun shouldInterceptRequest(
             view: WebView, request: WebResourceRequest
@@ -128,7 +128,7 @@ fun webViewClient(onUrl: (String) -> Unit): WebViewClient {
             super.onReceivedError(view, request, error)
             XLog.e("WebView Error: ${error?.description} (code: ${error?.errorCode}) for URL: ${request?.url}")
             if (request?.isForMainFrame == true) {
-                view?.context?.let { AndroidToastProvider(it).showToast("网页加载错误: ${error?.description}") }
+                toastProvider.showToast("网页加载错误: ${error?.description}")
             }
         }
 
@@ -199,6 +199,7 @@ fun loginWebViewClient(
 
 fun captchaWebViewClient(
     webView: WebView,
+    toastProvider: ToastProvider,
     handleOfflineTask: (() -> Unit)? = null,
     nav: (Boolean) -> Unit,
 ): WebViewClient {
@@ -210,13 +211,13 @@ fun captchaWebViewClient(
             if ("https://webapi.115.com/user/captcha" == webViewRequest.url) {
                 if (check("https://webapi.115.com/user/captcha", webViewRequest, nav)) {
                     handleOfflineTask?.invoke()
-                    AndroidToastProvider(view.context).showToast("验证账号成功，重新添加链接中")
+                    toastProvider.showToast("验证账号成功，重新添加链接中")
                 }
             }
             //视频验证
             if ("https://115vod.com/webapi/user/captcha" == webViewRequest.url) {
                 if (check("https://115vod.com/webapi/user/captcha", webViewRequest, nav)) {
-                    AndroidToastProvider(view.context).showToast("视频验证成功~")
+                    toastProvider.showToast("视频验证成功~")
                 }
             }
             return super.shouldInterceptRequest(view, webViewRequest)

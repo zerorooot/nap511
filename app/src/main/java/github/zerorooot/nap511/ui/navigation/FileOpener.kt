@@ -16,7 +16,6 @@ import github.zerorooot.nap511.data.model.VideoInfoBean
 import github.zerorooot.nap511.data.model.isNeedCaptcha
 import github.zerorooot.nap511.data.model.isPlayableVideo
 import github.zerorooot.nap511.data.repository.FileRepository
-import github.zerorooot.nap511.platform.AndroidToastProvider
 import github.zerorooot.nap511.platform.ExternalPlayerLauncher
 import github.zerorooot.nap511.platform.ExternalUrlResult
 import github.zerorooot.nap511.platform.ToastProvider
@@ -136,7 +135,7 @@ class FileOpener(
     private val onOpenFolder: ((String) -> Unit)? = null,
     private val onNavigate: (Route) -> Unit,
     private val onLaunchVideoIntent: ((Intent) -> Unit),
-    private val toastProvider: ToastProvider = AndroidToastProvider(context),
+    private val toastProvider: ToastProvider,
 ) {
 
     /**

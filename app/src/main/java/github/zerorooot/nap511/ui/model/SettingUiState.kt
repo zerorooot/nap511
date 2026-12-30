@@ -52,7 +52,7 @@ data class SettingUiState(
     @SerializedName(ConfigKeyUtil.AUTO_JUMP_RETRY) val autoJumpRetry: Boolean = true,
 
     /** 是否开启视频进度预览（拖动进度条时从播放地址实时抽帧悬浮显示目标画面；消耗少量流量，可按需关闭） */
-    @SerializedName(ConfigKeyUtil.VIDEO_SEEK_PREVIEW) val videoSeekPreview: Boolean = true,
+    @SerializedName(ConfigKeyUtil.VIDEO_SEEK_PREVIEW) val videoSeekPreview: Boolean = false, // 默认关闭：seek 预览逐帧拉取易触发 115 风控，改为按需开启
 
     /** 视频页是否使用 Compose 新版控制页（默认开；下次打开视频页生效） */
     @SerializedName(ConfigKeyUtil.VIDEO_USE_COMPOSE) val videoUseCompose: Boolean = true,

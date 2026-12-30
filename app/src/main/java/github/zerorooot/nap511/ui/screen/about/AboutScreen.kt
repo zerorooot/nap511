@@ -233,7 +233,7 @@ fun AboutScreen(
                     showDivider = true,
                     onClick = {
                         XLog.i("用户点击检查更新")
-                        openExternalUrl(context, AboutConstants.GITHUB_RELEASES_URL)
+                        openExternalUrl(context, AboutConstants.GITHUB_RELEASES_URL, toastProvider)
                     }
                 )
                 AboutItem(
@@ -242,7 +242,7 @@ fun AboutScreen(
                     icon = Icons.AutoMirrored.Default.Article,
                     onClick = {
                         XLog.i("用户点击查看更新记录")
-                        openExternalUrl(context, AboutConstants.GITHUB_COMMITS_URL)
+                        openExternalUrl(context, AboutConstants.GITHUB_COMMITS_URL, toastProvider)
                     }
                 )
             }
@@ -256,7 +256,7 @@ fun AboutScreen(
                     showDivider = true,
                     onClick = {
                         XLog.i("用户点击访问开源主页")
-                        openExternalUrl(context, AboutConstants.GITHUB_REPO_URL)
+                        openExternalUrl(context, AboutConstants.GITHUB_REPO_URL, toastProvider)
                     }
                 )
                 AboutItem(
@@ -265,7 +265,7 @@ fun AboutScreen(
                     icon = Icons.Default.BugReport,
                     onClick = {
                         XLog.i("用户点击问题反馈")
-                        openExternalUrl(context, AboutConstants.GITHUB_ISSUES_URL)
+                        openExternalUrl(context, AboutConstants.GITHUB_ISSUES_URL, toastProvider)
                     }
                 )
             }

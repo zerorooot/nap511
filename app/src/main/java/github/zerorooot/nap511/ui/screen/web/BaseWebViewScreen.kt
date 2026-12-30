@@ -44,6 +44,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.BuildConfig
 import github.zerorooot.nap511.data.network.client.UserSessionManager
+import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.util.ConfigKeyUtil
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -242,6 +243,7 @@ fun WebViewScreen(
     onClick: () -> Unit
 ) {
     var isReady by remember { mutableStateOf(false) }
+    val toastProvider = LocalToastProvider.current
     val initialUrl = "https://115.com/storage/allfiles?cid=0&mode=wangpan"
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     // 用于驱动 Compose UI 实时响应当前 URL 的状态
@@ -275,7 +277,7 @@ fun WebViewScreen(
         BaseWebViewScreen(
             topAppBarActionButtonOnClick = onClick, webViewClient = {
                 webViewRef = it
-                webViewClient { u ->
+                webViewClient(toastProvider) { u ->
                     currentUrl = u
                 }
             }, loadUrl = initialUrl

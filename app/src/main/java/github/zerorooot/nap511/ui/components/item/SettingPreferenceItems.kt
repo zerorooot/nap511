@@ -332,7 +332,7 @@ fun LazyListScope.mediaPlaybackPreferenceItems(
         },
         SettingEntry(
             "视频进度预览",
-            "拖动进度条时从播放地址实时抽帧，悬浮显示目标位置的画面缩略图；会额外消耗少量流量，移动数据下可按需关闭"
+            "拖动进度条时从播放地址实时抽帧，悬浮显示目标位置的画面缩略图；会额外消耗少量流量。频繁拖动可能触发 115 安全验证（验证码），建议按需开启"
         ) { title, summary ->
             SwitchPreferenceItem(
                 title = title,

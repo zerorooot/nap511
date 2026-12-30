@@ -5,7 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.elvishew.xlog.XLog
 import dagger.hilt.android.lifecycle.HiltViewModel
-import github.zerorooot.nap511.platform.AndroidToastProvider
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.screen.log.LogEntry
 import github.zerorooot.nap511.ui.screen.log.LogLevel
@@ -47,7 +46,7 @@ class LogViewModel(
     application: Application,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val autoStartWatcher: Boolean = true,
-    private val toastProvider: ToastProvider = AndroidToastProvider(application),
+    private val toastProvider: ToastProvider,
 ) : AndroidViewModel(application) {
     @Inject
     constructor(

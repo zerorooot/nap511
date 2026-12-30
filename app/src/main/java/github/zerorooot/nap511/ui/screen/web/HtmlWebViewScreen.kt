@@ -40,7 +40,8 @@ import github.zerorooot.nap511.ui.components.bar.BaseTopAppBar
 import github.zerorooot.nap511.ui.components.common.HtmlWebViewTopBarDropdownMenu
 import github.zerorooot.nap511.ui.components.common.MenuItemAction
 import github.zerorooot.nap511.ui.components.bar.TopAppBarSearch
-import github.zerorooot.nap511.platform.AndroidToastProvider
+import github.zerorooot.nap511.platform.LocalToastProvider
+import github.zerorooot.nap511.platform.ToastProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.charset.Charset
@@ -54,6 +55,7 @@ fun HtmlWebViewScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val toastProvider = LocalToastProvider.current
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
 
@@ -158,6 +160,7 @@ fun HtmlWebViewScreen(
                                     MenuItemAction.SEARCH_IN_PAGE -> isSearchOpen = true
                                     MenuItemAction.SHARE_LINK -> shareLink(
                                         context,
+                                        toastProvider,
                                         webViewInstance?.url ?: htmlContent.orEmpty(),
                                         title
                                     )
@@ -262,11 +265,11 @@ fun HtmlWebViewScreen(
 /** 全文分享字符上限：512k 字符 ≈ 1MB UTF-16 载荷，超此经 Binder 事务有溢出风险 */
 private const val MAX_SHARE_TEXT_CHARS = 512 * 1024
 
-private fun shareLink(context: Context, content: String, title: String) {
+private fun shareLink(context: Context, toastProvider: ToastProvider, content: String, title: String) {
     // 分享限长：MB 级文本整份放入 EXTRA_TEXT 走 Binder 事务有 TransactionTooLargeException
     // 风险，超限时不分享全文，提示后中止
     if (content.length > MAX_SHARE_TEXT_CHARS) {
-        AndroidToastProvider(context).showToast("内容超过 1MB，不支持全文分享")
+        toastProvider.showToast("内容超过 1MB，不支持全文分享")
         return
     }
     runCatching {

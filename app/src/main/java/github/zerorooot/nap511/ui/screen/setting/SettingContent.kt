@@ -1,8 +1,8 @@
 package github.zerorooot.nap511.ui.screen.setting
 
 import androidx.activity.compose.BackHandler
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.milliseconds
+// import kotlinx.coroutines.delay // 防抖已停用，见 filterQuery 处说明
+// import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,7 +61,8 @@ fun SettingContent(
     // ---- 搜索状态（纯 UI，本地保存）----
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    // 防抖后的过滤查询：输入框直显 searchQuery，过滤消费 filterQuery。
+    // 过滤查询：输入框直显 searchQuery，过滤消费 filterQuery。
+    // 已取消防抖（中文 IME 组合期无需等待），filterQuery 实时跟随 trim 后的 searchQuery。
     // 以 trim 后的 searchQuery 初始化：旋转/进程恢复后无「先显示全量再过滤」的
     // 闪烁窗口，且恢复态首帧即为 trim 后过滤
     var filterQuery by remember { mutableStateOf(searchQuery.trim()) }
@@ -78,15 +79,14 @@ fun SettingContent(
         searchQuery = ""
     }
 
-    // 防抖：清空立即生效（不等待）；输入停顿 250ms 后过滤，query 预 trim
-    /** 搜索过滤防抖时长：输入停顿后过滤，缓解中文 IME 组合期闪现空态 */
+    // 实时过滤：清空立即生效，非空时直接以 trim 后的 query 过滤。
+    // 原 250ms 防抖（用于缓解中文 IME 组合期闪现空态）经评估无必要，
+    // 已注释停用，避免中文输入组合期的额外过滤延迟
     LaunchedEffect(searchQuery) {
         filterQuery = if (searchQuery.isBlank()) {
             ""
         } else {
-            // 恢复 250ms 防抖（曾被注释失效致文档与实现不一致）：输入停顿后过滤，
-            // 缓解中文 IME 组合期闪现空态
-            delay(250L.milliseconds)
+            // delay(250L.milliseconds) // 防抖停用：中文 IME 组合期无需防抖
             searchQuery.trim()
         }
     }
@@ -123,7 +123,7 @@ fun SettingContent(
         onDispose {
             // 搜索栏打开期间（含 query 为空）一律不保存滚动位置：
             // 既避免以过滤后/零位覆盖正常位置的记录，也堵住
-            // 「防抖窗口内离开→返回→清空→再离开」的污染路径（强化守卫）
+            // 清空后再离开的污染路径（防抖已停用，守卫保留）
             if (searchQuery.isBlank() && !isSearchOpen) {
                 onSaveScrollPosition(
                     listState.firstVisibleItemIndex,
@@ -149,9 +149,9 @@ fun SettingContent(
                 placeholderText = "搜索设置项...",
                 focusRequester = focusRequester
             )
-            // 展开后自动聚焦；runCatching 防御节点未 attach 的极端时序。
+            // 展开后自动聚焦；requestFocus 未 attach 时返回 false、不抛异常，无需 runCatching 兜底。
             // 搜索态下旋转会重新聚焦并弹键盘，与日志页既有行为一致
-            LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+            LaunchedEffect(Unit) { focusRequester.requestFocus() }
         } else {
             TopAppBar(
                 windowInsets = TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top),

@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.elvishew.xlog.XLog
 import com.shuyu.gsyvideoplayer.GSYVideoManager
 import com.shuyu.gsyvideoplayer.compose.native_.GSYGestureUpdate
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSurface
@@ -165,6 +166,14 @@ fun VideoScreen(
     var interactionTick by remember { mutableIntStateOf(0) }
     var gestureToast by remember { mutableStateOf<GSYGestureUpdate?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // 诊断：视频糊因排查——打印解码器实际分辨率 + 当前生效 URL + 窗口宽(px)。
+    // 判读：decoded 低于片源 → 源/轨道太低；decoded 等于片源却仍糊、且 decoded < windowWidthPx → TextureView 放大软化。
+    LaunchedEffect(snap.videoWidth, snap.videoHeight, currentUrl) {
+        if (snap.videoWidth > 0 && snap.videoHeight > 0) {
+            XLog.d("VideoBlurDiag: decoded=${snap.videoWidth}x${snap.videoHeight} windowWidthPx=$windowWidthPx url=$currentUrl")
+        }
+    }
     // ActionRow 顶边（根坐标 px）：由控制层 onLayoutRectChanged（节流）上报，
     // 作为 Snackbar 的锚点（Compose 等价于旧 VideoActivity 的 snackbar.anchorView）；
     // 控制层卸载时不会回调 null，由消费处按控制层可见性自行判活
@@ -215,20 +224,20 @@ fun VideoScreen(
     // 字幕 bridge + core（新页 bridge 经 withHost 转发；反射桥字体/加粗见 applySubtitleStyleCompat）
     val subtitleBridge = remember(controller) {
         object : SubtitlePlayerBridge {
-            override fun applySource(s: com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleSource) {
-                controller.withHost { it.setSubtitleSource(s) }
+            override fun applySource(source: com.shuyu.gsyvideoplayer.subtitle.GSYSubtitleSource) {
+                controller.withHost { it.setSubtitleSource(source) }
             }
 
-            override fun setEnabled(e: Boolean) {
-                controller.withHost { it.setSubtitleEnabled(e) }
+            override fun setEnabled(enabled: Boolean) {
+                controller.withHost { it.setSubtitleEnabled(enabled) }
             }
 
             override fun setOffsetMs(ms: Long) {
                 controller.withHost { it.setSubtitleOffsetMs(ms) }
             }
 
-            override fun applyStyle(st: SubtitleStyleBean) {
-                controller.withHost { applySubtitleStyleCompat(it, st) }
+            override fun applyStyle(style: SubtitleStyleBean) {
+                controller.withHost { applySubtitleStyleCompat(it, style) }
             }
         }
     }

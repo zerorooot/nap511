@@ -54,8 +54,8 @@ data class VideoAttributeBean(
     val automaticSubtitle: Boolean = false,
     /** 循环模式（播完暂停 / 自动连播 / 列表循环 / 单集循环），随 Intent 快照下发，播放中改变设置不影响当前播放 */
     val videoRepeatMode: String = ConfigKeyUtil.REPEAT_MODE_NONE,
-    /** 是否开启 Seek 进度预览（随 Intent 快照下发，播放中改变设置不影响当前播放，下次打开生效） */
-    val seekPreview: Boolean = true,
+    /** 是否开启 Seek 进度预览（随 Intent 快照下发，播放中改变设置不影响当前播放，下次打开生效）；默认关闭以规避 115 风控 */
+    val seekPreview: Boolean = false,
     /** 退到桌面自动进入画中画（随 Intent 快照下发，仅 Compose 视频页消费，下次打开生效） */
     val pipAuto: Boolean = false,
     /** 主题颜色模式（随 Intent 快照下发，与设置「主题颜色模式」同口径；播放中改设置不影响当前播放页） */

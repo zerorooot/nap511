@@ -3,6 +3,7 @@ package github.zerorooot.nap511.util.crypto
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.elvishew.xlog.XLog
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.security.KeyStore
@@ -48,13 +49,18 @@ open class KeystoreCipher @Inject constructor() {
      * 非敏感键调用方自行透传。
      */
     open fun readSensitive(stored: String): String {
-        if (!isEncrypted(stored)) return stored
+        if (!isEncrypted(stored)) {
+            XLog.d("KeystoreCipher: 旧版明文透传（无 MARKER 未加密存量）")
+            return stored
+        }
         val raw = Base64.decode(stored.removePrefix(MARKER), Base64.NO_WRAP)
         val iv = raw.copyOfRange(0, IV_LENGTH_BYTES)
         val ciphertext = raw.copyOfRange(IV_LENGTH_BYTES, raw.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(TAG_LENGTH_BITS, iv))
-        return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        val plain = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        XLog.d("KeystoreCipher: 解密成功（密文 ${raw.size}B）")
+        return plain
     }
 
     private fun encryptWithKeystore(plaintext: String): String {
@@ -62,12 +68,16 @@ open class KeystoreCipher @Inject constructor() {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(TAG_LENGTH_BITS, iv))
         val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+        XLog.d("KeystoreCipher: 加密成功（明文 ${plaintext.length} 字符）")
         return MARKER + Base64.encodeToString(iv + ciphertext, Base64.NO_WRAP)
     }
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let {
+            XLog.d("KeystoreCipher: 复用已有密钥 alias=$KEY_ALIAS")
+            return it
+        }
         val spec = KeyGenParameterSpec.Builder(
             KEY_ALIAS,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
@@ -81,8 +91,10 @@ open class KeystoreCipher @Inject constructor() {
             // SecureRandom（CSPRNG）逐次生成，满足该 flag 对 IV 随机性的要求
             .setRandomizedEncryptionRequired(false)
             .build()
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val key = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
             .apply { init(spec) }
             .generateKey()
+        XLog.d("KeystoreCipher: 新建密钥 alias=$KEY_ALIAS（AES-256-GCM，randomizedEncryptionRequired=false）")
+        return key
     }
 }

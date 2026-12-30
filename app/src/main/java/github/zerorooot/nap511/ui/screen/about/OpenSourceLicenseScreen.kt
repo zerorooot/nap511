@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import github.zerorooot.nap511.platform.LocalToastProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +57,7 @@ fun OpenSourceLicenseScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val toastProvider = LocalToastProvider.current
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -137,7 +139,7 @@ fun OpenSourceLicenseScreen(
                         FilledTonalButton(
                             onClick = {
                                 XLog.i("用户从开源许可页面点击访问 nap511 项目主页")
-                                openExternalUrl(context, AboutConstants.GITHUB_REPO_URL)
+                                openExternalUrl(context, AboutConstants.GITHUB_REPO_URL, toastProvider)
                             },
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.align(Alignment.End)
@@ -177,7 +179,7 @@ fun OpenSourceLicenseScreen(
                     library = library,
                     onOpenUrl = { url ->
                         XLog.i("用户点击查看开源库主页: ${library.name} -> $url")
-                        openExternalUrl(context, url)
+                        openExternalUrl(context, url, toastProvider)
                     }
                 )
             }

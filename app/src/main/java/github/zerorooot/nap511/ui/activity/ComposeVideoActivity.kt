@@ -117,6 +117,7 @@ class ComposeVideoActivity : ComponentActivity() {
 
         launchVideoParams =
             sharedGson.fromJson(VideoLaunchExtras.readParams(intent), LaunchVideoParams::class.java)
+        XLog.w("ComposeVideoActivity: Compose 栈启动，categoryId=${launchVideoParams.categoryId}，视频数=${launchVideoParams.videoList.size}，直链模式=${launchVideoParams.videoAttribute.videoLinkMode}")
         viewModel.initParams(launchVideoParams)
         // GSY Exo 内核与全局拦截监听单点延迟初始化（幂等，本页为播放路径之一）
         ExoPlayerInitializer.init()

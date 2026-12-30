@@ -488,19 +488,21 @@ class FileViewModel @Inject constructor(
         }
     }
 
-    override fun refresh(forceCache: Boolean) {
-        queryJob?.cancel()
-        cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
+    override fun refresh(forceCache: Boolean) = launchRefresh {
         // refresh 纳入句柄管控（navigateTo/back 可取消），消除「刷新在途+进目录」覆写竞态
-        refreshJob?.cancel()
-        refreshJob = viewModelScope.launch { browserModule.refresh(forceCache) }
+        browserModule.refresh(forceCache)
     }
 
-    override fun refresh(cid: String, forceCache: Boolean) {
+    override fun refresh(cid: String, forceCache: Boolean) = launchRefresh {
+        browserModule.refresh(cid, forceCache)
+    }
+
+    /** refresh 两个重载共享的取消与句柄管控：取消在途查询/弹窗拉取/旧刷新，再启动新刷新 */
+    private fun launchRefresh(block: suspend () -> Unit) {
         queryJob?.cancel()
         cancelDialogFetch() // 取消在途弹窗拉取（压缩包/种子/文件信息），防迟到弹窗；真正在途时提醒「加载已取消」
-        refreshJob?.cancel() 
-        refreshJob = viewModelScope.launch { browserModule.refresh(cid, forceCache) }
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch { block() }
     }
 
     fun loadMoreFiles() = viewModelScope.launch { browserModule.loadMoreFiles() }

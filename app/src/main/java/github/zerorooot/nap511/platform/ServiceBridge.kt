@@ -132,7 +132,7 @@ interface BackgroundScheduler {
 
 class AndroidBackgroundScheduler(
     private val context: Context,
-    private val toastProvider: ToastProvider = AndroidToastProvider(context)
+    private val toastProvider: ToastProvider
 ) : BackgroundScheduler {
     override suspend fun handleOfflineTask(currentOfflineTaskRaw: String, forceRecreate: Boolean) {
         val workManager = WorkManager.getInstance(context)

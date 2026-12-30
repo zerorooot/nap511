@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.elvishew.xlog.XLog
-import github.zerorooot.nap511.platform.AndroidToastProvider
 import github.zerorooot.nap511.platform.ToastProvider
 import androidx.core.net.toUri
 import java.time.Year
@@ -52,7 +51,7 @@ data class DisclaimerClause(
 fun openExternalUrl(
     context: Context,
     url: String,
-    toastProvider: ToastProvider = AndroidToastProvider(context)
+    toastProvider: ToastProvider
 ) {
     try {
         XLog.i("准备打开外部链接: $url")

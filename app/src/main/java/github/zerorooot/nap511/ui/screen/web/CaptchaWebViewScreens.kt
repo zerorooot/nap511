@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import android.webkit.CookieManager
 import github.zerorooot.nap511.data.network.client.UserSessionManager
+import github.zerorooot.nap511.platform.LocalToastProvider
 
 @Composable
 fun LoginWebViewScreen(
@@ -23,6 +24,7 @@ fun LoginWebViewScreen(
 fun CaptchaWebViewScreen(
     handleOfflineTask: () -> Unit, onNav: (String) -> Unit
 ) {
+    val toastProvider = LocalToastProvider.current
     LaunchedEffect(Unit) {
         val cookieManager = CookieManager.getInstance()
         UserSessionManager.cookie.split(";").forEach { a ->
@@ -37,7 +39,7 @@ fun CaptchaWebViewScreen(
             onNav.invoke("topAppBarActionButtonOnClick")
         },
         webViewClient = {
-            captchaWebViewClient(it, handleOfflineTask) { select ->
+            captchaWebViewClient(it, toastProvider, handleOfflineTask) { select ->
                 if (select) {
                     onNav.invoke("select")
                 }
@@ -54,6 +56,7 @@ fun CaptchaVideoWebViewScreen(
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     onNav: (String) -> Unit
 ) {
+    val toastProvider = LocalToastProvider.current
     LaunchedEffect(Unit) {
         val cookieManager = CookieManager.getInstance()
         UserSessionManager.cookie.split(";").forEach { a ->
@@ -70,7 +73,7 @@ fun CaptchaVideoWebViewScreen(
             onNav.invoke("topAppBarActionButtonOnClick")
         },
         webViewClient = {
-            captchaWebViewClient(it) { select ->
+            captchaWebViewClient(it, toastProvider) { select ->
                 if (select) {
                     onNav.invoke("select")
                 }

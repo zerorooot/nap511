@@ -225,6 +225,7 @@ class VideoActivity : AppCompatActivity() {
         // ----------------------------------------------------
         val paramsJson = VideoLaunchExtras.readParams(intent)
         launchVideoParams = sharedGson.fromJson(paramsJson, LaunchVideoParams::class.java)
+        XLog.w("VideoActivity: View 栈启动，categoryId=${launchVideoParams.categoryId}，视频数=${launchVideoParams.videoList.size}，直链模式=${launchVideoParams.videoAttribute.videoLinkMode}")
 
         // 初始化状态机为 PENDING
         currentOrientationState = OrientationState.PENDING
@@ -246,6 +247,8 @@ class VideoActivity : AppCompatActivity() {
 
         // 绑定播放器真实尺寸监听 (包含 onVideoSizeChanged 与 onInfo 旋转角更新)
         videoPlayer.setOnVideoDimensionResolvedListener { width, height, rotation ->
+            // 诊断：视频糊因排查——解码器实际分辨率 + 窗口宽 + 播放地址（与 VideoScreen 同口径）
+            XLog.d("VideoBlurDiag: [View栈] decoded=${width}x$height rotation=$rotation windowWidthPx=${resources.displayMetrics.widthPixels} url=$address")
             viewModel.onRealVideoDimensionsLoaded(width, height, rotation)
         }
 
@@ -336,7 +339,7 @@ class VideoActivity : AppCompatActivity() {
         // 泛化接线：provider 接缝 + 浮层回调（行为等价，fromUser 过滤在转发层）
         videoPreviewController = VideoPreviewController(
             { videoPlayer.playingUrl },
-            { videoPlayer.duration.toLong() },
+            { videoPlayer.duration },
             videoPlayer.context.cacheDir,
             ::playbackHeaders,
             launchVideoParams.videoAttribute.seekPreview
