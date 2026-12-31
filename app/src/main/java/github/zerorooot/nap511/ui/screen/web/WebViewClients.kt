@@ -240,12 +240,22 @@ private fun check(
 
     val verified = httpClient.newCall(a.build()).execute().use { response ->
         val body = response.body
-        val contentLength = body.contentLength()
-        if (contentLength !in 0..MAX_CHECK_RESPONSE_BYTES) {
-            XLog.w("captchaWebViewClient 响应大小异常: contentLength=$contentLength，按未验证处理")
+        // chunked 响应 contentLength() == -1（长度未知），原实现把 -1 判为异常恒返 false——
+        // 若 115 验证码接口以 chunked 响应则验证永远失败；改 byteStream 限读：
+        // 至多读 上限+1 字节，超限即视为过大按未验证处理，长度已知与 chunked 两种响应皆兼容
+        val input = body.byteStream()
+        val buffer = ByteArray(MAX_CHECK_RESPONSE_BYTES + 1)
+        var total = 0
+        while (total < buffer.size) {
+            val read = input.read(buffer, total, buffer.size - total)
+            if (read == -1) break
+            total += read
+        }
+        if (total > MAX_CHECK_RESPONSE_BYTES) {
+            XLog.w("captchaWebViewClient 响应过大: 读取 $total 字节 > 上限 $MAX_CHECK_RESPONSE_BYTES，按未验证处理")
             return@use false
         }
-        val string = body.string()
+        val string = String(buffer, 0, total, Charsets.UTF_8)
         XLog.d("captchaWebViewClient $string")
         string.contains("{\"state\":true}")
     }

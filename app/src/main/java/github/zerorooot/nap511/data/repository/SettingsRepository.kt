@@ -97,15 +97,23 @@ class DataStoreSettingsRepository @Inject constructor(
     )
 
     init {
-        // 一次性搬运迁移：旧版明文敏感值重写为 Keystore 密文（幂等——迁移后密文命中即跳过）。
+        // 一次性搬运迁移：旧版明文敏感值重写为 Keystore 密文。
+        // 直读原始 Preferences（绕开 getDataFlow 的 readSensitive 解密路径）并在同一事务内判密文标记——
+        // 原实现经 getDataSuspend 读取，该路径对 ENCRYPTED_KEYS 已经 readSensitive 解密，读回恒为明文、
+        // isEncrypted 恒 false，「迁移后密文命中即跳过」不成立，致每次冷启动对三个敏感键重复加密写回；
+        // 现已加密（带 enc1: 标记）者跳过，恢复真幂等。读-判-写在单事务内原子完成，消除与 checkLogin
+        // 写新密文的竞态回滚窗口。
         // best-effort：Keystore 异常时记录并跳过（双读开关保证明文透传仍可用），
         // 后台协程无异常处理器，不加守卫则任何加解密失败都会崩进程
         repositoryScope.launch {
             runCatching {
-                ENCRYPTED_KEYS.forEach { key ->
-                    val stored = getDataSuspend(key, "")
-                    if (stored.isNotEmpty() && !keystoreCipher.isEncrypted(stored)) {
-                        saveData(key, stored)
+                dataStore.edit { preferences ->
+                    ENCRYPTED_KEYS.forEach { key ->
+                        val prefKey = getValueKey(key, "")
+                        val stored = preferences[prefKey]
+                        if (!stored.isNullOrEmpty() && !keystoreCipher.isEncrypted(stored)) {
+                            preferences[prefKey] = keystoreCipher.encrypt(stored)
+                        }
                     }
                 }
             }.onFailure {

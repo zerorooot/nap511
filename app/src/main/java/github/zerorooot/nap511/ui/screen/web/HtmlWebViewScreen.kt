@@ -161,7 +161,10 @@ fun HtmlWebViewScreen(
                                     MenuItemAction.SHARE_LINK -> shareLink(
                                         context,
                                         toastProvider,
-                                        webViewInstance?.url ?: htmlContent.orEmpty(),
+                                        // 优先解码正文而非 webView 的 url——loadDataWithBaseURL 加载后 getUrl() 返回
+                                        // base64 data: URL（膨胀 ~1.33x），会让 380KB-1MB 的 HTML 被 512k 字符守卫误拦；
+                                        // 正文为原始尺寸无膨胀，远程页（htmlContent 为 null）仍回退分享真实 URL
+                                        htmlContent ?: webViewInstance?.url ?: "",
                                         title
                                     )
 
