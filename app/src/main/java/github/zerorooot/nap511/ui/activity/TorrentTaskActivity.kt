@@ -13,6 +13,7 @@ import github.zerorooot.nap511.util.ConfigKeyUtil
 import github.zerorooot.nap511.platform.ToastProvider
 import com.elvishew.xlog.XLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -60,8 +61,10 @@ class TorrentTaskActivity : androidx.activity.ComponentActivity() {
                     }
                     toastProvider.showToast(message)
                 } finally {
-                    // 产物清理：临时种子文件上传完毕即删，不在 cacheDir 残留
-                    withContext(Dispatchers.IO) { torrentFile.delete() }
+                    // 产物清理：临时种子文件上传完毕即删，不在 cacheDir 残留。
+                    // NonCancellable 保证协程取消路径（上传中 Activity 销毁）下清理仍执行——
+                    // 否则 withContext 在 lifecycleScope 已取消时立即抛 CancellationException 跳过删除，残留临时种子
+                    withContext(NonCancellable + Dispatchers.IO) { torrentFile.delete() }
                 }
                 moveTaskToBack(true)
                 finishAndRemoveTask()

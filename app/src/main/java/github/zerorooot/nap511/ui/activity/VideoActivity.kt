@@ -223,7 +223,19 @@ class VideoActivity : AppCompatActivity() {
         // ----------------------------------------------------
         // 2. 解析启动参数并初始化 ViewModel
         // ----------------------------------------------------
-        val paramsJson = VideoLaunchExtras.readParams(intent)
+        val paramsJson = try {
+            VideoLaunchExtras.readParams(intent)
+        } catch (e: Exception) {
+            XLog.e("VideoActivity: 启动参数解析失败", e)
+            null
+        }
+        if (paramsJson == null) {
+            // 启动参数缺失/损坏兜底：提示并退出，避免 fromJson(null) 裸崩溃
+            XLog.e("VideoActivity: 启动参数缺失，无法播放")
+            toastProvider.showToast("视频启动参数解析失败")
+            finish()
+            return
+        }
         launchVideoParams = sharedGson.fromJson(paramsJson, LaunchVideoParams::class.java)
         XLog.w("VideoActivity: View 栈启动，categoryId=${launchVideoParams.categoryId}，视频数=${launchVideoParams.videoList.size}，直链模式=${launchVideoParams.videoAttribute.videoLinkMode}")
 

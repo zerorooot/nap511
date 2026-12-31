@@ -115,8 +115,20 @@ class ComposeVideoActivity : ComponentActivity() {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 
-        launchVideoParams =
-            sharedGson.fromJson(VideoLaunchExtras.readParams(intent), LaunchVideoParams::class.java)
+        val paramsJson = try {
+            VideoLaunchExtras.readParams(intent)
+        } catch (e: Exception) {
+            XLog.e("ComposeVideoActivity: 启动参数解析失败", e)
+            null
+        }
+        if (paramsJson == null) {
+            // 启动参数缺失/损坏兜底：提示并退出，避免 fromJson(null) 裸崩溃（契约两端对称靠代码而非仅约定）
+            XLog.e("ComposeVideoActivity: 启动参数缺失，无法播放")
+            toastProvider.showToast("视频启动参数解析失败")
+            finish()
+            return
+        }
+        launchVideoParams = sharedGson.fromJson(paramsJson, LaunchVideoParams::class.java)
         XLog.w("ComposeVideoActivity: Compose 栈启动，categoryId=${launchVideoParams.categoryId}，视频数=${launchVideoParams.videoList.size}，直链模式=${launchVideoParams.videoAttribute.videoLinkMode}")
         viewModel.initParams(launchVideoParams)
         // GSY Exo 内核与全局拦截监听单点延迟初始化（幂等，本页为播放路径之一）

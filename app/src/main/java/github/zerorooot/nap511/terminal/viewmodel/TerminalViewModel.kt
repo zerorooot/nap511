@@ -407,6 +407,9 @@ class TerminalViewModel(
         ghostDebounceJob?.cancel()
         ghostDebounceJob = viewModelScope.launch {
             delay(60)
+            // 去抖窗口守卫：60ms 内输入文本或光标已变化（Enter/Ctrl+A/↑↓ 等动作清空幽灵或移动光标）
+            // 则放弃本次陈旧计算，避免按捕获的旧 text/cursor 让幽灵文本复活；旧同步实现无此窗口
+            if (inputState.text != text || inputState.selection.end != cursor) return@launch
             val currentFiles = synchronized(cachedDirectoryFiles) { cachedDirectoryFiles.toList() }
             val parsed = CompletionEngine.parseContext(text, cursor)
             val activeCommand = registry.get(parsed.commandName)

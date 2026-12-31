@@ -586,7 +586,15 @@ fun VideoScreen(
                         state = state,
                         snap = snap,
                         callbacks = VideoSeekBarCallbacks(
-                            onInteract = { interactionTick++ },
+                            onInteract = {
+                                // 底部 Slider 路径与横滑手势共用 100ms 节流：onValueChange 每 move（~60Hz）
+                                // 直写 interactionTick 会使自动隐藏 Effect 60Hz 重启，节流后 ≤10 次/秒
+                                val now = SystemClock.uptimeMillis()
+                                if (now - seekDragThrottleMs[0] >= 100L) {
+                                    seekDragThrottleMs[0] = now
+                                    interactionTick++
+                                }
+                            },
                             onPrev = {
                                 viewModel.playNextVideo(
                                     false,
@@ -600,7 +608,12 @@ fun VideoScreen(
                                 )
                             },
                             onSeekPreview = { target, delta, dur ->
-                                seekFeedback = SeekFeedback(target, dur, delta)
+                                val now = SystemClock.uptimeMillis()
+                                if (now - seekDragThrottleMs[0] >= 100L) {
+                                    seekDragThrottleMs[0] = now
+                                    seekFeedback = SeekFeedback(target, dur, delta)
+                                    interactionTick++
+                                }
                             },
                             onSeekPreviewEnd = { seekFeedback = null },
                         ),
