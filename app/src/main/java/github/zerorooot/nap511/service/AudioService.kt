@@ -137,7 +137,7 @@ class AudioService : Service() {
             .setState(
                 if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                 currentPos,
-                1.0f // 系统利用此播放速率在通知栏平滑走进度
+                videoManger.playbackSpeed // 系统利用此播放速率在通知栏平滑走进度（倍速时须传真实速率，否则进度外推脱节）
             )
         mediaSession.setPlaybackState(stateBuilder.build())
 

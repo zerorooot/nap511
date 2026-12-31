@@ -304,6 +304,7 @@ class AudioViewModel @Inject constructor(
                 } else {
                     toastProvider.showToast("无法获取音频播放地址")
                     updatePlayback { copy(currentMusic = null, isLoading = false) }
+                    syncPlaybackState()
                 }
             } catch (e: CancellationException) {
                 // 协程被取消时正常向外抛出，不弹 Toast，不破坏当前已启动的新音频状态
@@ -312,6 +313,7 @@ class AudioViewModel @Inject constructor(
                 e.printStackTrace()
                 toastProvider.showToast("加载失败: ${e.message}")
                 updatePlayback { copy(currentMusic = null, isLoading = false) }
+                syncPlaybackState()
             }
         }
     }
@@ -449,6 +451,7 @@ class AudioViewModel @Inject constructor(
     fun stopAudioAndService() {
         stop()
         stopAudioService()
+        videoManger.playbackSpeed = 1.0f
         updatePlayback { copy(playbackSpeed = 1.0f, volume = 1.0f) }
     }
 
@@ -496,6 +499,8 @@ class AudioViewModel @Inject constructor(
     fun changeSpeed(speed: Float) {
         updatePlayback { copy(playbackSpeed = speed) }
         videoManger.setSpeed(speed, true)
+        videoManger.playbackSpeed = speed
+        syncPlaybackState()
     }
 
     fun changeVolume(v: Float) {

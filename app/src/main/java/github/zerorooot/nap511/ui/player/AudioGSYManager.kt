@@ -12,6 +12,14 @@ class AudioGSYManager private constructor() : GSYVideoBaseManager() {
         init()
     }
 
+    /**
+     * 当前播放速率镜像：VM 变更倍速时写入，AudioService 读取它作为 PlaybackState 的速率，
+     * 使系统通知栏/锁屏按真实倍速插值进度（砍掉轮询后进度全靠 MediaSession 按 (position, speed) 外推）。
+     * 与 VM 的 playbackSpeed 同源——仅在 changeSpeed 与停止复位两处写入，保持一致。
+     */
+    @Volatile
+    var playbackSpeed: Float = 1.0f
+
     override fun getPlayTag(): String {
         // 返回一个唯一的 Tag，避免与视频播放器 Tag 冲突
         return TAG
