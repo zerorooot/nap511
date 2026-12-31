@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material3.FabPosition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import github.zerorooot.nap511.ui.model.FileContentActions
 import github.zerorooot.nap511.ui.model.FileDisplayConfig
 import github.zerorooot.nap511.ui.model.FileItemActions
 import github.zerorooot.nap511.ui.model.FileItemUiModel
+import github.zerorooot.nap511.ui.model.LocalHighlightedFileId
 import github.zerorooot.nap511.ui.model.FileListDataState
 import github.zerorooot.nap511.ui.model.FileListScrollState
 import github.zerorooot.nap511.ui.model.FileListSource
@@ -102,8 +104,9 @@ fun FileScreen(
     }
     var pendingStateScrollToIndex by remember { mutableIntStateOf(-1) }
     val contentState by fileViewModel.contentState.collectAsStateWithLifecycle()
-    // 高亮独立窄状态单独 collect——单次点击不再触发 contentState 整页重组
-    val highlightedFileId by fileViewModel.highlightState.collectAsStateWithLifecycle()
+    // 高亮窄状态以 State 形态下发条目层（此处不读 .value）——单次点击不触发屏级重组；
+    // 高亮也不进 fileItemList 的 remember key，避免点击时全表 FileItemUiModel 重建
+    val highlightedFileIdState = fileViewModel.highlightState.collectAsStateWithLifecycle()
     val fileBeanList = contentState.fileBeanList
     val refreshing = contentState.isRefreshing
     val context = LocalContext.current
@@ -690,15 +693,12 @@ fun FileScreen(
 
     val fileItemList = remember(
         contentState.fileBeanList,
-        contentState.selectedFileIds,
-        highlightedFileId
+        contentState.selectedFileIds
     ) {
         contentState.fileBeanList.map { bean ->
-            val isSelected = bean.uniqueId in contentState.selectedFileIds
             FileItemUiModel(
                 fileBean = bean,
-                isSelected = isSelected,
-                isHighlighted = (bean.uniqueId == highlightedFileId) && !isSelected
+                isSelected = bean.uniqueId in contentState.selectedFileIds
             )
         }
     }
@@ -748,15 +748,17 @@ fun FileScreen(
             audioViewModel = audioViewModel,
             modifier = Modifier.testTag("screen_myfile")
         ) { innerPadding ->
-            FileScreenContent(
-                innerPadding = innerPadding,
-                dataState = contentDataState,
-                bannerState = bannerState,
-                displayConfig = displayConfig,
-                scrollState = listScrollState,
-                actions = contentActions,
-                isTopBarShow = isTopBarShow
-            )
+            CompositionLocalProvider(LocalHighlightedFileId provides highlightedFileIdState) {
+                FileScreenContent(
+                    innerPadding = innerPadding,
+                    dataState = contentDataState,
+                    bannerState = bannerState,
+                    displayConfig = displayConfig,
+                    scrollState = listScrollState,
+                    actions = contentActions,
+                    isTopBarShow = isTopBarShow
+                )
+            }
         }
     }
 }

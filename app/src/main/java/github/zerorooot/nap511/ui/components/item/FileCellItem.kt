@@ -21,6 +21,7 @@ import github.zerorooot.nap511.ui.components.common.FolderMoreMenu
 import github.zerorooot.nap511.ui.components.common.MenuItemAction
 import github.zerorooot.nap511.ui.model.FileItemActions
 import github.zerorooot.nap511.ui.model.FileItemUiModel
+import github.zerorooot.nap511.ui.model.LocalHighlightedFileId
 
 /**
  * 统一管理文件条目展示名称的响应式状态：
@@ -59,10 +60,14 @@ fun FileCellItem(
         (fileBean.currentPlayTime.toFloat() / fileBean.playLong.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    // 高亮由条目层订阅共享高亮状态计算——高亮变更仅重组可见条目，不触发全表重建
+    val highlightedFileId = LocalHighlightedFileId.current.value
+    val isHighlighted = fileBean.uniqueId == highlightedFileId && !uiModel.isSelected
+
     BaseCellCard(
         modifier = modifier,
         isSelected = uiModel.isSelected,
-        isHighlighted = uiModel.isHighlighted,
+        isHighlighted = isHighlighted,
         onClick = {
             XLog.d("FileCellItem [点击] name=${fileBean.name}, isSelect=${uiModel.isSelected}")
             itemActions.onItemClick.invoke(fileBean)

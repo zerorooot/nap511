@@ -45,8 +45,10 @@ import coil.request.ImageRequest
 import com.elvishew.xlog.XLog
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.data.model.ImageBean
+import github.zerorooot.nap511.data.model.uniqueId
 import github.zerorooot.nap511.ui.model.FileItemActions
 import github.zerorooot.nap511.ui.model.FileItemUiModel
+import github.zerorooot.nap511.ui.model.LocalHighlightedFileId
 
 // 全局内存缓存图片宽高比，避免快速滑动和 Item 离屏复用时高度重置引发瀑布流跳动闪烁
 // 限定最多保存 1150 张图片的宽高比，超过后自动淘汰最久未使用的条目
@@ -88,10 +90,14 @@ fun ImageCellItem(
         mutableFloatStateOf(aspectRatioCache[cacheKey] ?: 1.0f)
     }
 
+    // 高亮由条目层订阅共享高亮状态计算——高亮变更仅重组可见条目，不触发全表重建
+    val highlightedFileId = LocalHighlightedFileId.current.value
+    val isHighlighted = fileBean.uniqueId == highlightedFileId && !uiModel.isSelected
+
     BaseVerticalCellCard(
         modifier = modifier,
         isSelected = uiModel.isSelected,
-        isHighlighted = uiModel.isHighlighted,
+        isHighlighted = isHighlighted,
         onClick = {
             XLog.d("ImageCellItem [点击] name=${fileBean.name}")
             itemActions.onItemClick.invoke(fileBean)
@@ -282,6 +288,5 @@ fun ImageCellItem(
         }
     )
 }
-
 
 
