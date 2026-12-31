@@ -327,10 +327,13 @@ class TwoLevelCacheEngine(
             } else {
                 memoryCache[key] = entry
             }
-            // 单目录条目上限——超大目录仅保内存不落盘（避免 MB 级单文件与反序列化成本）
+            // 单目录条目上限——超大目录仅保内存不落盘（避免 MB 级单文件与反序列化成本）；
+            // 跳过落盘时同步删除陈旧磁盘文件，否则内存淘汰或进程重启后 get() 读到旧快照（陈旧列表复活）
             if (saveRequestCache && value.fileBeanList.size <= MAX_DISK_ENTRIES_PER_DIR) {
                 val json = gson.toJson(entry, wrapperType)
                 flushToDiskAsync(key, json)
+            } else if (saveRequestCache) {
+                deleteDiskFileSync(key)
             }
         }
     }
@@ -356,10 +359,12 @@ class TwoLevelCacheEngine(
                 } else {
                     memoryCache[key] = entry
                 }
-                // 单目录条目上限（与 put 同口径）
+                // 单目录条目上限（与 put 同口径）；跳过落盘时删陈旧磁盘文件防旧快照复活
                 if (saveRequestCache && updated.fileBeanList.size <= MAX_DISK_ENTRIES_PER_DIR) {
                     val json = gson.toJson(entry, wrapperType)
                     flushToDiskAsync(key, json)
+                } else if (saveRequestCache) {
+                    deleteDiskFileSync(key)
                 }
                 updated
             }

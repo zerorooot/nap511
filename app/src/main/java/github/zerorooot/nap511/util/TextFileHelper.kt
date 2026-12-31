@@ -105,9 +105,13 @@ object TextFileHelper {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
 
+    /** androidx LruCache 非线程安全（并发 get/put 破坏内部 LinkedHashMap）；fetchBytes 在 Dispatchers.IO
+     *  上可能被终端命令与 UI 网页预览并发调用，缓存访问统一经此锁串行化 */
+    private val memoryTextCacheLock = Any()
+
     /** 清空内存文本缓存（供单元测试重置及清理时调用） */
     fun clearMemoryCache() {
-        memoryTextCache.evictAll()
+        synchronized(memoryTextCacheLock) { memoryTextCache.evictAll() }
     }
 
     suspend fun fetchBytes(
@@ -122,7 +126,8 @@ object TextFileHelper {
             // 2. 检查全局共享内存缓存
             val cacheKey = fileBean.fileId.ifEmpty { fileBean.pickCode }
             if (cacheKey.isNotEmpty()) {
-                memoryTextCache.get(cacheKey)?.let { cached ->
+                val cached = synchronized(memoryTextCacheLock) { memoryTextCache.get(cacheKey) }
+                if (cached != null) {
                     cacheHolder?.putCachedBytes(fileBean, cached)
                     return@runCatching cached
                 }
@@ -134,7 +139,7 @@ object TextFileHelper {
 
             // 4. 回写双级缓存，供后续查看器与终端命令无缝复用
             if (cacheKey.isNotEmpty()) {
-                memoryTextCache.put(cacheKey, bytes)
+                synchronized(memoryTextCacheLock) { memoryTextCache.put(cacheKey, bytes) }
             }
             cacheHolder?.putCachedBytes(fileBean, bytes)
             bytes

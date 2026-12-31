@@ -107,7 +107,7 @@ class UnzipQueueManager @Inject constructor(
             }
             totalCount.addAndGet(items.size)
             queue.addAll(items)
-            persistToDisk()
+            persistToDisk(force = true)
             XLog.d("UnzipQueueManager: 入队 ${items.size} 项, 当前待办: ${queue.size}, 总计: ${totalCount.get()}")
             getProgress()
         }
@@ -212,13 +212,15 @@ class UnzipQueueManager @Inject constructor(
     @Volatile
     private var lastPersistTs = 0L
 
-    private fun persistToDisk() {
+    private fun persistToDisk(force: Boolean = false) {
         // 中间进度 1s 节流——每次状态迁移全量 gson 序列化+落盘是 O(n²) 磁盘 IO
         // （500 项 ≈100MB 累计写、1000 次锁内同步 IO，拖慢解压主循环）；队列空终态必落盘
-        // （覆盖 worker 结束边界，防最终状态丢失；进程被杀最多丢 1s 中间进度，任务从队列头重做语义不变）
+        // （覆盖 worker 结束边界，防最终状态丢失；进程被杀最多丢 1s 中间进度，任务从队列头重做语义不变）。
+        // force 绕过节流：入队边界须立即落盘，否则解压高峰期（距上次落盘 <1s）新批次入队被跳过落盘，
+        // 进程被杀则整批不在磁盘（超出「丢 1s 进度」语义）
         val now = System.currentTimeMillis()
         val isTerminal = queue.isEmpty() && currentRunningTask == null
-        if (!isTerminal && now - lastPersistTs < 1000L) return
+        if (!force && !isTerminal && now - lastPersistTs < 1000L) return
         lastPersistTs = now
         val file = queueBackupFile
         try {
