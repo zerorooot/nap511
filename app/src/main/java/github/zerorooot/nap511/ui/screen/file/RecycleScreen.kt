@@ -97,11 +97,14 @@ fun RecycleScreen(
                 recycleViewModel.savePassword(password)
 
                 if (deleteIndex == -1) {
-                    recycleViewModel.deleteAll()
+                    // 密码直接透传给 deleteAll：避免 ViewModel 内部「saveData 写后即 getDataSuspend 读」
+                    // 的协程竞态（写入未提交时读到空串，导致弹窗重开、清空无响应的假失败）
+                    recycleViewModel.deleteAll(password)
                 } else {
+                    // take(6) 取代 subSequence(0, 6)：不足 6 位时不抛 StringIndexOutOfBoundsException
                     recycleViewModel.delete(
                         deleteIndex,
-                        password.subSequence(0, 6).toString(),
+                        password.take(6),
                         true
                     )
                     deleteIndex = -1

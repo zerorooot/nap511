@@ -94,8 +94,7 @@ class RecycleViewModel @Inject constructor(
                         formatRecycleBean(bean).copy(localThumbPath = resolvedPaths[bean.id] ?: "")
                     }
                     // 写入进程级缓存（重进直出）
-                    cachedInfo = _recycleInfo.value
-                    cachedFileList = _recycleFileList.value
+                    syncProcessCache(_recycleFileList.value)
                 }
 
             } catch (e: NullPointerException) {
@@ -130,6 +129,8 @@ class RecycleViewModel @Inject constructor(
                 XLog.i("RecycleViewModel delete $revert")
                 val message = if (revert.state) {
                     _recycleFileList.update { list -> list.filterIndexed { i, _ -> i != index } }
+                    // 删除成功后同步进程级缓存，防止重进「最近删除」直出陈旧列表
+                    syncProcessCache(_recycleFileList.value)
                     if (save) {
                         settingsRepository.saveData(ConfigKeyUtil.PASSWORD, password)
                     }
@@ -143,25 +144,48 @@ class RecycleViewModel @Inject constructor(
         }
     }
 
-    fun deleteAll() {
+    /**
+     * 清空回收站。
+     *
+     * @param password 用户在密码弹窗中直接透传的密钥；为空时回退读取本地已存密钥，
+     *                 仍为空则弹出密码输入框。透传路径避免了「先 saveData 再 getDataSuspend
+     *                 写后即读」的协程竞态（写入未提交时读到空串，导致弹窗重开/清空无响应）。
+     */
+    fun deleteAll(password: String = "") {
         viewModelScope.launch {
             runCatching {
-                val password = settingsRepository.getDataSuspend(ConfigKeyUtil.PASSWORD, "")
-                if (password == "") {
+                val effectivePassword = password.ifBlank {
+                    settingsRepository.getDataSuspend(ConfigKeyUtil.PASSWORD, "")
+                }
+                if (effectivePassword == "") {
                     _isOpenRecyclePasswordDialog.value = true
                     return@launch
                 }
-                val recycleCleanAll = fileApi.recycleCleanAll(password)
+                val recycleCleanAll = fileApi.recycleCleanAll(effectivePassword)
                 XLog.i("RecycleViewModel deleteAll $recycleCleanAll")
                 val message = if (recycleCleanAll.state) {
                     _recycleFileList.value = emptyList()
+                    // 同步失效进程级缓存，防止重进「最近删除」直出已清空的陈旧列表
+                    syncProcessCache(emptyList())
                     "清除成功"
                 } else {
+                    // 失败即清除本地已存密钥：下次强制重新弹窗输入，
+                    // 防止错误/过期密钥被静默复用导致永远失败且不再提示
+                    settingsRepository.saveData(ConfigKeyUtil.PASSWORD, "")
                     "清除失败，${recycleCleanAll.error}"
                 }
                 toastProvider.showToast(message)
             }.onFailureToastAndLog(toastProvider)
         }
+    }
+
+    /**
+     * 进程级缓存与当前列表保持同生共死（删除/恢复/清空成功路径共用），
+     * 否则重进回收站会直出陈旧缓存，表现为「操作未生效」的假失败
+     */
+    private fun syncProcessCache(list: List<RecycleBean>) {
+        cachedFileList = list
+        cachedInfo = _recycleInfo.value.copy(recycleBeanList = list, count = list.size.toString())
     }
 
     fun savePassword(password: String) {
@@ -181,6 +205,8 @@ class RecycleViewModel @Inject constructor(
                     XLog.i("RecycleViewModel revert $revert")
                     FileCacheManager.notifyRemoteRefresh(item.cid)
                     _recycleFileList.update { list -> list.filterIndexed { i, _ -> i != index } }
+                    // 恢复成功后同步进程级缓存，防止重进「最近删除」直出已恢复项
+                    syncProcessCache(_recycleFileList.value)
                     "恢复成功"
                 } else {
                     "恢复失败，${revert.error}"

@@ -72,3 +72,6 @@ profile-cookie.properties
 .agents/
 commonMain/
 androidMain/
+
+# 忽略所有层级下以点开头的文件夹（末尾的 / 表示仅匹配目录）
+.*/

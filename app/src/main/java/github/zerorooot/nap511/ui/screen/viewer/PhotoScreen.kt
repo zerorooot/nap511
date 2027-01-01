@@ -37,9 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -251,10 +250,11 @@ private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
     var isLoading by remember { mutableStateOf(true) }
     // 解码目标尺寸提示：Coil 按屏幕尺寸做 in-sample 降采样——12MP 照片原图内禀解码
     // 约 48MB/张， pager 三页同屏即超 140MB；降采样后单页仅数 MB
-    val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
-    val decodeWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
-    val decodeHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
+    // 用窗口容器实际尺寸（px）而非 Configuration.screenWidthDp：后者反映显示维度，
+    // 分屏/小窗/letterbox 下与真实窗口不符；containerSize 已是像素值，无需密度换算
+    val containerSize = LocalWindowInfo.current.containerSize
+    val decodeWidthPx = containerSize.width
+    val decodeHeightPx = containerSize.height
     val decodeSize = Size(decodeWidthPx, decodeHeightPx)
     // 实际解码内禀尺寸（加载成功后可得），供缩放边界计算派生
     var intrinsicImageSize by remember { mutableStateOf<IntSize?>(null) }
@@ -265,67 +265,74 @@ private fun FullScreenImage(image: ImageBean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black)
+            // 点击手势挂在外层容器：imageData 为空（不组合 AsyncImage）期间点击屏幕
+            // 仍可切换控制栏显隐，与原有行为保持一致
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onClick() }
+                )
+            },
         contentAlignment = Alignment.Center
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(imageData)
-                .memoryCacheKey(cacheKey)
-                .diskCacheKey(cacheKey)
-                .size(decodeSize)
-                .error(R.drawable.ic_image_broken)
-                .crossfade(true)
-                .scale(Scale.FIT)
-                .build(),
-            contentDescription = image.fileName,
-            contentScale = ContentScale.Fit,
-            onState = { state ->
-                isLoading = state is AsyncImagePainter.State.Loading || imageData == null
-                when (state) {
-                    is AsyncImagePainter.State.Success -> {
-                        val drawable = state.result.drawable
-                        if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
-                            intrinsicImageSize = IntSize(drawable.intrinsicWidth, drawable.intrinsicHeight)
+        // ImageBean 未就位（url 为空）时不发起 Coil 请求：Coil 2.x 对 null data 直接抛
+        // NullRequestDataException 并生成携带 .error() 断图占位的 ErrorResult，导致
+        // 「默认图一直是 error 图片」；无数据期间保持纯黑背景 + LoadingIndicator 占位。
+        if (imageData != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(imageData)
+                    .memoryCacheKey(cacheKey)
+                    .diskCacheKey(cacheKey)
+                    .size(decodeSize)
+                    .error(R.drawable.ic_image_broken)
+                    .crossfade(true)
+                    .scale(Scale.FIT)
+                    .build(),
+                contentDescription = image.fileName,
+                contentScale = ContentScale.Fit,
+                onState = { state ->
+                    // 仅在 Coil 请求真正在途时显示加载指示器；null 数据不再参与判定，
+                    // 避免 imageData 为空时 isLoading 恒真、转圈永不结束
+                    isLoading = state is AsyncImagePainter.State.Loading
+                    when (state) {
+                        is AsyncImagePainter.State.Success -> {
+                            val drawable = state.result.drawable
+                            if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                                intrinsicImageSize = IntSize(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                            }
+                            XLog.d("MyPhotoScreen [图片加载成功] name=${image.fileName}, imageData=$imageData, source=${state.result.dataSource}")
                         }
-                        XLog.d("MyPhotoScreen [图片加载成功] name=${image.fileName}, imageData=$imageData, source=${state.result.dataSource}")
-                    }
 
-                    is AsyncImagePainter.State.Error -> {
-                        if (imageData != null) {
+                        is AsyncImagePainter.State.Error -> {
                             XLog.e(
                                 "MyPhotoScreen [图片加载失败] name=${image.fileName}, ImageBean=$image",
                                 state.result.throwable
                             )
                         }
-                    }
 
-                    else -> {}
-                }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .enhancedZoom(
-                    clip = true,
-                    enhancedZoomState = rememberEnhancedZoomState(
-                        minZoom = 0.8f,
-                        maxZoom = 5f,
-                        // 缩放边界按图片实际内禀尺寸派生（原硬编码 1080x1920 与真实比例不符，
-                        // limitPan/moveToBounds 边界计算错误）；加载完成前沿解码目标尺寸兜底
-                        imageSize = intrinsicImageSize ?: IntSize(decodeWidthPx, decodeHeightPx),
-                        limitPan = true,
-                        moveToBounds = true
-                    ),
-                    enabled = { zoom, _, _ ->
-                        zoom > 1f
+                        else -> {}
                     }
-                )
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { onClick() }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .enhancedZoom(
+                        clip = true,
+                        enhancedZoomState = rememberEnhancedZoomState(
+                            minZoom = 0.8f,
+                            maxZoom = 5f,
+                            // 缩放边界按图片实际内禀尺寸派生（原硬编码 1080x1920 与真实比例不符，
+                            // limitPan/moveToBounds 边界计算错误）；加载完成前沿解码目标尺寸兜底
+                            imageSize = intrinsicImageSize ?: IntSize(decodeWidthPx, decodeHeightPx),
+                            limitPan = true,
+                            moveToBounds = true
+                        ),
+                        enabled = { zoom, _, _ ->
+                            zoom > 1f
+                        }
                     )
-                }
-        )
+            )
+        }
 
         if (isLoading) {
             LoadingIndicator(

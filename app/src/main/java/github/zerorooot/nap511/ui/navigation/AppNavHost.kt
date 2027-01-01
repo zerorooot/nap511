@@ -442,7 +442,13 @@ fun AppNavHost(
                         photoList = photoList,
                         currentIndex = photoIndex,
                         cid = photoCid,
-                        imageCache = fileViewModel.imageBeanCache[photoCid] ?: emptyMap(),
+                        // 高清大图缓存的读写 key 必须与写入方 FileMediaModule.getImage（按
+                        // currentContentState.currentCid 写入）及网格读方（FileScreen 按
+                        // contentState.currentCid 读取）同源。过滤/搜索结果的 FileBean.cid 是
+                        // 文件真实归属目录，与浏览目录 currentCid 可能不同——若按 photoCid 查，
+                        // 查看器会读到空 map，imageData 恒为 null，大图永久转圈且显示 error 占位图。
+                        imageCache = fileViewModel.imageBeanCache[fileViewModel.currentCid]
+                            ?: emptyMap(),
                         onLoadImage = { fileViewModel.getImage(it) },
                         onNav = onPopBack
                     )
