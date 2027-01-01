@@ -235,7 +235,9 @@ internal fun Modifier.videoGestures(
             }
 
             if (dragStarted) {
-                if (controller.snapshot.value.duration > 0L) currentOnSeekEnd(targetMs)
+                // 无条件调用：是否结算会话由宿主回调实现自行守卫
+                // （未建立 no-op、duration 未就绪跳过 seek）
+                currentOnSeekEnd(targetMs)
                 return@awaitEachGesture
             }
 

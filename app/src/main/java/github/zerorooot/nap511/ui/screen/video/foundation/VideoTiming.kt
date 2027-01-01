@@ -14,6 +14,9 @@ object VideoTiming {
     /** 手势反馈（toast/细条）保持时长 */
     const val FEEDBACK_HOLD_MS = 1000L
 
+    /** scrub 拖动反馈/交互复位节流窗口：拖动中高频回调收敛为 ≤10 次/秒 */
+    const val SCRUB_FEEDBACK_THROTTLE_MS = 100L
+
     /** X 关闭悬浮窗后延迟复查前台的宽限 */
     const val PIP_DISMISS_GRACE_MS = 400L
 }

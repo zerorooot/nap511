@@ -1,6 +1,5 @@
 package github.zerorooot.nap511.ui.screen.video.overlay
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,11 +20,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,10 +32,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerController
-import github.zerorooot.nap511.ui.player.seekpreview.VideoPreviewController
 import github.zerorooot.nap511.ui.model.VideoUiState
+import github.zerorooot.nap511.ui.screen.video.SeekScrubController
 import github.zerorooot.nap511.ui.screen.video.foundation.formatTimeMs
-import java.io.File
 
 /**
  * 缓冲尺相对轨道中线的纵向偏移：轨道半高 + 一点呼吸间隙，让细线读作轨道的「下划线」
@@ -57,52 +53,24 @@ class VideoSeekBarCallbacks(
     val onInteract: () -> Unit,
     val onPrev: () -> Unit,
     val onNext: () -> Unit,
-    /** 拖动中：目标时刻 + 相对拖起点的增量 + 总时长（与横滑共用 SeekFeedbackOverlay） */
-    val onSeekPreview: (targetMs: Long, deltaMs: Long, durationMs: Long) -> Unit,
-    /** 拖动结束：清除 seek 反馈 */
-    val onSeekPreviewEnd: () -> Unit,
 )
 
 /**
  * 底栏行：播控三连 [PREV][PLAY_PAUSE][NEXT] + 时间 + Slider + 总时长；
- * 持有 preview controller 与 Slider 拖拽状态。
+ * 持有 Slider 拖拽状态；seek 会话与预览管线由宿主注入（与横滑手势共用单实例）。
  */
 @Composable
 internal fun VideoSeekBarRow(
     controller: GSYPlayerController,
-    urlProvider: () -> String,
-    cacheDir: File,
-    headersProvider: () -> Map<String, String>,
-    seekPreviewEnabled: Boolean,
+    scrub: SeekScrubController,
     state: VideoUiState,
     snap: com.shuyu.gsyvideoplayer.compose.native_.GSYPlayerSnapshot,
     callbacks: VideoSeekBarCallbacks,
     modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
-    var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
-    var previewRatio by remember { mutableFloatStateOf(-1f) }
     var draggingRatio by remember { mutableFloatStateOf(-1f) }
     /** 本次拖动的起点比例：算「快进了多少」的基准 */
     var dragStartRatio by remember { mutableFloatStateOf(0f) }
-
-    // provider 不捕获入参值——durationProvider 读 stateFlow，
-    // urlProvider 为宿主委托 lambda（实时读，切集跟随）
-    val preview = remember(controller, seekPreviewEnabled) {
-        VideoPreviewController(
-            urlProvider = urlProvider,
-            durationProvider = { controller.stateFlow.value.duration },
-            cacheDir = cacheDir,
-            headerProvider = headersProvider,
-            enabled = seekPreviewEnabled,
-        )
-    }
-    LaunchedEffect(preview) {
-        preview.onFrame = { previewFrame = it }
-        // 新目标帧登记抽取即清旧帧：浮层切 loading 占位，杜绝旧图冒充新位置
-        preview.onFrameLoading = { previewFrame = null }
-        preview.onDragRatio = { previewRatio = it ?: -1f }
-    }
-    DisposableEffect(preview) { onDispose { preview.release() } }
 
     val durationMs = snap.duration.coerceAtLeast(0L)
     val livedProgress = if (durationMs > 0)
@@ -112,10 +80,6 @@ internal fun VideoSeekBarRow(
     val nextVisible = state.hasNext && !state.isLoadingEpisode
 
     Box(modifier) {
-        VideoPreviewOverlay(
-            bitmap = previewFrame, ratio = previewRatio, durationMs = durationMs,
-            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 56.dp),
-        )
         Row(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -194,27 +158,24 @@ internal fun VideoSeekBarRow(
                 Slider(
                     state = seekSliderState,
                     onValueChange = { v ->
-                        // draggingRatio < 0 是「首次进入拖动」的唯一判定点：在此记拖起比例
-                        if (draggingRatio < 0f) {
-                            preview.onStartTracking()
-                            dragStartRatio = v
-                        }
+                        // draggingRatio < 0f 是「首次进入拖动」的唯一判定点：拖起比例
+                        // 必须在此记录，漏记会让 delta 沿用上次拖动的旧基准
+                        if (draggingRatio < 0f) dragStartRatio = v
                         draggingRatio = v
                         seekSliderState.value = v
-                        preview.onProgressChanged(v)
-                        // Slider 与横滑共用 seek 反馈（目标时刻 + 本次增量）
-                        callbacks.onSeekPreview(
+                        // 会话建立由 scrub.update 在首次 duration 就绪的调用自动完成；
+                        // 反馈/复位/预览已收口进其节流窗口
+                        scrub.update(
                             (v * durationMs).toLong(),
                             ((v - dragStartRatio) * durationMs).toLong(),
                             durationMs,
                         )
-                        callbacks.onInteract()
                     },
                     onValueChangeFinished = {
                         val v = draggingRatio; draggingRatio = -1f
-                        preview.onStopTracking()
-                        callbacks.onSeekPreviewEnd()
-                        if (v >= 0f) controller.seekTo((v * durationMs).toLong())
+                        // v >= 0f 守卫：未经 update 的 finished 会以 v=-1f 算出负目标
+                        // （库会夹到 0 → 误跳片头）；scrub.end 内部另有 coerceIn 双保险
+                        if (v >= 0f) scrub.end((v * durationMs).toLong())
                     },
                     colors = seekSliderColors,
                     track = { sliderState ->

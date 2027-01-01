@@ -2,7 +2,7 @@ package github.zerorooot.nap511.ui.screen.video
 
 import android.app.Activity
 import android.content.res.Configuration
-import android.os.SystemClock
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -71,6 +71,7 @@ import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.player.ExoPlayerInitializer
 import github.zerorooot.nap511.ui.player.applySubtitleStyleCompat
+import github.zerorooot.nap511.ui.player.seekpreview.VideoPreviewController
 import github.zerorooot.nap511.ui.screen.video.foundation.OrientationCoordinator
 import github.zerorooot.nap511.ui.dialog.CaptchaHolder
 import github.zerorooot.nap511.ui.dialog.CaptchaVideoDialogHost
@@ -91,6 +92,7 @@ import github.zerorooot.nap511.ui.screen.video.overlay.VideoControlCallbacks
 import github.zerorooot.nap511.ui.screen.video.overlay.VideoControlsOverlay
 import github.zerorooot.nap511.ui.screen.video.overlay.VideoFeedbackLayer
 import github.zerorooot.nap511.ui.screen.video.overlay.VideoOverlayTheme
+import github.zerorooot.nap511.ui.screen.video.overlay.VideoPreviewOverlay
 import github.zerorooot.nap511.ui.screen.video.overlay.VideoSeekBarCallbacks
 import github.zerorooot.nap511.ui.screen.video.overlay.VideoSeekBarRow
 import github.zerorooot.nap511.ui.screen.video.overlay.videoOverlayColors
@@ -188,11 +190,6 @@ fun VideoScreen(
     /** seek 反馈（横滑/Slider/双击共用单一出口渲染，见 SeekFeedbackOverlay） */
     var seekFeedback by remember { mutableStateOf<SeekFeedback?>(null) }
 
-    // 横滑拖动的反馈与交互复位信号按 100ms 粒度节流：原实现每 move（~60Hz）写
-    // seekFeedback 与 interactionTick，两个自动隐藏 Effect 随之 60Hz 重启、整个
-    // VideoScreen 主体逐 move 重组；终值在手势结束处补写一次，反馈胶囊不停留旧值
-    val seekDragThrottleMs = remember { longArrayOf(0L) }
-
     /** seek 反馈自动清除：与手势 toast 同窗口（连续更新重置计时） */
     LaunchedEffect(seekFeedback) {
         if (seekFeedback != null) {
@@ -214,6 +211,46 @@ fun VideoScreen(
         "cookie" to UserSessionManager.cookie,
         "User-Agent" to ConfigKeyUtil.USER_AGENT,
     )
+
+    // ---- seek scrub：会话收口器 + 预览管线上提（横滑/Slider 两路共用单实例） ----
+    // 键稳定性：controller 身份恒定（rememberGSYPlayerController 内部 remember）、
+    // seekPreview 为 Intent 快照常量，remember 实际单次构造；
+    // 构造须在 currentUrl/playbackHeaders 声明之后（lambda 捕获二者，urlProvider 委托实时读跟随切集）
+    var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
+    var previewRatio by remember { mutableFloatStateOf(-1f) }
+    val scrub = remember(controller, params.videoAttribute.seekPreview) {
+        SeekScrubController(
+            controller,
+            VideoPreviewController(
+                urlProvider = { currentUrl },
+                durationProvider = { controller.stateFlow.value.duration },
+                cacheDir = context.cacheDir,
+                headerProvider = ::playbackHeaders,
+                enabled = params.videoAttribute.seekPreview,
+            ),
+        )
+    }
+    LaunchedEffect(scrub) {
+        scrub.preview.onFrame = { previewFrame = it }
+        // 新目标帧登记抽取即清旧帧：浮层切 loading 占位，杜绝旧图冒充新位置
+        scrub.preview.onFrameLoading = { previewFrame = null }
+        scrub.preview.onDragRatio = { previewRatio = it ?: -1f }
+        scrub.onFeedback = { seekFeedback = it }
+        scrub.onInteract = { interactionTick++ }
+    }
+    DisposableEffect(scrub) { onDispose { scrub.preview.release() } }
+
+    // 会话中断看门狗：收口一切「进行中的拖动失去 end 回调」的中断路径——
+    // 锁定/PiP 卸载控制层（Slider 离开组合、手势层换 videoUnlockTap 取消协程）、
+    // Sheet（Dialog 窗口）抢走窗口焦点，end 均不可达。cancel 对非活跃会话是
+    // no-op，控制层常态显隐（3.5s 自动隐藏等）触发本 Effect 时无副作用。
+    LaunchedEffect(controlsVisible, locked, pipActive, sheet) {
+        if (!controlsVisible || locked || pipActive || sheet != null) {
+            scrub.cancel()
+            previewFrame = null
+            previewRatio = -1f
+        }
+    }
 
     fun setUpUrl(url: String, title: String) {
         controller.setHeaders(playbackHeaders())   // 仅下一次 setUp 消费
@@ -453,27 +490,8 @@ fun VideoScreen(
                                     scaleFactor = VideoGesture.SEEK_SCALE_FACTOR,
                                     volumeScaleFactor = VideoGesture.VOLUME_SCALE_FACTOR,
                                     brightnessScaleFactor = VideoGesture.BRIGHTNESS_SCALE_FACTOR,
-                                    onSeekUpdate = { target, delta, dur ->
-                                        val now = SystemClock.uptimeMillis()
-                                        if (now - seekDragThrottleMs[0] >= 100L) {
-                                            seekDragThrottleMs[0] = now
-                                            seekFeedback = SeekFeedback(target, dur, delta)
-                                            interactionTick++
-                                        }
-                                    },
-                                    onSeekEnd = { target ->
-                                        // 拖动结束前不 seek：当前位置即拖起点的近似，用于终值 delta
-                                        val st = controller.stateFlow.value
-                                        val dur = st.duration.coerceAtLeast(0L)
-                                        val fromMs = st.currentPosition
-                                        controller.seekTo(target)
-                                        if (dur > 0L) {
-                                            seekFeedback = SeekFeedback(
-                                                target.coerceIn(0L, dur), dur, target - fromMs
-                                            )
-                                        }
-                                        interactionTick++
-                                    },
+                                    onSeekUpdate = { target, delta, dur -> scrub.update(target, delta, dur) },
+                                    onSeekEnd = { target -> scrub.end(target) },
                                     onLevelUpdate = { g ->
                                         gestureToast = g
                                         interactionTick++
@@ -579,22 +597,12 @@ fun VideoScreen(
 
                     VideoSeekBarRow(
                         controller = controller,
-                        urlProvider = { currentUrl },
-                        cacheDir = context.cacheDir,
-                        headersProvider = ::playbackHeaders,
-                        seekPreviewEnabled = params.videoAttribute.seekPreview,
+                        scrub = scrub,
                         state = state,
                         snap = snap,
                         callbacks = VideoSeekBarCallbacks(
-                            onInteract = {
-                                // 底部 Slider 路径与横滑手势共用 100ms 节流：onValueChange 每 move（~60Hz）
-                                // 直写 interactionTick 会使自动隐藏 Effect 60Hz 重启，节流后 ≤10 次/秒
-                                val now = SystemClock.uptimeMillis()
-                                if (now - seekDragThrottleMs[0] >= 100L) {
-                                    seekDragThrottleMs[0] = now
-                                    interactionTick++
-                                }
-                            },
+                            // 离散按钮点击无需节流（拖动路径的交互复位已收口进 scrub 节流）
+                            onInteract = { interactionTick++ },
                             onPrev = {
                                 viewModel.playNextVideo(
                                     false,
@@ -607,15 +615,6 @@ fun VideoScreen(
                                     controller.stateFlow.value.currentPosition
                                 )
                             },
-                            onSeekPreview = { target, delta, dur ->
-                                val now = SystemClock.uptimeMillis()
-                                if (now - seekDragThrottleMs[0] >= 100L) {
-                                    seekDragThrottleMs[0] = now
-                                    seekFeedback = SeekFeedback(target, dur, delta)
-                                    interactionTick++
-                                }
-                            },
-                            onSeekPreviewEnd = { seekFeedback = null },
                         ),
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
@@ -642,6 +641,20 @@ fun VideoScreen(
 
             VideoFeedbackLayer(gestureToast)
             SeekFeedbackHost(seekFeedback != null, seekFeedback)
+
+            // seek 预览卡：横滑/Slider 两路共用（scrub 预览管线驱动），控制层隐藏时同样可见；
+            // locked/PiP 不渲染（中断收口已清状态，门是双保险）
+            if (!locked && !pipActive) {
+                VideoPreviewOverlay(
+                    bitmap = previewFrame,
+                    ratio = previewRatio,
+                    durationMs = snap.duration.coerceAtLeast(0L),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 56.dp),
+                )
+            }
 
             VideoSheetsHost(
                 sheet = sheet,
