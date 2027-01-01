@@ -82,7 +82,7 @@ object VideoOverlayTheme {
         val token = VideoOverlayColors(
             // 控件底：30% 白。原 24% 在**亮画面**（雪景/白墙/访谈浅色棚景）上几乎不可见，
             // 整排圆钮只剩图标悬在画面上（已渲染验证）。提到 30% 后亮画面上仍有可辨的圆面，
-            // 同时暗画面上不会显得发灰。备选方案是给圆底也加一圈描边（同 badgeBorder 思路），
+            // 同时暗画面上不会显得发灰。备选做法是给圆底也加一圈描边（同 badgeBorder 思路），
             // 但那要改 VideoControlButton 的绘制，收益不及调 token，暂不取。
             controlContainer = Color.White.copy(alpha = 0.30f),
             controlBorder = Color.Black.copy(alpha = 0.18f),

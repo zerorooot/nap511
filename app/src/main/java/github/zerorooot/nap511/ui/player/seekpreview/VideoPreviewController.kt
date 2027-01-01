@@ -147,7 +147,7 @@ class VideoPreviewController(
         // 缓存未命中：通知宿主清除旧帧（浮层切 loading），杜绝旧图冒充新位置
         onFrameLoading?.invoke()
         // 合并调度：只登记最新目标并唤醒 worker，抽帧期间新目标覆盖旧目标。
-        // 彻底杜绝「每 tick 取消重开」抖动——旧方案下单帧永远跑不完被反复取消，
+        // 彻底杜绝「每 tick 取消重开」抖动——旧实现下单帧永远跑不完被反复取消，
         // 上屏帧恒落后一个完整管线周期。
         // 单一 worker 天然串行 = 抽帧并发恒为 1，无需额外信号量限流
         latestTargetMs = positionMs

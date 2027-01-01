@@ -340,7 +340,7 @@ class FileBrowserModule(
                 isRefreshing = false,
                 appBarTitle = snapshot.previousSource.appName,
                 // 必须随列表一起恢复：进子目录时骨架态已把列表置空并清序，
-                // 若不恢复，回滚后列表是本地序、弹窗却回退服务端序，正是本方案要修的 bug 在回滚路径上复现。
+                // 若不恢复，回滚后列表是本地序、弹窗却回退服务端序，正是本次修复的 bug 在回滚路径上复现。
                 // 骨架态写入必然已把 localOrder 清成 null，故此处传入的快照值必然是「引用变化」，
                 // 守卫第一分支直接放行，不会被 source 判定误清。
                 localOrder = snapshot.previousLocalOrder

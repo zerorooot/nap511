@@ -11,6 +11,9 @@ object VideoTiming {
     /** 控制层自动隐藏窗口 */
     const val CONTROLS_AUTO_HIDE_MS = 3500L
 
+    /** 「已移出列表」撤回提示的自动消失时长（对齐旧 View 页 LENGTH_LONG 的 ~3s 体验） */
+    const val DISCARD_SNACK_HOLD_MS = 3000L
+
     /** 手势反馈（toast/细条）保持时长 */
     const val FEEDBACK_HOLD_MS = 1000L
 

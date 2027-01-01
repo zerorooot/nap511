@@ -294,8 +294,8 @@ class FileViewModel @Inject constructor(
      *    无害，不显示弹窗）。
      * 5. 取消有感知——所有取消统一经 cancelDialogFetch()：真正在途（isActive）
      *    的拉取被取消时弹一次「加载已取消」；已完成/空句柄的取消调用不弹。
-     *    模块层守卫仍零失败 Toast——提醒职责在取消发起方（本类），与 911 方案
-     *    「验证取消」先例同口径（用户主动取消应有感知）。
+     *    模块层守卫仍零失败 Toast——提醒职责在取消发起方（本类），
+     *    与「验证取消」先例同口径（用户主动取消应有感知）。
      */
     private var dialogFetchJob: Job? = null
 

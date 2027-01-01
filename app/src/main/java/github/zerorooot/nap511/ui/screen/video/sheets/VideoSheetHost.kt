@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import github.zerorooot.nap511.data.model.SubtitleItem
 import github.zerorooot.nap511.data.model.VideoBean
+import github.zerorooot.nap511.ui.components.subtitle.SubtitleSheet
 import github.zerorooot.nap511.ui.model.SubtitleStyleBean
 import github.zerorooot.nap511.ui.model.VideoUiState
 import kotlin.math.roundToInt
@@ -31,6 +32,10 @@ class SheetCallbacks(
     val onOffsetDelta: (Long) -> Unit,
     val onOffsetReset: () -> Unit,
     val onSubtitleStyle: (SubtitleStyleBean) -> Unit,
+    /** 清除字幕：VideoScreen 接 subtitleCore.remove()（同时关 GSY 渲染，不能只清 VM 状态） */
+    val onRemoveSubtitle: () -> Unit,
+    /** 保存当前字幕并转存 115：VideoScreen 接 saveAndUploadSubtitle(cacheDir, 视频文件名) */
+    val onSaveAndUpload: () -> Unit,
 )
 
 /** 画面比例选项名（index 与 GSYVideoType showType 同源） */
@@ -50,9 +55,6 @@ internal val SPEED_MAX = SPEED_PRESETS.last()
 /** 倍速量化到 0.05 步长（杜绝 1.23234353x 之类怪值） */
 internal fun quantizeSpeed(value: Float): Float =
     (value.coerceIn(SPEED_MIN, SPEED_MAX) * 20).roundToInt() / 20f
-
-/** 字幕偏移格式化：显式带符号，与 ± 微调 chip 的语义对齐 */
-internal fun formatOffset(ms: Long): String = if (ms >= 0) "+${ms}ms" else "${ms}ms"
 
 // Expressive 主题化：Sheet 跟随 app 主题 token（colorScheme/shapes/typography），
 // 亮/暗模式自适应，容器与文字对比度由 token 保证（不再硬编码深底白字）
@@ -98,9 +100,21 @@ fun VideoSheetsHost(
             RepeatSheetBody(repeatMode = repeatMode, onRepeat = callbacks.onRepeat)
         }
 
-        VideoSheet.SUBTITLE -> VideoSheetScaffold(onDismiss) {
-            SubtitleSheetBody(state = state, callbacks = callbacks)
-        }
+        // 字幕 Sheet 已合并至统一共享组件（ui.components.subtitle）：容器与内容自持，
+        // 不再套 VideoSheetScaffold；样式区经 onStyle 非 null 仅在视频场景显示
+        VideoSheet.SUBTITLE -> SubtitleSheet(
+            state = state.subtitle,
+            onSearch = callbacks.onSubtitleSearch,
+            onOffsetDelta = callbacks.onOffsetDelta,
+            onOffsetReset = callbacks.onOffsetReset,
+            onSelectSubtitle = callbacks.onPickSubtitle,
+            onRemoveSubtitle = callbacks.onRemoveSubtitle,
+            onSaveAndUpload = callbacks.onSaveAndUpload,
+            onStyle = callbacks.onSubtitleStyle,
+            // 视频页默认全展打开,免每次手动上拖半展档
+            expandOnOpen = true,
+            onDismiss = onDismiss,
+        )
 
         // 更多面板只留选集（循环/倍速/比例快捷键与页面按钮重复，已删）
         VideoSheet.MORE -> VideoSheetScaffold(onDismiss) {

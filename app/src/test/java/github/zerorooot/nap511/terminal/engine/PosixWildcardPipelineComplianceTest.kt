@@ -15,7 +15,6 @@ import org.junit.Test
 /**
  * POSIX 标准通配符与管道合规性测试 (PosixWildcardPipelineComplianceTest)
  *
- * 验证依据：docs/1_TERMINAL_COMMANDS_REFACTORING_IMPLEMENTATION_PLAN.md
  * 1. POSIX 2.13.3 隐藏文件隔离：ls * 绝不能匹配 .hidden.txt；
  * 2. 掩码保护字面量：cat "*.txt" 及 cat \*.txt 严格作为字面量，不展开真实文件；
  * 3. 语法防御：ls |、| wc 与未闭合引号 cat "foo 拦截并报告 syntax error；

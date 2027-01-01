@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -224,18 +223,6 @@ internal fun TonalBadge(
 internal fun tonalBadgeContentColor(selected: Boolean): Color =
     if (selected) MaterialTheme.colorScheme.onPrimaryContainer
     else MaterialTheme.colorScheme.onSurfaceVariant
-
-/** 字幕颜色圆点：细描边保证白色/浅色点在浅色 chip 上仍可辨 */
-@Composable
-internal fun ColorDot(androidColor: Int) {
-    Box(
-        Modifier
-            .size(14.dp)
-            .clip(CircleShape)
-            .background(Color(androidColor))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-    )
-}
 
 // ============================ Expressive 形状与动效 ============================
 

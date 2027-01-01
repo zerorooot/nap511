@@ -315,18 +315,33 @@ fun VideoScreen(
      * 弹出移出提示。**绝不触发退页**（退页只在 [autoExit] 的 LaunchedEffect 一处）——
      * 这条不变量靠函数边界保证，内联到调用处就无法一眼确认。
      *
-     * duration 用 Indefinite：库枚举无法表达业务的 3000ms，真实时长由 autoExit 的 Effect 控。
+     * duration 用 Indefinite：库枚举无法表达业务的 3000ms。限时消失由 [autoDismissMs]
+     * 的并行定时器负责（showSnackbar 返回即撤销，避免误杀下一条）；不传则依赖调用方
+     * 的生命周期收场（如「全部移出」由 [autoExit] 退页带走胶囊）。
      * onUndo 非空即带「撤回」按钮，其副作用在 ActionPerformed 时执行。
      */
-    fun showDiscardSnack(message: String, onUndo: (() -> Unit)? = null) {
+    fun showDiscardSnack(
+        message: String,
+        autoDismissMs: Long? = null,
+        onUndo: (() -> Unit)? = null,
+    ) {
         scope.launch {
             // 顶替旧提示：showSnackbar 内部是 mutex，不先 dismiss 则第二条会排队迟到
             snackbarHostState.currentSnackbarData?.dismiss()
+            // 限时消失：Indefinite 本身不会到期，到点主动 dismiss；
+            // showSnackbar 返回（撤回/滑除/已被顶替）即撤销定时器，防止误杀后续提示
+            val timer = autoDismissMs?.let { ms ->
+                launch {
+                    delay(ms)
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                }
+            }
             val result = snackbarHostState.showSnackbar(
                 message = message,
                 actionLabel = if (onUndo == null) null else "撤回",
                 duration = SnackbarDuration.Indefinite,
             )
+            timer?.cancel()
             if (result == SnackbarResult.ActionPerformed) onUndo?.invoke()
         }
     }
@@ -344,7 +359,10 @@ fun VideoScreen(
             onEpisodeListChanged = { episodeListVersion++ },
             onShowCaptcha = { showCaptchaDialog() },
             onSingleDiscarded = {
-                showDiscardSnack("已移出列表") { viewModel.undoDiscard() }
+                showDiscardSnack(
+                    "已移出列表",
+                    autoDismissMs = VideoTiming.DISCARD_SNACK_HOLD_MS,
+                ) { viewModel.undoDiscard() }
             },
             onAllDiscarded = { delayMs ->
                 controller.pause()
@@ -662,6 +680,18 @@ fun VideoScreen(
                     onSubtitleStyle = { st ->
                         viewModel.updateSubtitleStyle(st)
                         subtitleCore.sync(viewModel.uiState.value)
+                    },
+                    onRemoveSubtitle = {
+                        // 必须走 subtitleCore：viewModel.removeSubtitle() 只清 delegate 状态，
+                        // GSY 已渲染的字幕不会关（bridge.setEnabled(false) 才是关渲染的开关）
+                        XLog.d("SubtitleSheet", "清除字幕（关渲染）")
+                        subtitleCore.remove()
+                    },
+                    onSaveAndUpload = {
+                        // 显式传视频文件名：上传名=视频文件名，保证 115 同目录
+                        // 按名自动挂载 findMatchingSubtitle 可命中、(n) 去重计数准确
+                        XLog.d("SubtitleSheet", "保存并转存字幕 file=${state.videoInfo?.fileName}")
+                        viewModel.saveAndUploadSubtitle(context.cacheDir, state.videoInfo?.fileName)
                     },
                 ),
                 state = state,
