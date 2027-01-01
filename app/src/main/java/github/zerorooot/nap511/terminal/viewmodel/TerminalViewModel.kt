@@ -45,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * 终端核心 ViewModel (TerminalViewModel)
@@ -223,7 +224,9 @@ class TerminalViewModel(
             settingsRepository.settingUiStateFlow.value.txtSize.toIntOrNull()
                 ?: TextFileHelper.DEFAULT_TXT_SIZE_KB
         },
-        unzipQueueManager = unzipQueueManager
+        unzipQueueManager = unzipQueueManager,
+        // 注入 IO 调度器：测试传入测试调度器时，目录列表/路径解析不再逃逸到真实线程池
+        ioDispatcher = ioDispatcher
     )
 
     val historyManager = TerminalHistoryManager(historyFile)
@@ -405,8 +408,11 @@ class TerminalViewModel(
         // 致输入延迟/掉帧；幽灵文本晚 60ms 出现不可感知（Job 型去抖 = viewModelScope
         // 可取消 Job；快照拷贝保留——它是「读快照」，去掉会 CME）
         ghostDebounceJob?.cancel()
-        ghostDebounceJob = viewModelScope.launch {
-            delay(60)
+        // 显式传 uiDispatcher：本函数可能经 unconfined 链路在后台线程被调起（如缓存引擎
+        // IO 块完成后的即时恢复），默认走 scope 的 Main.immediate 会在 resetMain 之后
+        // 解析 Dispatchers.Main 抛 ISE 造成跨测试类污染；生产中 uiDispatcher 即 Main，行为等价
+        ghostDebounceJob = viewModelScope.launch(uiDispatcher) {
+            delay(60.milliseconds)
             // 去抖窗口守卫：60ms 内输入文本或光标已变化（Enter/Ctrl+A/↑↓ 等动作清空幽灵或移动光标）
             // 则放弃本次陈旧计算，避免按捕获的旧 text/cursor 让幽灵文本复活；旧同步实现无此窗口
             if (inputState.text != text || inputState.selection.end != cursor) return@launch
@@ -471,7 +477,7 @@ class TerminalViewModel(
      * 选中并应用自动补全候选项
      */
     fun selectCandidate(candidate: CompletionCandidate) {
-        val (newText, newCursor) = completionCoordinator.applySelected(
+        val [newText, newCursor] = completionCoordinator.applySelected(
             candidate = candidate,
             currentText = inputState.text,
             cursor = inputState.selection.end
@@ -540,7 +546,7 @@ class TerminalViewModel(
             if (result.isUniqueMatch) {
                 // 唯一匹配：直接补全插入
                 val candidate = result.candidates.first()
-                val (newText, newCursor) = CompletionEngine.applyCandidate(
+                val [newText, newCursor] = CompletionEngine.applyCandidate(
                     originalText = inputState.text,
                     parsedContext = result.parsedContext,
                     candidateToInsert = candidate.name,
@@ -561,7 +567,7 @@ class TerminalViewModel(
                 )
 
                 if (canExtendLcp) {
-                    val (newText, newCursor) = CompletionEngine.applyCandidate(
+                    val [newText, newCursor] = CompletionEngine.applyCandidate(
                         originalText = inputState.text,
                         parsedContext = result.parsedContext,
                         candidateToInsert = lcp,
@@ -654,7 +660,8 @@ class TerminalViewModel(
 
         if (isCommandValid) {
             historyNavigator.add(raw)
-            viewModelScope.launch(Dispatchers.IO) {
+            // 同样注入 ioDispatcher，避免测试中协程逃逸到真实 IO 线程池
+            viewModelScope.launch(ioDispatcher) {
                 historyManager.appendCommand(raw)
             }
         } else {

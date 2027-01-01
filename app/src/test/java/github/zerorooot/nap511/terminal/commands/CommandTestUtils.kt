@@ -15,6 +15,8 @@ import github.zerorooot.nap511.terminal.engine.TerminalHistoryManager
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
 import github.zerorooot.nap511.util.formatFileBeanList
 import github.zerorooot.nap511.worker.UnzipQueueManager
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.toList
 import okhttp3.RequestBody
 
@@ -37,19 +39,22 @@ internal suspend fun PipelineEngine.executeStrings(cmd: String, ctx: TerminalCon
  * @param fileRepository 绑定的文件仓库，默认为 null
  * @param onConfirmRequest 确认交互回调
  * @param unzipQueueManager 绑定的解压队列管理器，默认为 null
+ * @param ioDispatcher IO 调度器，测试中传入测试调度器避免协程逃逸到真实线程池
  */
 internal fun createTestContext(
     rootCid: String = "0",
     rootName: String = "根目录",
     fileRepository: FileRepository? = null,
     onConfirmRequest: (suspend (String) -> Boolean)? = null,
-    unzipQueueManager: UnzipQueueManager? = null
+    unzipQueueManager: UnzipQueueManager? = null,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ): TerminalContext {
     val repo = fileRepository ?: TestMockFileRepository()
     val ctx = TerminalContext(
         fileRepository = repo,
         onConfirmRequest = onConfirmRequest,
-        unzipQueueManager = unzipQueueManager
+        unzipQueueManager = unzipQueueManager,
+        ioDispatcher = ioDispatcher
     )
     ctx.updateDirectory(listOf(PathBean(rootCid, rootName, "0")))
     return ctx

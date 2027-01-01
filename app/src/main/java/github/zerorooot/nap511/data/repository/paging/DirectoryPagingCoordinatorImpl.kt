@@ -12,6 +12,7 @@ import github.zerorooot.nap511.util.formatFileBeanList
 import github.zerorooot.nap511.data.network.client.SessionProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -34,11 +35,21 @@ import javax.inject.Singleton
  * 统一目录分页与缓存协同器标准实现
  */
 @Singleton
-class DirectoryPagingCoordinatorImpl @Inject constructor(
+class DirectoryPagingCoordinatorImpl(
     private val fileRepository: FileRepository,
     private val fileCacheManager: FileCacheManager,
     private val sessionProvider: SessionProvider,
+    /** IO 调度器：Hilt 走默认 Dispatchers.IO；测试注入测试调度器，杜绝分页协程逃逸到真实线程池 */
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : DirectoryPagingCoordinator {
+
+    /** Hilt 注入路径（@Inject 构造器不能带 Kotlin 默认参数，显式委托） */
+    @Inject
+    constructor(
+        fileRepository: FileRepository,
+        fileCacheManager: FileCacheManager,
+        sessionProvider: SessionProvider,
+    ) : this(fileRepository, fileCacheManager, sessionProvider, Dispatchers.IO)
 
     private val flightMutex = Mutex()
     private val inFlightBatchTasks = ConcurrentHashMap<String, Deferred<List<FileBean>>>()
@@ -50,7 +61,7 @@ class DirectoryPagingCoordinatorImpl @Inject constructor(
         currentTotalCount: Int,
         order: OrderBean,
         fcMix: Int
-    ): PageAppendResult = withContext(Dispatchers.IO) {
+    ): PageAppendResult = withContext(ioDispatcher) {
         val limit = sessionProvider.requestLimitCount
 
         XLog.d("DirectoryPagingCoordinator.fetchNextPage start: source=$source, offset=$currentPhysicalOffset, limit=$limit, order=$order, fcMix=$fcMix")
@@ -179,7 +190,7 @@ class DirectoryPagingCoordinatorImpl @Inject constructor(
                 XLog.i("DirectoryPagingCoordinator.fetchDirectory: Single-Flight hit for key=$key")
                 return@withLock it
             }
-            val deferred = async(Dispatchers.IO) {
+            val deferred = async(ioDispatcher) {
                 try {
                     executePagingLoop(options)
                 } finally {

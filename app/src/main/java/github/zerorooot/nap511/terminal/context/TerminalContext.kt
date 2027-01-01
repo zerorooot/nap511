@@ -14,6 +14,7 @@ import github.zerorooot.nap511.data.network.client.SessionProviderImpl
 import github.zerorooot.nap511.ui.navigation.FileOpener
 import github.zerorooot.nap511.util.TextFileHelper
 import github.zerorooot.nap511.worker.UnzipQueueManager
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,7 +63,7 @@ sealed class ResolvedTarget {
  */
 class TerminalContext(
     initialPathList: List<PathBean> = emptyList(),
-    fileRepository: FileRepository,
+    val fileRepository: FileRepository,
     val fileCacheManager: FileCacheManager = FileCacheManager,
     sessionProvider: SessionProvider = SessionProviderImpl(),
     pagingCoordinator: DirectoryPagingCoordinator? = null,
@@ -75,11 +76,18 @@ class TerminalContext(
     },
     val getMoveFailFile: suspend () -> String = { "" },
     val getTextSizeLimitKb: () -> Int = { TextFileHelper.DEFAULT_TXT_SIZE_KB },
-    val unzipQueueManager: UnzipQueueManager? = null
+    val unzipQueueManager: UnzipQueueManager? = null,
+    /**
+     * IO 调度器（目录列表与路径解析的挂起点）。
+     * 生产默认 [Dispatchers.IO]；单元测试注入测试调度器，杜绝协程逃逸到
+     * 真实线程池后在 resetMain 之后访问 Dispatchers.Main 造成跨测试类污染。
+     */
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
-    val fileRepository: FileRepository = fileRepository
     val pagingCoordinator: DirectoryPagingCoordinator =
-        pagingCoordinator ?: DirectoryPagingCoordinatorImpl(fileRepository, fileCacheManager, sessionProvider)
+        pagingCoordinator ?: DirectoryPagingCoordinatorImpl(
+            fileRepository, fileCacheManager, sessionProvider, ioDispatcher
+        )
     val pathList: MutableList<PathBean> = initialPathList.toMutableList()
 
     @Volatile
@@ -133,7 +141,7 @@ class TerminalContext(
         forceRefresh: Boolean = false,
         fetchAllPages: Boolean = true,
         onProgress: ((loaded: Int, total: Int) -> Unit)? = null
-    ): List<FileBean> = withContext(Dispatchers.IO) {
+    ): List<FileBean> = withContext(ioDispatcher) {
         val keepFoldersOnTop = getKeepFoldersOnTop()
         val fcMix = if (keepFoldersOnTop) 0 else 1
         val order = getCurrentOrder()
@@ -159,7 +167,7 @@ class TerminalContext(
      * @param target 目标路径（支持绝对路径、相对路径、~、..、. 等）
      * @return 匹配成功返回 ResolvedTarget，不存在则返回 null
      */
-    suspend fun resolveTarget(target: String): ResolvedTarget? = withContext(Dispatchers.IO) {
+    suspend fun resolveTarget(target: String): ResolvedTarget? = withContext(ioDispatcher) {
         val parsed = TerminalPath.parse(target)
         val res = resolveTargetInternal(parsed)
         if (res != null) return@withContext res
@@ -288,7 +296,7 @@ class TerminalContext(
      *
      * @return 匹配成功返回 Pair(目标CID, 规范化后的绝对路径)，若不存在或非目录则返回 null
      */
-    suspend fun resolvePath(target: String): Pair<String, String>? = withContext(Dispatchers.IO) {
+    suspend fun resolvePath(target: String): Pair<String, String>? = withContext(ioDispatcher) {
         val resolved = resolveTarget(target) ?: return@withContext null
         when (resolved) {
             is ResolvedTarget.Directory -> Pair(resolved.cid, resolved.path)
@@ -300,7 +308,7 @@ class TerminalContext(
      * 解析目标目录并返回强类型 [ResolvedTarget.Directory]
      * 若目标不存在或为普通文件，则返回 null
      */
-    suspend fun resolveDirectory(target: String): ResolvedTarget.Directory? = withContext(Dispatchers.IO) {
+    suspend fun resolveDirectory(target: String): ResolvedTarget.Directory? = withContext(ioDispatcher) {
         when (val resolved = resolveTarget(target)) {
             is ResolvedTarget.Directory -> resolved
             else -> null

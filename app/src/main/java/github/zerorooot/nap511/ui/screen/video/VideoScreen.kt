@@ -2,7 +2,6 @@ package github.zerorooot.nap511.ui.screen.video
 
 import android.app.Activity
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -71,7 +70,7 @@ import github.zerorooot.nap511.data.network.client.UserSessionManager
 import github.zerorooot.nap511.platform.ToastProvider
 import github.zerorooot.nap511.ui.player.ExoPlayerInitializer
 import github.zerorooot.nap511.ui.player.applySubtitleStyleCompat
-import github.zerorooot.nap511.ui.player.seekpreview.VideoPreviewController
+import github.zerorooot.nap511.ui.screen.video.foundation.AutoHideController
 import github.zerorooot.nap511.ui.screen.video.foundation.OrientationCoordinator
 import github.zerorooot.nap511.ui.dialog.CaptchaHolder
 import github.zerorooot.nap511.ui.dialog.CaptchaVideoDialogHost
@@ -165,7 +164,8 @@ fun VideoScreen(
     var aspectIndex by remember { mutableIntStateOf(0) }
     // 锁定态下解锁按钮的瞬显态：点击任意处唤出，3.5s 无交互再隐（与控制层同语义）
     var unlockVisible by remember { mutableStateOf(false) }
-    var interactionTick by remember { mutableIntStateOf(0) }
+    // 瞬态 UI 自动隐藏收口：任何交互 touch() 复位倒计时（控制层与解锁按钮共享）
+    val autoHide = remember { AutoHideController() }
     var gestureToast by remember { mutableStateOf<GSYGestureUpdate?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -212,45 +212,23 @@ fun VideoScreen(
         "User-Agent" to ConfigKeyUtil.USER_AGENT,
     )
 
-    // ---- seek scrub：会话收口器 + 预览管线上提（横滑/Slider 两路共用单实例） ----
-    // 键稳定性：controller 身份恒定（rememberGSYPlayerController 内部 remember）、
-    // seekPreview 为 Intent 快照常量，remember 实际单次构造；
-    // 构造须在 currentUrl/playbackHeaders 声明之后（lambda 捕获二者，urlProvider 委托实时读跟随切集）
-    var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
-    var previewRatio by remember { mutableFloatStateOf(-1f) }
-    val scrub = remember(controller, params.videoAttribute.seekPreview) {
-        SeekScrubController(
-            controller,
-            VideoPreviewController(
-                urlProvider = { currentUrl },
-                durationProvider = { controller.stateFlow.value.duration },
-                cacheDir = context.cacheDir,
-                headerProvider = ::playbackHeaders,
-                enabled = params.videoAttribute.seekPreview,
-            ),
-        )
-    }
-    LaunchedEffect(scrub) {
-        scrub.preview.onFrame = { previewFrame = it }
-        // 新目标帧登记抽取即清旧帧：浮层切 loading 占位，杜绝旧图冒充新位置
-        scrub.preview.onFrameLoading = { previewFrame = null }
-        scrub.preview.onDragRatio = { previewRatio = it ?: -1f }
-        scrub.onFeedback = { seekFeedback = it }
-        scrub.onInteract = { interactionTick++ }
-    }
-    DisposableEffect(scrub) { onDispose { scrub.preview.release() } }
-
-    // 会话中断看门狗：收口一切「进行中的拖动失去 end 回调」的中断路径——
-    // 锁定/PiP 卸载控制层（Slider 离开组合、手势层换 videoUnlockTap 取消协程）、
-    // Sheet（Dialog 窗口）抢走窗口焦点，end 均不可达。cancel 对非活跃会话是
-    // no-op，控制层常态显隐（3.5s 自动隐藏等）触发本 Effect 时无副作用。
-    LaunchedEffect(controlsVisible, locked, pipActive, sheet) {
-        if (!controlsVisible || locked || pipActive || sheet != null) {
-            scrub.cancel()
-            previewFrame = null
-            previewRatio = -1f
-        }
-    }
+    // ---- seek scrub：会话收口（横滑/Slider 两路共用单实例）；
+    // 构造/接线/释放/中断看门狗内聚于 rememberSeekScrub，须在
+    // currentUrl/playbackHeaders 声明之后调用（lambda 捕获二者实时值跟随切集）
+    val seekSession = rememberSeekScrub(
+        controller = controller,
+        cacheDir = context.cacheDir,
+        seekPreview = params.videoAttribute.seekPreview,
+        // 中断看门狗键：锁定/PiP 卸载控制层、Sheet 抢焦均令拖动 end 不可达
+        interrupted = !controlsVisible || locked || pipActive || sheet != null,
+        urlProvider = { currentUrl },
+        headerProvider = ::playbackHeaders,
+        onFeedback = { seekFeedback = it },
+        onInteract = { autoHide.touch() },
+    )
+    val scrub = seekSession.scrub
+    val previewFrame = seekSession.previewFrame
+    val previewRatio = seekSession.previewRatio
 
     fun setUpUrl(url: String, title: String) {
         controller.setHeaders(playbackHeaders())   // 仅下一次 setUp 消费
@@ -386,10 +364,8 @@ fun VideoScreen(
     )
 
     // 自动隐藏：播放中 3.5s 无交互隐藏；任何交互复位
-    LaunchedEffect(controlsVisible, snap.isPlaying, sheet, interactionTick) {
-        if (controlsVisible && snap.isPlaying && sheet == null) {
-            delay(VideoTiming.CONTROLS_AUTO_HIDE_MS.milliseconds); controlsVisible = false
-        }
+    autoHide.AutoHide(enabled = controlsVisible && snap.isPlaying && sheet == null) {
+        controlsVisible = false
     }
 
     // 手势 toast（音量/亮度/快进快退）随手势结束自动消失：
@@ -413,12 +389,7 @@ fun VideoScreen(
     }
 
     // 锁定态解锁按钮自动隐藏（同控制层 3.5s 语义）
-    LaunchedEffect(locked, unlockVisible, interactionTick) {
-        if (locked && unlockVisible) {
-            delay(VideoTiming.CONTROLS_AUTO_HIDE_MS.milliseconds)
-            unlockVisible = false
-        }
-    }
+    autoHide.AutoHide(enabled = locked && unlockVisible) { unlockVisible = false }
 
     // PIP 控制桥装配：悬浮窗 RemoteAction 广播 → Activity 接收器 → 此处 controller
     LaunchedEffect(controller, pipHolder) {
@@ -482,7 +453,7 @@ fun VideoScreen(
                             if (locked) {
                                 Modifier.videoUnlockTap {
                                     unlockVisible = true
-                                    interactionTick++
+                                    autoHide.touch()
                                 }
                             } else {
                                 Modifier.videoGestures(
@@ -494,19 +465,18 @@ fun VideoScreen(
                                     onSeekEnd = { target -> scrub.end(target) },
                                     onLevelUpdate = { g ->
                                         gestureToast = g
-                                        interactionTick++
+                                        autoHide.touch()
                                     },
                                     // locked 分支不可达（锁定态整层已换成 videoUnlockTap），
                                     // 保留作为防御：万一 tap 迟到，语义也该是唤出解锁而非掀控制层
                                     onTap = {
                                         if (locked) {
                                             unlockVisible = true
-                                            interactionTick++
                                         } else {
                                             sheet?.let { sheet = null }
                                                 ?: run { controlsVisible = !controlsVisible }
-                                            interactionTick++
                                         }
+                                        autoHide.touch()
                                     },
                                     // 分区宽度用回调回传的手势层当前宽度，不用 windowWidthPx：
                                     // 后者是组合期快照，旋转/分屏后手势协程里拿到的还是旧值
@@ -520,7 +490,7 @@ fun VideoScreen(
 
                                             else -> seekFeedbackMs(forwardRewindIncrementMs)
                                         }
-                                        interactionTick++
+                                        autoHide.touch()
                                     },
                                 )
                             }
@@ -602,7 +572,7 @@ fun VideoScreen(
                         snap = snap,
                         callbacks = VideoSeekBarCallbacks(
                             // 离散按钮点击无需节流（拖动路径的交互复位已收口进 scrub 节流）
-                            onInteract = { interactionTick++ },
+                            onInteract = { autoHide.touch() },
                             onPrev = {
                                 viewModel.playNextVideo(
                                     false,
@@ -631,7 +601,7 @@ fun VideoScreen(
                         locked = false
                         unlockVisible = false
                         controlsVisible = true
-                        interactionTick++
+                        autoHide.touch()
                     },
                     modifier = Modifier
                         .align(Alignment.TopEnd)

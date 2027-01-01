@@ -526,6 +526,7 @@ class TwoLevelCacheEngine(
                 .orEmpty()
             // 按 lastModified 近似 LRU 取前 K 个（局限注记：mtime 非访问序，作近似可接受）
             val preloadKeys = allFiles
+                .asSequence()
                 .filter { it.name.substringBeforeLast(".") != "0" }
                 .sortedByDescending { it.lastModified() }
                 .take(PRELOAD_TOP_K)
@@ -638,8 +639,8 @@ private const val PRELOAD_TOP_K = 100
 /** 单条目字节估算（FileBean ~0.7-1.5KB/条，取 1KB 保守值） */
 private const val BYTES_PER_ITEM_ESTIMATE = 1024L
 
-/** 单目录落盘条目上限——超出仅保内存（字节预算护）不落盘，避免 57K 条目大目录全量落盘 */
-private const val MAX_DISK_ENTRIES_PER_DIR = 2000
+/** 单目录落盘条目上限——超出仅保内存（字节预算护）不落盘，避免 大目录全量落盘 */
+private const val MAX_DISK_ENTRIES_PER_DIR = 5000
 
 /** 默认字节预算（FileCacheManager.init 按 isLowRamDevice 分级覆写为 32/64MB） */
 const val DEFAULT_MEMORY_BUDGET_BYTES = 48L * 1024 * 1024
