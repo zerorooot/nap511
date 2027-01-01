@@ -2,8 +2,9 @@ package github.zerorooot.nap511.ui.player.seekpreview
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
-import android.net.Uri
+import androidx.core.net.toUri
 import com.elvishew.xlog.XLog
+import github.zerorooot.nap511.util.runSwallowingErrors
 
 /**
  * 普通直链（mp4 等）抽帧管线：MMS 远程直连 + 播放同源请求头。
@@ -37,10 +38,10 @@ class DirectFrameSource(
         // CLOSEST_SYNC：对齐最近关键帧，牺牲少量精度换取远程抽帧速度
         retriever.getFrameAtTime(positionMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
     }.onFailure {
-        XLog.w("DirectFrameSource: 直连抽帧失败 host=${Uri.parse(url).host} ${it.message}")
+        XLog.w("DirectFrameSource: 直连抽帧失败 host=${url.toUri().host} ${it.message}")
     }.getOrNull()
 
     override fun release() {
-        runCatching { retriever.release() }
+        runSwallowingErrors { retriever.release() }
     }
 }

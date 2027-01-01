@@ -334,6 +334,8 @@ private class RepeatingClickableNode(
         bounds: IntSize
     ) {
         if (!enabled) return
+        // 只在 Main pass 处理：Initial/Final pass 会重复收到同一次按下，导致单击多次触发（跳跃根因）。
+        if (pass != PointerEventPass.Main) return
         // Compose 1.13：事件相位枚举已更名为 PointerEventType（Press/Release 对应旧版 Down/Up；
         // 取消事件同样以 Release 相位下发且 change.pressed 为 false，统一在 Release 分支收尾）
         when (pointerEvent.type) {

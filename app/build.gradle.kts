@@ -3,7 +3,7 @@ import java.util.Properties
 
 plugins {
     // 依赖分析（根 build.gradle.kts 声明版本；buildHealth 需子项目应用）
-    id("com.autonomousapps.dependency-analysis")
+    //id("com.autonomousapps.dependency-analysis")
     alias(libs.plugins.android.application)
     alias(libs.plugins.baseline.profile)
     alias(libs.plugins.kotlin.compose)
@@ -39,8 +39,8 @@ android {
         applicationId = "github.zerorooot.nap511"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.9"
+        versionCode = 16
+        versionName = "2.0"
         buildConfigField("String", "GIT_SHA", "\"${gitShaProvider.getOrElse("unknown")}\"")
 
         val targetAbis = (project.findProperty("ABI_FILTERS") as? String)

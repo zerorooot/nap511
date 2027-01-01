@@ -1,11 +1,11 @@
 @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package github.zerorooot.nap511.ui.dialog.sync
 
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -34,9 +34,9 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -65,11 +65,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import github.zerorooot.nap511.data.model.sync.SyncPayload
-import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.data.network.sync.LanSyncClient
 import github.zerorooot.nap511.data.network.sync.LanSyncCrypto
+import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.util.qr.QrCodeAnalyzer
 import github.zerorooot.nap511.util.qr.QrCodeUtil
+import github.zerorooot.nap511.util.runSwallowingErrors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -187,7 +188,7 @@ fun LanSyncReceiverDialog(
             try {
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                 cameraProviderFuture.addListener({
-                    runCatching { cameraProviderFuture.get().unbindAll() }
+                    runSwallowingErrors { cameraProviderFuture.get().unbindAll() }
                 }, ContextCompat.getMainExecutor(context))
             } catch (_: Exception) {
             }

@@ -133,7 +133,7 @@ class DataStoreSettingsRepository @Inject constructor(
             if (stored is String && key in ENCRYPTED_KEYS) {
                 keystoreCipher.readSensitive(stored) as T
             } else {
-                stored as T
+                stored
             }
         }
     }
@@ -282,7 +282,7 @@ class DataStoreSettingsRepository @Inject constructor(
     override suspend fun importConfig(jsonObject: JsonObject) {
         // 批量导入：全部键合并为单 DataStore 事务（原逐键连续 saveData，N 次 IO N 次发射）
         val entries = HashMap<String, Any>()
-        jsonObject.entrySet().forEach { (key, element) ->
+        jsonObject.entrySet().forEach { [key, element] ->
             if (element.isJsonPrimitive) {
                 val primitive = element.asJsonPrimitive
                 when {

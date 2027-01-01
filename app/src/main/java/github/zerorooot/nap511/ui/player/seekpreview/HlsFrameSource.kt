@@ -2,18 +2,18 @@ package github.zerorooot.nap511.ui.player.seekpreview
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.core.net.toUri
 import com.elvishew.xlog.XLog
+import github.zerorooot.nap511.ui.player.seekpreview.HlsFrameSource.Companion.MAX_PLAYLIST_DEPTH
+import github.zerorooot.nap511.util.runSwallowingErrors
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
-import androidx.core.net.toUri
-import androidx.core.graphics.scale
 
 /**
  * HLS（.m3u8）抽帧管线：OkHttp 拉取 Playlist → 定位目标分片 → 下载 → MMS 本地抽帧。
@@ -154,6 +154,7 @@ class HlsFrameSource(
                 line.startsWith("#EXTINF:") ->
                     pendingDurationSec =
                         line.substringAfter(':').substringBefore(',').toDoubleOrNull() ?: -1.0
+
                 line.isNotEmpty() && !line.startsWith("#") && pendingDurationSec >= 0 -> {
                     val durationMs = (pendingDurationSec * 1000).toLong()
                     // 相对分片地址必须按 Playlist 基址解析为绝对地址
@@ -186,6 +187,7 @@ class HlsFrameSource(
                 line.startsWith("#EXT-X-STREAM-INF") ->
                     bandwidth = line.substringAfter("BANDWIDTH=", "")
                         .substringBefore(',').toLongOrNull() ?: -1L
+
                 line.isNotEmpty() && !line.startsWith("#") && bandwidth != Long.MIN_VALUE -> {
                     playlistUrl.toHttpUrlOrNull()?.resolve(line)?.let {
                         variants.add(bandwidth to it.toString())
@@ -241,7 +243,7 @@ class HlsFrameSource(
                 // 降采样：预览仅 160dp 宽，320px 已足够 @2x 屏
                 frame?.let { downsample(it) }
             } finally {
-                runCatching { retriever.release() }
+                runSwallowingErrors { retriever.release() }
                 // 注意：不在此删除 segmentFile——它是当前持有分片，供后续目标点复用
             }
         }.onFailure {

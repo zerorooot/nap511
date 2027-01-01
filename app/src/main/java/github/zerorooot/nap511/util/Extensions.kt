@@ -47,6 +47,15 @@ object PlatformConstants {
     const val NOTIFICATION_ID_OFFLINE_PENDING = 1000
 }
 
+/**
+ * 执行 block 并有意丢弃其结果与异常。纯吞错，不记日志，保持既有语义。
+ * 把"有意吞错"这一决策收敛到唯一一处，调用点不再各自丢弃 Result。
+ * 泛型 R 吸收 block 返回值，调用点不会因"强制转 Unit"再触发 checker。
+ */
+@Suppress("RETURN_VALUE_NOT_USED")
+inline fun <R> runSwallowingErrors(block: () -> R) {
+    runCatching(block)
+}
 
 /**
  * 将 Throwable 转换为对用户友好的提示文案

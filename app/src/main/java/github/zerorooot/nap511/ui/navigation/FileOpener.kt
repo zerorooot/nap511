@@ -27,6 +27,7 @@ import github.zerorooot.nap511.ui.model.MediaViewerStateHolder
 import github.zerorooot.nap511.ui.model.SettingUiState
 import github.zerorooot.nap511.util.TextFileHelper
 import github.zerorooot.nap511.util.TextValidationResult
+import github.zerorooot.nap511.util.runSwallowingErrors
 import github.zerorooot.nap511.util.VideoLaunchExtras
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -622,7 +623,7 @@ class FileOpener(
         val bytes = withContext(Dispatchers.IO) {
             var cached = mediaViewerStateHolder.getCachedBytes(fileBean)
             if (cached == null) {
-                runCatching {
+                runSwallowingErrors {
                     // getDownloadBytes 直接返回字节（内部 use 关闭 Response、连接归还连接池），替代原裸流泄漏
                     val downloaded =
                         fileRepository.getDownloadBytes(fileBean.pickCode, fileBean.fileId)

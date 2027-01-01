@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import github.zerorooot.nap511.data.local.cache.FileCacheManager
+import github.zerorooot.nap511.util.runSwallowingErrors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,11 +43,11 @@ object SplashScreenManager {
 
         var timeoutJob: Job? = null
         scope.launch(Dispatchers.IO) {
-            runCatching {
+            runSwallowingErrors {
                 FileCacheManager.loadAllCache()
             }
             // 等待会话凭证首次初始化完成；runCatching 保证异常时仍能退场（下方另有超时熔断兜底）
-            runCatching {
+            runSwallowingErrors {
                 sessionReady?.first { it }
             }
             isDataReady = true

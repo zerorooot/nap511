@@ -1,5 +1,6 @@
 package github.zerorooot.nap511.terminal.engine
 
+import github.zerorooot.nap511.util.runSwallowingErrors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -38,7 +39,7 @@ class TerminalHistoryManager(
 
     private fun initLastRecordedCommand() {
         if (historyFile.exists() && historyFile.length() > 0) {
-            runCatching {
+            runSwallowingErrors {
                 RandomAccessFile(historyFile, "r").use { raf ->
                     var pos = raf.length()
                     val chunk = ByteArray(minOf(pos, TAIL_CHUNK_BYTES).toInt())
@@ -125,7 +126,7 @@ class TerminalHistoryManager(
 
     /** 截断保留最近 N 行：writeText 重写文件并同步去重基准 */
     private fun truncateKeepRecent(keepLines: Int) {
-        runCatching {
+        runSwallowingErrors {
             val lines = historyFile.readLines()
             if (lines.size > keepLines) {
                 historyFile.writeText(lines.takeLast(keepLines).joinToString("\n") + "\n")

@@ -27,6 +27,7 @@ import github.zerorooot.nap511.ui.navigation.RootBackPressPolicy
 import github.zerorooot.nap511.ui.navigation.SplashScreenManager
 import github.zerorooot.nap511.ui.screen.MainScreen
 import github.zerorooot.nap511.ui.theme.Nap511Theme
+import github.zerorooot.nap511.util.runSwallowingErrors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,7 +48,7 @@ class MainActivity : AppCompatActivity() {
             },
             onExecuteExit = {
                 CoroutineScope(Dispatchers.IO).launch {
-                    runCatching { FileCacheManager.deleteOrphansAndExpiredFile() }
+                    runSwallowingErrors { FileCacheManager.deleteOrphansAndExpiredFile() }
                 }
                 if (!moveTaskToBack(true)) {
                     finish()

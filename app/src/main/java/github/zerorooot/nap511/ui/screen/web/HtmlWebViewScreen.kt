@@ -42,6 +42,7 @@ import github.zerorooot.nap511.ui.components.common.MenuItemAction
 import github.zerorooot.nap511.ui.components.bar.TopAppBarSearch
 import github.zerorooot.nap511.platform.LocalToastProvider
 import github.zerorooot.nap511.platform.ToastProvider
+import github.zerorooot.nap511.util.runSwallowingErrors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.charset.Charset
@@ -275,7 +276,7 @@ private fun shareLink(context: Context, toastProvider: ToastProvider, content: S
         toastProvider.showToast("内容超过 1MB，不支持全文分享")
         return
     }
-    runCatching {
+    runSwallowingErrors {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, title)

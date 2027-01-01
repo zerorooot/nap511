@@ -71,6 +71,7 @@ import github.zerorooot.nap511.ui.components.bar.TopAppBarSearch
 import github.zerorooot.nap511.ui.system.SystemBarsVisibility
 import github.zerorooot.nap511.util.buildSearchHighlightedText
 import github.zerorooot.nap511.util.findSearchMatches
+import github.zerorooot.nap511.util.runSwallowingErrors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import my.nanihadesuka.compose.LazyColumnScrollbar
@@ -580,7 +581,7 @@ fun TxtReaderScreen(
  * 将 ByteArray 保存为临时文件并调用系统分享
  */
 private fun shareAsFile(context: android.content.Context, byteArray: ByteArray, fileName: String) {
-    runCatching {
+    runSwallowingErrors {
         val cacheFile = context.cacheDir
             .resolve("txt_cache")
             .apply { mkdirs() }

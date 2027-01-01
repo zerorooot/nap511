@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import github.zerorooot.nap511.R
 import github.zerorooot.nap511.ui.screen.video.PipControlHolder
 import github.zerorooot.nap511.ui.screen.video.foundation.VideoTiming
+import github.zerorooot.nap511.util.runSwallowingErrors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -67,7 +68,7 @@ class PipHelper(
     }
 
     fun unregister() {
-        runCatching { activity.unregisterReceiver(pipReceiver) }
+        runSwallowingErrors { activity.unregisterReceiver(pipReceiver) }
     }
 
     /** 个别设备/ROM 可能拒绝或抛异常进 PIP：静默吞掉，不影响播放 */
@@ -93,7 +94,7 @@ class PipHelper(
     }
 
     private fun refreshParams() {
-        runCatching {
+        runSwallowingErrors {
             activity.setPictureInPictureParams(params(holder.isPlaying?.invoke() ?: true))
         }
     }

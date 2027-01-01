@@ -30,6 +30,7 @@ import github.zerorooot.nap511.ui.navigation.inDirectory
 import github.zerorooot.nap511.ui.player.AudioGSYManager
 import github.zerorooot.nap511.ui.player.ExoPlayerInitializer
 import github.zerorooot.nap511.util.ConfigKeyUtil
+import github.zerorooot.nap511.util.runSwallowingErrors
 import github.zerorooot.nap511.util.subtitle.SubtitleDelegate
 import github.zerorooot.nap511.util.subtitle.SubtitleEntry
 import kotlinx.coroutines.CancellationException
@@ -363,7 +364,7 @@ class AudioViewModel @Inject constructor(
     fun yieldForExternalPlay() {
         // 无条件 pause + 停服务：理由见 KDoc「无条件停」/「无条件 pause」段
         pause()
-        runCatching { stopAudioService() }
+        runSwallowingErrors { stopAudioService() }
     }
 
     /**

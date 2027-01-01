@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.placeCursorAtEnd
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -34,7 +38,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -42,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -235,16 +239,51 @@ fun GhostTextField(
     // 如果在此处挂载时自动 requestFocus/show()，会导致滑回底部时误弹起软键盘。
     // 页面初次进入时的键盘唤起由宿主 TerminalScreen 统一调度。
 
-    val requestFocusAndMoveCursorToEnd = {
-        if (value.text.isNotEmpty() && (value.selection.start != value.text.length || value.selection.end != value.text.length)) {
-            onValueChange(value.copy(selection = TextRange(value.text.length)))
+    // ===== 受控组件 ↔ state-based BasicTextField 迁移桥接 =====
+    // GhostTextField 对父级保持受控契约（value / onValueChange），而 state-based BasicTextField 内部
+    // 持有 TextFieldState。以下桥接在两者之间双向同步 text 与 selection，缺一即破坏幽灵文本/补全/光标。
+
+    // 1. 创建 state。rememberTextFieldState 的 initial 参数仅首次组合生效，父级后续变更走第 2 步。
+    val state = rememberTextFieldState(initialText = value.text, initialSelection = value.selection)
+
+    // 2. 父级 → state：父级 value 变化时写回 state。state.text 是 TextFieldCharSequence，其 equals 只认
+    //    同类，直接 == 恒 false 会让守卫失效，故用 toString 做内容比较。相等性守卫避免与第 3 步回环。
+    LaunchedEffect(value) {
+        if (state.text.toString() != value.text || state.selection != value.selection) {
+            state.edit {
+                replace(0, length, value.text)
+                selection = value.selection
+            }
+        }
+    }
+
+    // 3. state → 父级：同时观察 text 与 selection（只观察 text 会漏掉纯光标移动，父级选区将过期）。
+    //    重建完整 TextFieldValue 回调 onValueChange；文本变化时保留原有吸底滚动副作用。
+    LaunchedEffect(state) {
+        var lastEmittedText = state.text.toString()
+        snapshotFlow { state.text to state.selection }
+            .collect { [text, selection] ->
+                val textStr = text.toString()
+                if (textStr != lastEmittedText) {
+                    lastEmittedText = textStr
+                    onRequestScrollToBottom()
+                }
+                onValueChange(
+                    TextFieldValue(text = textStr, selection = selection, composition = state.composition)
+                )
+            }
+    }
+
+    val requestFocusAndMoveCursorToEnd: () -> Unit = {
+        if (state.text.isNotEmpty() && (state.selection.start != state.text.length || state.selection.end != state.text.length)) {
+            state.edit { placeCursorAtEnd() }
         }
         onRequestScrollToBottom()
         focusRequester.requestFocus()
         keyboardController?.show()
     }
 
-    val submitAndKeepKeyboard = {
+    val submitAndKeepKeyboard: () -> Unit = {
         onSubmit()
         focusRequester.requestFocus()
         keyboardController?.show()
@@ -299,32 +338,22 @@ fun GhostTextField(
             Box(modifier = Modifier.weight(1f)) {
                 // 输入框：支持多行自然折行排版 (maxLines = 5)，避免超长命令截断无法查看
                 BasicTextField(
-                    value = value,
-                    onValueChange = { newValue ->
-                        // 当用户输入或修改文本时（如在行首输入字符），触发外部滚动逻辑，恢复吸底并滚到底部
-                        if (newValue.text != value.text) {
-                            onRequestScrollToBottom()
-                        }
-                        onValueChange(newValue)
-                    },
+                    state = state,
                     textStyle = textStyle,
                     cursorBrush = if (isExecuting && !isWaitingConfirmation) {
                         SolidColor(Color.Transparent)
                     } else {
                         SolidColor(TerminalColors.Prompt)
                     },
-                    singleLine = false,
-                    maxLines = 5,
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
                     interactionSource = textFieldInteractionSource,
                     keyboardOptions = KeyboardOptions(
                         imeAction = ImeAction.Send,
                         autoCorrectEnabled = false
                     ),
-                    keyboardActions = KeyboardActions(
-                        onSend = { if (!isExecuting || isWaitingConfirmation) submitAndKeepKeyboard() },
-                        onGo = { if (!isExecuting || isWaitingConfirmation) submitAndKeepKeyboard() },
-                        onDone = { if (!isExecuting || isWaitingConfirmation) submitAndKeepKeyboard() }
-                    ),
+                    onKeyboardAction = KeyboardActionHandler {
+                        if (!isExecuting || isWaitingConfirmation) submitAndKeepKeyboard()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
@@ -372,7 +401,7 @@ fun GhostTextField(
                                 }
 
                                 Key.MoveEnd, Key.DirectionRight -> {
-                                    if (value.selection.end == value.text.length && ghostText.isNotEmpty()) {
+                                    if (state.selection.end == state.text.length && ghostText.isNotEmpty()) {
                                         onAcceptGhostText()
                                         true
                                     } else {
@@ -397,19 +426,20 @@ fun GhostTextField(
 
                 // 行内幽灵文本层 (Inline Ghost Text)
                 // 仅当非执行中、光标位于末尾且存在建议时渲染在末尾，保持字体度量与折行完全一致
-                if (!isExecuting && ghostText.isNotEmpty() && value.selection.end == value.text.length) {
+                if (!isExecuting && ghostText.isNotEmpty() && state.selection.end == state.text.length) {
                     Text(
                         text = buildAnnotatedString {
                             // 前缀使用透明色占位，保证排版与折行位置与用户已输入文本完全一致
                             withStyle(style = SpanStyle(color = Color.Transparent)) {
-                                append(value.text)
+                                append(state.text)
                             }
                             // 后缀以浅灰淡色展示幽灵文本
                             withStyle(style = SpanStyle(color = TerminalColors.GhostText, fontWeight = FontWeight.Normal)) {
                                 append(ghostText)
                             }
                         },
-                        style = textStyle,
+                        // 去掉 lineHeight 使其与字段的紧凑行度量一致，消除幽灵文本垂直偏移。
+                        style = textStyle.copy(lineHeight = TextUnit.Unspecified),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
